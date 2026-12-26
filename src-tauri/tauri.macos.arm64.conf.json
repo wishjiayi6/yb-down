@@ -1,0 +1,29 @@
+{
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg", "app"],
+    "icon": ["icons/icon-mac.png"],
+    "resources": {
+      "../tools/windows/ffmpeg.exe": null,
+      "../tools/windows/ffprobe.exe": null,
+      "../tools/windows/deno": null,
+      "../tools/windows/yt-dlp/stable/yt-dlp.exe": null,
+      "../tools/windows/yt-dlp/nightly/yt-dlp.exe": null,
+      "../tools/bgutil-ytdlp-pot-provider/server/node_modules": null,
+      "../tools/mac/arm64/ffmpeg": "tools/ffmpeg",
+      "../tools/mac/arm64/ffprobe": "tools/ffprobe",
+      "../tools/mac/arm64/deno": "tools/deno",
+      "../tools/mac/yt-dlp/stable/yt-dlp": "tools/yt-dlp/stable/yt-dlp",
+      "../tools/mac/yt-dlp/nightly/yt-dlp": "tools/yt-dlp/nightly/yt-dlp",
+      "../tools/mac/arm64/bgutil-ytdlp-pot-provider/server/node_modules": "tools/bgutil-ytdlp-pot-provider/server/node_modules"
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
+    }
+  }
+}

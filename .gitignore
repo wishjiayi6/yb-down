@@ -1,0 +1,28 @@
+node_modules/
+dist/
+output/
+.idea/
+.vite-dev.log
+.vite-dev.err.log
+tests/.compiled/
+src-tauri/target/
+src-tauri/target-*/
+*.log
+Thumbs.db
+Desktop.ini
+
+# Local AI agent configs & temporary files
+.agents/
+.claude/
+.codex/
+2026-05-12_171215-clean.png
+fluentytdl-tree.json
+自定义主题
+
+# Bundled third-party binaries (prepared via scripts / CI)
+tools/mac/arm64/
+tools/mac/x64/
+tools/mac/yt-dlp/
+tools/windows/
+
+

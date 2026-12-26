@@ -1,0 +1,818 @@
+/* === B 站手机验证码登录弹窗（专属美化） === */
+.bili-auth-dialog-sms {
+  position: fixed;
+  width: min(468px, calc(100vw - 40px));
+  gap: 14px;
+  padding: 20px 22px 22px;
+  border: 1px solid var(--panel-border);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at top right, rgba(0, 161, 214, 0.12), transparent 52%),
+    radial-gradient(circle at bottom left, rgba(45, 212, 191, 0.1), transparent 52%),
+    var(--panel-bg);
+  box-shadow: 0 22px 48px rgba(15, 23, 42, 0.16), 0 4px 14px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  color: var(--app-text);
+}
+
+.bili-auth-dialog-sms::before {
+  content: "";
+  display: none;
+}
+
+.bili-auth-dialog-sms.dragging {
+  user-select: none;
+}
+
+.bili-auth-dialog-sms-head {
+  align-items: center;
+  padding: 2px 2px 12px;
+  border-bottom: 1px solid var(--panel-border-soft);
+  cursor: move;
+  gap: 12px;
+}
+
+.bili-auth-dialog-sms-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bili-auth-dialog-sms-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(0, 161, 214, 0.16), rgba(37, 99, 235, 0.12));
+  border: 1px solid rgba(0, 161, 214, 0.28);
+  color: #0284c7;
+  flex: none;
+}
+
+.bili-auth-dialog-sms-badge svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bili-auth-dialog-sms-head h3 {
+  margin: 0;
+  text-align: left;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--heading-text);
+}
+
+.bili-auth-dialog-sms .bili-auth-dialog-close {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 18px;
+  line-height: 1;
+  background: var(--button-surface);
+  border: 1px solid var(--button-border);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.bili-auth-dialog-sms .bili-auth-dialog-close:hover {
+  border-color: var(--panel-border);
+  background: var(--parse-close-bg);
+  transform: rotate(90deg);
+}
+
+.bili-auth-dialog-sms .bili-auth-panel {
+  margin-top: 0;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--panel-border-soft);
+  border-radius: 16px;
+  background: var(--panel-surface);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  gap: 14px;
+}
+
+.bili-auth-dialog-sms .bili-auth-form-grid {
+  gap: 13px;
+}
+
+.bili-auth-dialog-sms .bili-auth-phone-row,
+.bili-auth-dialog-sms .bili-auth-code-row {
+  gap: 10px;
+  align-items: center;
+}
+
+.bili-auth-dialog-sms .bili-auth-phone-row input,
+.bili-auth-dialog-sms .bili-auth-code-row input {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  color: var(--field-text);
+  font-size: 14px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.bili-auth-dialog-sms .bili-auth-country-code {
+  height: 44px;
+  padding: 0 10px;
+  text-align: center;
+  letter-spacing: 0.4px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--heading-text);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+}
+
+.bili-auth-dialog-sms .bili-auth-phone-row input:focus,
+.bili-auth-dialog-sms .bili-auth-code-row input:focus {
+  outline: none;
+  border-color: rgba(0, 161, 214, 0.62);
+  box-shadow: 0 0 0 3px rgba(0, 161, 214, 0.14);
+  background: var(--field-bg);
+}
+
+.bili-auth-dialog-sms .bili-auth-geetest-block {
+  padding: 13px 14px 11px;
+  border: 1px solid var(--panel-border-soft);
+  border-radius: 14px;
+  background: var(--field-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  gap: 10px;
+}
+
+.bili-auth-dialog-sms .bili-auth-geetest-block .bili-auth-inline-tip {
+  color: var(--soft-text);
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.bili-auth-dialog-sms .bili-auth-geetest-block .bili-auth-inline-tip.success {
+  color: #059669;
+  font-weight: 600;
+}
+
+.bili-auth-dialog-sms .bili-auth-geetest-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  gap: 10px;
+  align-items: center;
+}
+
+.bili-auth-dialog-sms .bili-auth-refresh-btn {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  border-radius: 12px;
+  background: var(--button-surface);
+  border: 1px solid var(--field-border);
+  color: var(--button-text);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.bili-auth-dialog-sms .bili-auth-refresh-btn svg {
+  display: block;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  transition: transform 0.35s ease;
+}
+
+.bili-auth-dialog-sms .bili-auth-refresh-btn:hover:not(:disabled) {
+  background: rgba(0, 161, 214, 0.1);
+  border-color: rgba(0, 161, 214, 0.42);
+  color: #0284c7;
+  box-shadow: 0 3px 10px rgba(0, 161, 214, 0.14);
+}
+
+.bili-auth-dialog-sms .bili-auth-refresh-btn:hover:not(:disabled) svg {
+  transform: rotate(-180deg);
+}
+
+.bili-auth-dialog-sms .bili-auth-code-row input {
+  flex: 1;
+}
+
+.bili-auth-dialog-sms .bili-auth-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 108px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(0, 161, 214, 0.14), rgba(37, 99, 235, 0.09));
+  border: 1px solid rgba(0, 161, 214, 0.34);
+  color: #0284c7;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.16s ease;
+}
+
+.bili-auth-dialog-sms .bili-auth-link-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(0, 161, 214, 0.22), rgba(37, 99, 235, 0.15));
+  border-color: rgba(0, 161, 214, 0.52);
+  color: #0369a1;
+  transform: translateY(-1px);
+}
+
+.bili-auth-dialog-sms .bili-auth-link-btn:disabled {
+  background: var(--button-surface);
+  border-color: var(--button-border);
+  color: var(--muted-text);
+  opacity: 0.78;
+}
+
+.bili-auth-dialog-sms .bili-auth-submit {
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #00a1d6 0%, #2563eb 100%);
+  box-shadow: 0 8px 20px rgba(0, 161, 214, 0.28);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease, opacity 0.18s ease;
+}
+
+.bili-auth-dialog-sms .bili-auth-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(0, 161, 214, 0.36);
+  filter: brightness(1.04);
+}
+
+.bili-auth-dialog-sms .bili-auth-submit:active:not(:disabled) {
+  transform: translateY(0);
+  filter: brightness(0.97);
+}
+
+.bili-auth-dialog-sms .bili-auth-submit:disabled {
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.bili-auth-dialog-sms .bili-auth-panel-tip {
+  margin: 2px 0 0;
+  text-align: center;
+  color: var(--soft-text);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.bili-auth-dialog-sms .bili-auth-panel-tip.success {
+  color: #059669;
+  font-weight: 600;
+}
+
+.bili-auth-dialog-sms .bili-auth-panel-tip.error {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.bili-auth-dialog-qr {
+  position: fixed;
+  width: min(300px, calc(100vw - 32px));
+  gap: 6px;
+  padding: 12px;
+  border-radius: 0;
+  cursor: move;
+}
+
+.bili-auth-dialog-qr.dragging {
+  user-select: none;
+}
+
+.bili-auth-dialog-qr button {
+  cursor: pointer;
+}
+
+.bili-auth-dialog-qr .bili-qr-kicker {
+  display: none;
+}
+
+.bili-auth-dialog-qr .bili-auth-dialog-head {
+  align-items: flex-start;
+}
+
+.bili-auth-dialog-qr .bili-auth-dialog-head h3 {
+  margin-top: 0;
+  text-align: left;
+}
+
+.bili-auth-dialog-qr .bili-auth-panel {
+  margin-top: -8px;
+}
+
+.bili-auth-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.bili-auth-dialog-close {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border: 1px solid var(--button-border);
+  border-radius: 14px;
+  background: var(--button-surface);
+  color: var(--button-text);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bili-auth-dialog-close:hover {
+  border-color: var(--panel-border);
+  background: var(--parse-close-bg);
+}
+
+.bili-auth-dialog-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.bili-auth-panel {
+  display: grid;
+  gap: 16px;
+  min-height: 100%;
+  padding: 24px 22px;
+  border: 1px solid var(--panel-border-soft);
+  border-radius: 22px;
+  background: var(--panel-surface);
+}
+
+.bili-auth-panel-single {
+  max-width: 100%;
+}
+
+.bili-auth-panel h4 {
+  margin: 0;
+  color: var(--heading-text);
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.bili-auth-qr-box {
+  display: grid;
+  place-items: center;
+  min-height: 174px;
+  padding: 6px;
+  border: 1px solid var(--panel-border-soft);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.bili-auth-dialog-qr .bili-auth-panel {
+  padding: 10px;
+}
+
+.bili-auth-dialog-qr .bili-auth-panel-tip {
+  text-align: center;
+}
+
+.bili-auth-qr-code {
+  display: grid;
+  place-items: center;
+}
+
+.bili-auth-qr-empty {
+  color: var(--muted-text);
+  font-size: 14px;
+  text-align: center;
+}
+
+.bili-auth-panel-tip {
+  margin: 0;
+  color: var(--soft-text);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.bili-auth-panel-tip.success {
+  color: #22c55e;
+}
+
+.bili-auth-panel-tip.error {
+  color: #dc2626;
+}
+
+.bili-auth-panel-actions {
+  justify-content: center;
+}
+
+.bili-auth-form-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.youtube-cookie-source-form {
+  display: grid;
+  gap: 14px;
+}
+
+.youtube-cookie-source-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.youtube-cookie-dialog-backdrop {
+  backdrop-filter: none;
+}
+
+.youtube-cookie-fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid rgba(123, 147, 190, 0.22);
+  border-radius: 4px;
+  background: transparent;
+}
+
+.youtube-cookie-fieldset legend {
+  padding: 0 8px;
+  color: var(--heading-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.youtube-cookie-source-fieldset {
+  grid-template-columns: repeat(2, max-content);
+  align-items: center;
+  justify-content: center;
+  column-gap: 32px;
+}
+
+.youtube-cookie-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--heading-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.youtube-cookie-radio input[type="radio"] {
+  width: 28px;
+  height: 28px;
+  accent-color: #38bdf8;
+}
+
+.youtube-cookie-field {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.youtube-cookie-field span {
+  color: var(--heading-text);
+  font-weight: 700;
+}
+
+.youtube-cookie-field input,
+.youtube-cookie-field select {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 4px;
+}
+
+.youtube-cookie-browser-select {
+  text-align: center;
+  text-align-last: center;
+}
+
+.youtube-cookie-browser-select.centered-select {
+  width: 100%;
+  --select-trigger-border: var(--field-border);
+  --select-trigger-bg: var(--field-bg);
+  --select-trigger-color: var(--field-text);
+  --select-trigger-radius: 12px;
+  --select-trigger-hover-bg: var(--field-bg);
+  --select-trigger-hover-border: #7c8cff;
+  --select-trigger-focus-border: #7c8cff;
+  --select-trigger-focus-bg: var(--field-bg);
+  --select-trigger-focus-ring: rgba(124, 140, 255, 0.18);
+  --select-menu-border: var(--field-border);
+  --select-menu-bg: var(--panel-card-bg);
+  --select-menu-radius: 12px;
+  --select-menu-shadow: 0 18px 36px rgba(15, 23, 42, 0.16);
+  --select-option-radius: 8px;
+  --select-option-color: var(--field-text);
+  --select-option-hover-bg: rgba(124, 140, 255, 0.12);
+  --select-option-active-bg: var(--panel-surface);
+}
+
+.youtube-cookie-browser-select.centered-select .centered-select-trigger {
+  border-color: var(--field-border);
+  background: var(--field-bg);
+  color: var(--field-text);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.youtube-cookie-browser-select.centered-select .centered-select-trigger:hover {
+  border-color: #7c8cff;
+  background: var(--field-bg);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+}
+
+.youtube-cookie-browser-select.centered-select .centered-select-caret {
+  border-right-color: var(--field-text);
+  border-bottom-color: var(--field-text);
+}
+
+.youtube-cookie-browser-select.centered-select-menu,
+.centered-select-menu.youtube-cookie-browser-select {
+  z-index: 60;
+  border: 1px solid var(--field-border) !important;
+  border-radius: 12px !important;
+  background: var(--panel-card-bg) !important;
+  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.16) !important;
+}
+
+.youtube-cookie-browser-select.centered-select-menu .centered-select-option,
+.centered-select-menu.youtube-cookie-browser-select .centered-select-option {
+  border-radius: 8px !important;
+  color: var(--field-text) !important;
+  font-weight: 500;
+}
+
+.youtube-cookie-browser-select.centered-select-menu .centered-select-option:hover,
+.centered-select-menu.youtube-cookie-browser-select .centered-select-option:hover {
+  background: rgba(124, 140, 255, 0.12) !important;
+}
+
+.youtube-cookie-browser-select.centered-select-menu .centered-select-option.active,
+.centered-select-menu.youtube-cookie-browser-select .centered-select-option.active {
+  background: var(--panel-surface) !important;
+}
+
+.youtube-cookie-browser-select option {
+  text-align: center;
+}
+
+.youtube-cookie-file-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.youtube-cookie-file-picker .ghost-btn {
+  min-height: 46px;
+  white-space: nowrap;
+}
+
+.youtube-cookie-source-actions {
+  justify-content: center;
+}
+
+.bili-auth-phone-row,
+.bili-auth-code-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.bili-auth-code-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.bili-auth-country-code,
+.bili-auth-phone-row input,
+.bili-auth-code-row input {
+  width: 100%;
+}
+
+.bili-auth-geetest-block {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(123, 147, 190, 0.12);
+  border-radius: 18px;
+  background: rgba(12, 21, 34, 0.5);
+}
+
+.bili-auth-geetest-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+
+.bili-auth-refresh-btn {
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  white-space: nowrap;
+}
+
+.bili-auth-refresh-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bili-auth-inline-tip {
+  margin: 0;
+  color: var(--soft-text);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.bili-auth-link-btn {
+  border: none;
+  background: transparent;
+  color: #2dc4df;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.bili-auth-link-btn:disabled {
+  color: var(--muted-text);
+  cursor: not-allowed;
+}
+
+.bili-auth-submit {
+  min-height: 42px;
+  justify-self: center;
+  min-width: 220px;
+}
+
+.settings-segment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 44px;
+}
+
+.settings-segment-row .settings-defaults-label {
+  min-width: 88px;
+}
+
+.settings-segmented {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(144px, 1fr);
+  padding: 2px;
+  margin-left: auto;
+  width: min(100%, 360px);
+  border-radius: 14px;
+  background: var(--button-surface);
+  border: 1px solid var(--button-border);
+}
+
+.settings-download-row:first-child .settings-segmented {
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 520px;
+}
+
+.settings-segmented-option {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--soft-text);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.settings-segmented-option:hover {
+  color: var(--heading-text);
+}
+
+.settings-segmented-option.active {
+  background: rgba(25, 72, 128, 0.5);
+  color: #f5fbff;
+  box-shadow: inset 0 0 0 1px rgba(98, 155, 255, 0.16);
+}
+
+:root[data-theme-background="light"] .settings-segmented-option.active {
+  background: #d6e8ff;
+  color: #24324f;
+  box-shadow: none;
+}
+
+:root[data-theme-background="custom"] .settings-segmented-option.active {
+  background: var(--task-card-selected-bg);
+  color: var(--heading-text);
+  box-shadow: none;
+}
+
+.settings-download-row:first-child .settings-segmented-option {
+  min-height: 38px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.settings-tab-nav {
+  margin-top: 8px;
+  justify-content: center;
+  width: 100%;
+}
+
+.settings-tab-nav .progress-nav-item {
+  border-radius: 0;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--tab-text);
+}
+
+.settings-tab-nav .progress-nav-item span {
+  background: transparent;
+}
+
+.settings-tab-nav .progress-nav-item.active {
+  border-radius: 0;
+  background: transparent;
+  border-color: rgba(84, 142, 255, 0.45);
+}
+
+.progress-page {
+  grid-template-columns: 1fr;
+  padding-top: 10px;
+}
+
+.logs-page {
+  grid-row: 1 / -1;
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  align-items: stretch;
+  align-self: stretch;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.page-grid.logs-page {
+  padding-bottom: 8px;
+}
+
+.about-page {
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  align-content: start;
+  gap: 22px;
+}
+
+.panel {
+  padding: 22px;
+  border: 1px solid var(--panel-border-soft);
+  border-radius: 22px;
+  background: var(--panel-card-bg);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(18px);
+}
+

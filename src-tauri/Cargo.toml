@@ -1,0 +1,56 @@
+[package]
+name = "yb-down"
+version = "0.1.0"
+description = "yb-down 视频下载工具"
+authors = ["Codex"]
+edition = "2021"
+
+[lib]
+name = "yb_down_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+indexmap = { version = "1.9.3", features = ["std"] }
+tauri-build = { version = "2.0.0", features = [] }
+
+[dependencies]
+aes-gcm = "0.10"
+arboard = "3.4"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = true }
+dirs = "6.0.0"
+encoding_rs = "0.8"
+indexmap = { version = "1.9.3", features = ["std"] }
+md5 = "0.8"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "socks"] }
+rsa = "0.9"
+rusqlite = { version = "0.31", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha1 = "0.10"
+sha2 = "0.10"
+tauri = { version = "2.0.0", features = ["protocol-asset", "tray-icon"] }
+tauri-plugin-notification = "2.0.0"
+tokio = { version = "1", features = ["fs", "io-util", "process", "time", "macros", "sync"] }
+tokio-util = "0.7"
+urlencoding = "2.1.3"
+uuid = { version = "1.11.1", features = ["v4", "serde"] }
+
+[target.'cfg(windows)'.dependencies]
+rookie = { version = "0.5.6", features = ["appbound"] }
+windows-sys = { version = "0.59.0", features = [
+  "Win32_Foundation",
+  "Win32_Security_Cryptography",
+  "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
+  "Win32_System_Memory",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }

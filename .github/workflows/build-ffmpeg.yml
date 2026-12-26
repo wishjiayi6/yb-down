@@ -1,0 +1,421 @@
+# ==============================================================================
+# 优哔Down 专用精简版 FFmpeg (Windows x64 + macOS arm64/x64 静态编译) GitHub Actions
+# ==============================================================================
+# 使用方法：
+# 1. 打开仓库的 Actions -> Build Trimmed FFmpeg (Windows & macOS) -> Run workflow：
+#    - ffmpeg_version 留空或填 latest：自动拉取最新稳定版 FFmpeg 源码
+#    - 也可手动填指定版本，如 7.1.1 或 8.0
+#    - target_platform 可选 all（默认，同时编 3 份）、windows、macos
+# 2. 等待几分钟编译完成后，在本次 Action 页面的 Artifacts 里下载对应压缩包：
+#    - ffmpeg-<ver>-ybdown-win64.zip       (Windows x64，无 DLL 依赖)
+#    - ffmpeg-<ver>-ybdown-macos-arm64.zip (macOS Apple Silicon，无 Homebrew dylib 依赖，已 ad-hoc 签名)
+#    - ffmpeg-<ver>-ybdown-macos-x64.zip   (macOS Intel，无 Homebrew dylib 依赖，已 ad-hoc 签名)
+# ==============================================================================
+
+name: Build Trimmed FFmpeg (Windows & macOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ffmpeg_version:
+        description: "FFmpeg 版本号（留空或填 latest 自动获取最新稳定版，或填如 7.1.1）"
+        required: false
+        default: "latest"
+        type: string
+      target_platform:
+        description: "构建目标平台"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - windows
+          - macos
+
+jobs:
+  build-windows-x64:
+    if: ${{ inputs.target_platform == 'all' || inputs.target_platform == 'windows' || inputs.target_platform == '' }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Setup MSYS2 (UCRT64)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            make
+            tar
+            xz
+            zip
+            curl
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-libiconv
+            mingw-w64-ucrt-x86_64-mpg123
+            mingw-w64-ucrt-x86_64-lame
+            mingw-w64-ucrt-x86_64-opus
+            mingw-w64-ucrt-x86_64-libwebp
+
+      - name: Resolve FFmpeg version
+        id: version
+        run: |
+          set -euo pipefail
+          REQ_VER="${{ inputs.ffmpeg_version }}"
+          REQ_VER="$(echo "${REQ_VER}" | tr -d '[:space:]')"
+          if [ -z "${REQ_VER}" ] || [ "${REQ_VER}" = "latest" ]; then
+            RESOLVED="$(curl -fsSL https://ffmpeg.org/releases/ \
+              | grep -oE 'ffmpeg-[0-9]+\.[0-9]+(\.[0-9]+)?\.tar\.xz' \
+              | sed -E 's/^ffmpeg-//; s/\.tar\.xz$//' \
+              | sort -V \
+              | tail -n 1)"
+          else
+            RESOLVED="${REQ_VER#n}"
+            RESOLVED="${RESOLVED#v}"
+          fi
+          if [ -z "${RESOLVED}" ]; then
+            echo "无法解析 FFmpeg 版本号" >&2
+            exit 1
+          fi
+          echo "Resolved FFmpeg version: ${RESOLVED}"
+          echo "version=${RESOLVED}" >> "$GITHUB_OUTPUT"
+
+      - name: Download & Extract FFmpeg source
+        run: |
+          set -euo pipefail
+          VER="${{ steps.version.outputs.version }}"
+          curl -fL --retry 3 "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz" -o ffmpeg.tar.xz
+          mkdir -p src
+          tar -xf ffmpeg.tar.xz -C src --strip-components=1
+
+      - name: Configure & Compile Trimmed FFmpeg (Windows x64)
+        run: |
+          set -euo pipefail
+          cd src
+
+          export PKG_CONFIG="pkg-config --static"
+
+          ./configure \
+            --prefix="${PWD}/../dist" \
+            --arch=x86_64 \
+            --target-os=mingw32 \
+            --pkg-config-flags="--static" \
+            --extra-cflags="-O2" \
+            --extra-ldflags="-static -static-libgcc -static-libstdc++" \
+            --extra-libs="-lmpg123 -lshlwapi -lm -liconv -lpthread" \
+            --enable-static \
+            --disable-shared \
+            --disable-everything \
+            --disable-debug \
+            --disable-doc \
+            --disable-htmlpages \
+            --disable-manpages \
+            --disable-podpages \
+            --disable-txtpages \
+            --disable-ffplay \
+            --disable-autodetect \
+            --disable-avdevice \
+            --disable-network \
+            --enable-ffmpeg \
+            --enable-ffprobe \
+            --enable-swresample \
+            --enable-swscale \
+            --enable-avfilter \
+            --enable-zlib \
+            --enable-libmp3lame \
+            --enable-libopus \
+            --enable-libwebp \
+            \
+            --enable-protocol=file,pipe,concat \
+            \
+            --enable-demuxer=mov,matroska,flv,mpegts,mp3,ogg,flac,wav,aac,aiff,image2,image2pipe,mjpeg,png_pipe,webp_pipe,jpeg_pipe,srt,webvtt,ass,concat \
+            --enable-muxer=mp4,mov,ipod,matroska,webm,flv,mpegts,mp3,ogg,opus,flac,wav,adts,image2,image2pipe,mjpeg,webp,srt,webvtt,ass,null \
+            \
+            --enable-parser=h264,hevc,vp8,vp9,av1,aac,aac_latm,ac3,flac,mpegaudio,opus,vorbis,mjpeg,png,webp \
+            --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe,av1_metadata,extract_extradata,null \
+            \
+            --enable-decoder=aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,mov_text,text \
+            --enable-encoder=aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,mov_text \
+            \
+            --enable-filter=aformat,anull,aresample,asetpts,atempo,channelmap,channelsplit,volume,format,null,scale,copy \
+            || { echo "=== ffbuild/config.log (last 40 lines) ==="; tail -n 40 ffbuild/config.log; exit 1; }
+
+          make -j"$(nproc)"
+          make install
+
+      - name: Strip, Verify & Package (Windows x64)
+        run: |
+          set -euo pipefail
+          VER="${{ steps.version.outputs.version }}"
+          cd dist/bin
+
+          strip --strip-all ffmpeg.exe ffprobe.exe
+
+          echo "=== 版本与构建信息 ==="
+          ./ffmpeg.exe -version
+          ./ffprobe.exe -version
+
+          echo "=== 校验核心编码器与封装器 ==="
+          ./ffmpeg.exe -hide_banner -encoders | grep -E "libmp3lame|libopus|libwebp| aac | flac | png | mjpeg "
+          ./ffmpeg.exe -hide_banner -muxers | grep -E " mp4 | matroska | webm | mp3 | opus | flac | wav "
+
+          echo "=== 产物大小 ==="
+          ls -lh ffmpeg.exe ffprobe.exe
+
+          mkdir -p ../../release
+          ZIP_NAME="ffmpeg-${VER}-ybdown-win64.zip"
+          zip -9 "../../release/${ZIP_NAME}" ffmpeg.exe ffprobe.exe
+          ls -lh "../../release/${ZIP_NAME}"
+
+          cat > ../../release/latest.json <<EOF
+          {
+            "version": "${VER}",
+            "assets": {
+              "windows-x64": "https://updates.ybxzonline.top/releases/ffmpeg/${VER}-b1/ffmpeg-${VER}-ybdown-win64.zip",
+              "macos-arm64": "https://updates.ybxzonline.top/releases/ffmpeg/${VER}-b1/ffmpeg-${VER}-ybdown-macos-arm64.zip",
+              "macos-x64": "https://updates.ybxzonline.top/releases/ffmpeg/${VER}-b1/ffmpeg-${VER}-ybdown-macos-x64.zip"
+            }
+          }
+          EOF
+
+      - name: Upload Artifact (Windows x64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-${{ steps.version.outputs.version }}-ybdown-win64
+          path: release/*
+
+  build-macos:
+    if: ${{ inputs.target_platform == 'all' || inputs.target_platform == 'macos' || inputs.target_platform == '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            ffmpeg_arch: arm64
+            gnu_host: aarch64-apple-darwin
+            runner: macos-15
+          - arch: x64
+            ffmpeg_arch: x86_64
+            gnu_host: x86_64-apple-darwin
+            runner: macos-15-intel
+
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+
+    steps:
+      - name: Install build-time tools (pkg-config & nasm)
+        run: |
+          brew install pkg-config nasm
+
+      - name: Resolve FFmpeg version
+        id: version
+        run: |
+          set -euo pipefail
+          REQ_VER="${{ inputs.ffmpeg_version }}"
+          REQ_VER="$(echo "${REQ_VER}" | tr -d '[:space:]')"
+          if [ -z "${REQ_VER}" ] || [ "${REQ_VER}" = "latest" ]; then
+            RESOLVED="$(curl -fsSL https://ffmpeg.org/releases/ \
+              | grep -oE 'ffmpeg-[0-9]+\.[0-9]+(\.[0-9]+)?\.tar\.xz' \
+              | sed -E 's/^ffmpeg-//; s/\.tar\.xz$//' \
+              | sort -t. -k1,1n -k2,2n -k3,3n \
+              | tail -n 1)"
+          else
+            RESOLVED="${REQ_VER#n}"
+            RESOLVED="${RESOLVED#v}"
+          fi
+          if [ -z "${RESOLVED}" ]; then
+            echo "无法解析 FFmpeg 版本号" >&2
+            exit 1
+          fi
+          echo "Resolved FFmpeg version: ${RESOLVED}"
+          echo "version=${RESOLVED}" >> "$GITHUB_OUTPUT"
+
+      - name: Build static dependencies (lame, opus, libwebp)
+        run: |
+          set -euo pipefail
+          NCPU="$(sysctl -n hw.ncpu)"
+          DEPS_PREFIX="${PWD}/deps"
+          mkdir -p "${DEPS_PREFIX}" deps-src
+
+          export CFLAGS="-O2 -mmacosx-version-min=12.0"
+          export CXXFLAGS="-O2 -mmacosx-version-min=12.0"
+          export LDFLAGS="-mmacosx-version-min=12.0"
+
+          echo "==> [1/3] Building LAME (static)..."
+          curl -fL --retry 3 "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz" -o deps-src/lame.tar.gz
+          mkdir -p deps-src/lame && tar -xf deps-src/lame.tar.gz -C deps-src/lame --strip-components=1
+          (
+            cd deps-src/lame
+            # 兼容较新 Clang 对旧函数声明与符号表的处理
+            sed -i '' '/lame_init_old/d' include/libmp3lame.sym
+            ./configure \
+              --prefix="${DEPS_PREFIX}" \
+              --host="${{ matrix.gnu_host }}" \
+              --enable-static \
+              --disable-shared \
+              --disable-frontend \
+              --disable-decoder \
+              --enable-nasm=no
+            make -j"${NCPU}"
+            make install
+          )
+
+          echo "==> [2/3] Building Opus (static)..."
+          curl -fL --retry 3 "https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz" -o deps-src/opus.tar.gz
+          mkdir -p deps-src/opus && tar -xf deps-src/opus.tar.gz -C deps-src/opus --strip-components=1
+          (
+            cd deps-src/opus
+            ./configure \
+              --prefix="${DEPS_PREFIX}" \
+              --enable-static \
+              --disable-shared \
+              --disable-doc \
+              --disable-extra-programs
+            make -j"${NCPU}"
+            make install
+          )
+
+          echo "==> [3/3] Building libwebp (static, zero external image deps)..."
+          curl -fL --retry 3 "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.5.0.tar.gz" -o deps-src/libwebp.tar.gz
+          mkdir -p deps-src/libwebp && tar -xf deps-src/libwebp.tar.gz -C deps-src/libwebp --strip-components=1
+          (
+            cd deps-src/libwebp
+            ./configure \
+              --prefix="${DEPS_PREFIX}" \
+              --enable-static \
+              --disable-shared \
+              --enable-libwebpmux \
+              --disable-gl \
+              --disable-sdl \
+              --disable-png \
+              --disable-jpeg \
+              --disable-tiff \
+              --disable-gif \
+              --disable-wic
+            make -j"${NCPU}"
+            make install
+          )
+
+          # 确保前缀目录内不存在任何 .dylib，强制链接器只使用静态库 .a
+          find "${DEPS_PREFIX}/lib" -name "*.dylib" -delete
+          ls -la "${DEPS_PREFIX}/lib"
+
+      - name: Download & Extract FFmpeg source
+        run: |
+          set -euo pipefail
+          VER="${{ steps.version.outputs.version }}"
+          curl -fL --retry 3 "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz" -o ffmpeg.tar.xz
+          mkdir -p src
+          tar -xf ffmpeg.tar.xz -C src --strip-components=1
+
+      - name: Configure & Compile Trimmed FFmpeg (macOS ${{ matrix.arch }})
+        run: |
+          set -euo pipefail
+          NCPU="$(sysctl -n hw.ncpu)"
+          DEPS_PREFIX="${PWD}/deps"
+          cd src
+
+          export PKG_CONFIG_PATH="${DEPS_PREFIX}/lib/pkgconfig"
+          export PKG_CONFIG_LIBDIR="${DEPS_PREFIX}/lib/pkgconfig"
+
+          ./configure \
+            --prefix="${PWD}/../dist" \
+            --arch="${{ matrix.ffmpeg_arch }}" \
+            --target-os=darwin \
+            --pkg-config-flags="--static" \
+            --extra-cflags="-O2 -mmacosx-version-min=12.0 -I${DEPS_PREFIX}/include" \
+            --extra-ldflags="-mmacosx-version-min=12.0 -L${DEPS_PREFIX}/lib" \
+            --extra-libs="-liconv" \
+            --enable-static \
+            --disable-shared \
+            --disable-everything \
+            --disable-debug \
+            --disable-doc \
+            --disable-htmlpages \
+            --disable-manpages \
+            --disable-podpages \
+            --disable-txtpages \
+            --disable-ffplay \
+            --disable-autodetect \
+            --disable-avdevice \
+            --disable-network \
+            --enable-ffmpeg \
+            --enable-ffprobe \
+            --enable-swresample \
+            --enable-swscale \
+            --enable-avfilter \
+            --enable-zlib \
+            --enable-iconv \
+            --enable-videotoolbox \
+            --enable-audiotoolbox \
+            --enable-libmp3lame \
+            --enable-libopus \
+            --enable-libwebp \
+            \
+            --enable-protocol=file,pipe,concat \
+            \
+            --enable-demuxer=mov,matroska,flv,mpegts,mp3,ogg,flac,wav,aac,aiff,image2,image2pipe,mjpeg,png_pipe,webp_pipe,jpeg_pipe,srt,webvtt,ass,concat \
+            --enable-muxer=mp4,mov,ipod,matroska,webm,flv,mpegts,mp3,ogg,opus,flac,wav,adts,image2,image2pipe,mjpeg,webp,srt,webvtt,ass,null \
+            \
+            --enable-parser=h264,hevc,vp8,vp9,av1,aac,aac_latm,ac3,flac,mpegaudio,opus,vorbis,mjpeg,png,webp \
+            --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe,av1_metadata,extract_extradata,null \
+            \
+            --enable-decoder=aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,mov_text,text \
+            --enable-encoder=aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,mov_text \
+            \
+            --enable-filter=aformat,anull,aresample,asetpts,atempo,channelmap,channelsplit,volume,format,null,scale,copy \
+            || { echo "=== ffbuild/config.log (last 40 lines) ==="; tail -n 40 ffbuild/config.log; exit 1; }
+
+          make -j"${NCPU}"
+          make install
+
+      - name: Strip, Ad-hoc Sign, Verify & Package (macOS ${{ matrix.arch }})
+        run: |
+          set -euo pipefail
+          VER="${{ steps.version.outputs.version }}"
+          cd dist/bin
+
+          strip -x ffmpeg ffprobe
+          codesign --force --sign - ffmpeg
+          codesign --force --sign - ffprobe
+
+          echo "=== 架构校验 ==="
+          file ffmpeg ffprobe
+
+          echo "=== 动态库依赖校验（仅允许系统库） ==="
+          otool -L ffmpeg
+          otool -L ffprobe
+          if otool -L ffmpeg ffprobe | grep -E '/opt/homebrew|/usr/local|deps/lib'; then
+            echo "ERROR: 检测到非系统动态库依赖，打包中止！" >&2
+            exit 1
+          fi
+
+          echo "=== 版本与硬件加速 ==="
+          ./ffmpeg -version
+          ./ffprobe -version
+          ./ffmpeg -hide_banner -hwaccels
+
+          echo "=== 校验核心编码器与封装器 ==="
+          ./ffmpeg -hide_banner -encoders | grep -E "libmp3lame|libopus|libwebp| aac | flac | png | mjpeg "
+          ./ffmpeg -hide_banner -muxers | grep -E " mp4 | matroska | webm | mp3 | opus | flac | wav "
+
+          echo "=== 产物大小 ==="
+          ls -lh ffmpeg ffprobe
+
+          mkdir -p ../../release
+          ZIP_NAME="ffmpeg-${VER}-ybdown-macos-${{ matrix.arch }}.zip"
+          zip -9 "../../release/${ZIP_NAME}" ffmpeg ffprobe
+          ls -lh "../../release/${ZIP_NAME}"
+
+      - name: Upload Artifact (macOS ${{ matrix.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-${{ steps.version.outputs.version }}-ybdown-macos-${{ matrix.arch }}
+          path: release/*

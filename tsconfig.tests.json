@@ -1,0 +1,43 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "strict": true,
+    "esModuleInterop": true,
+    "lib": ["ES2020", "DOM"],
+    "skipLibCheck": true,
+    "types": ["node"],
+    "outDir": "tests/.compiled",
+    "rootDir": "."
+  },
+  "include": [
+    "tests/frontend/**/*.ts",
+    "src/features/__tests__/**/*.ts",
+    "src/features/downloader/composables/previewFlowRequestBuilders.ts",
+    "src/features/downloader/composables/previewFlowDialogState.ts",
+    "src/features/downloader/composables/previewFlowDialogOptions.ts",
+    "src/features/downloader/composables/previewFlowProfileHelpers.ts",
+    "src/features/downloader/composables/downloadDialogOptionResolvers.ts",
+    "src/features/downloader/composables/taskStoreMetrics.ts",
+    "src/features/downloader/composables/useDownloaderState.ts",
+    "src/features/downloader/composables/useDownloaderToolUpdates.ts",
+    "src/features/downloader/constants.ts",
+    "src/features/downloader/types.ts",
+    "src/features/downloader/utils/elapsedTiming.ts",
+    "src/features/downloader/utils/formatters.ts",
+    "src/features/downloader/utils/hardwareAccel.ts",
+    "src/features/downloader/utils/sourceUrls.ts",
+    "src/features/download/components/downloadDialogHelpers.ts",
+    "src/features/app/composables/appShellPreferencesStorage.ts",
+    "src/features/app/composables/useYoutubeVerificationBanner.ts",
+    "src/features/settings/components/settingsPageHelpers.ts",
+    "src/features/progress/components/progressPageHelpers.ts",
+    "src/features/progress/constants/progressPageOptions.ts",
+    "src/shared/clipboardHistory.ts",
+    "src/shared/platform.ts",
+    "src/shared/tauri/downloads.ts",
+    "src/shared/tauri/filesystem.ts",
+    "src/shared/tauri/tools.ts"
+  ]
+}

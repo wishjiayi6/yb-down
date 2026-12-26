@@ -1,0 +1,35 @@
+{
+  "name": "yb-down",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "tauri:dev:mac": "tauri dev -c src-tauri/tauri.macos.conf.json",
+    "tauri:build:mac": "tauri build -c src-tauri/tauri.macos.conf.json",
+    "tauri:build:mac:arm64": "tauri build --target aarch64-apple-darwin -c src-tauri/tauri.macos.arm64.conf.json",
+    "tauri:build:mac:x64": "tauri build --target x86_64-apple-darwin -c src-tauri/tauri.macos.x64.conf.json",
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "test:frontend": "tsc -p tsconfig.tests.json && node --test tests/.compiled/tests/frontend/*.test.js tests/.compiled/src/features/__tests__/*.test.js",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --lib",
+    "test": "npm run test:frontend && npm run test:rust"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-notification": "^2.3.3",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7",
+    "vue-tsc": "^2.2.0"
+  }
+}

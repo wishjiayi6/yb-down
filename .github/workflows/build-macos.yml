@@ -1,0 +1,63 @@
+name: Build macOS (arm64 & x64)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+            rust_target: aarch64-apple-darwin
+            build_script: tauri:build:mac:arm64
+          - arch: x64
+            runner: macos-15-intel
+            rust_target: x86_64-apple-darwin
+            build_script: tauri:build:mac:x64
+
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Install Homebrew dependencies (only if ffmpeg missing)
+        run: |
+          if [ ! -f "tools/mac/${{ matrix.arch }}/ffmpeg" ]; then
+            brew install ffmpeg
+          fi
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Prepare macOS tools (${{ matrix.arch }})
+        run: bash scripts/prepare-macos-tools.sh ${{ matrix.arch }}
+
+      - name: Build Tauri macOS bundle (${{ matrix.arch }})
+        run: npm run ${{ matrix.build_script }}
+
+      - name: Upload macOS DMG artifact (${{ matrix.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: yb-down-macos-${{ matrix.arch }}
+          path: |
+            src-tauri/target/${{ matrix.rust_target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos/*.app
+          if-no-files-found: error

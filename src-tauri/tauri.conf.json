@@ -1,0 +1,60 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "优哔Down",
+  "version": "0.1.0",
+  "identifier": "com.example.yb-down",
+  "build": {
+    "beforeDevCommand": "npm.cmd run dev",
+    "beforeBuildCommand": "npm.cmd run build",
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1430"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "优哔Down",
+        "width": 1320,
+        "height": 900,
+        "resizable": true,
+        "decorations": false,
+        "theme": "Dark"
+      }
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": {
+          "allow": [
+            "$DOWNLOAD/**",
+            "$PICTURE/**",
+            "$DESKTOP/**",
+            "$DOCUMENT/**"
+          ]
+        }
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": {
+      "../tools/windows/ffmpeg.exe": "tools/ffmpeg.exe",
+      "../tools/windows/ffprobe.exe": "tools/ffprobe.exe",
+      "../tools/windows/deno": "tools/deno",
+      "../tools/windows/yt-dlp/stable/yt-dlp.exe": "tools/yt-dlp/stable/yt-dlp.exe",
+      "../tools/windows/yt-dlp/nightly/yt-dlp.exe": "tools/yt-dlp/nightly/yt-dlp.exe",
+      "../tools/yt-dlp-plugins": "tools/yt-dlp-plugins",
+      "../tools/bgutil-ytdlp-pot-provider/server/src": "tools/bgutil-ytdlp-pot-provider/server/src",
+      "../tools/bgutil-ytdlp-pot-provider/server/package.json": "tools/bgutil-ytdlp-pot-provider/server/package.json",
+      "../tools/bgutil-ytdlp-pot-provider/server/node_modules": "tools/bgutil-ytdlp-pot-provider/server/node_modules"
+    },
+    "windows": {
+      "nsis": {
+        "languages": ["SimpChinese"],
+        "template": "installer.nsi"
+      }
+    },
+    "icon": ["icons/icon.ico"]
+  }
+}

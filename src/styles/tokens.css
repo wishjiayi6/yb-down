@@ -1,0 +1,2571 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI Variable Display", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  --app-text: #dbe7fb;
+  --text-primary: #dbe7fb;
+  --app-bg:
+    radial-gradient(circle at top left, rgba(66, 153, 225, 0.22), transparent 30%),
+    radial-gradient(circle at 82% 14%, rgba(45, 212, 191, 0.14), transparent 24%),
+    linear-gradient(180deg, #07111b 0%, #0d1726 52%, #08111c 100%);
+  --app-shell-bg: rgba(6, 12, 21, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(11, 19, 33, 0.96) 0%, rgba(8, 14, 25, 0.94) 100%);
+  --panel-surface: rgba(19, 29, 44, 0.76);
+  --panel-border: rgba(126, 165, 219, 0.18);
+  --panel-border-soft: rgba(126, 165, 219, 0.12);
+  --muted-text: #87a0c4;
+  --soft-text: #9ab4d8;
+  --heading-text: #f5fbff;
+  --button-surface: rgba(18, 32, 52, 0.72);
+  --button-text: #e2edff;
+  --button-border: rgba(126, 165, 219, 0.14);
+  --ghost-btn-bg: rgba(17, 30, 49, 0.84);
+  --ghost-btn-text: #dce8fe;
+  --ghost-btn-border: rgba(126, 165, 219, 0.16);
+  --field-bg: rgba(10, 18, 31, 0.9);
+  --field-text: #eef5ff;
+  --field-border: rgba(74, 98, 136, 0.9);
+  --field-placeholder: #7188ac;
+  --search-input-bg: rgba(10, 18, 31, 0.82);
+  --search-input-border: rgba(126, 165, 219, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(39, 80, 163, 0.94), rgba(22, 157, 177, 0.92));
+  --search-icon-text: #f8fbff;
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(55, 98, 187, 0.98), rgba(32, 179, 185, 0.96));
+  --tab-bg: rgba(15, 24, 39, 0.9);
+  --tab-text: #dce8fe;
+  --tab-badge-bg: rgba(28, 44, 68, 0.95);
+  --tab-badge-text: #c4dcff;
+  --panel-card-bg: linear-gradient(180deg, rgba(13, 22, 36, 0.94) 0%, rgba(9, 16, 28, 0.96) 100%);
+  --parse-panel-bg: rgba(16, 26, 41, 0.56);
+  --parse-card-text: #dce8fe;
+  --parse-percent-text: #abd0ff;
+  --parse-close-bg: rgba(23, 35, 55, 0.92);
+  --parse-close-text: #d7e3fb;
+  --parse-bar-bg: rgba(126, 165, 219, 0.18);
+  --parse-progress-fill-bg: linear-gradient(90deg, #6fa8ff 0%, #8fd3ff 100%);
+  --parse-progress-fill-shadow: 0 0 18px rgba(111, 168, 255, 0.22);
+  --task-card-bg: rgba(10, 18, 30, 0.88);
+  --task-card-selected-bg: rgba(14, 31, 54, 0.98);
+  --task-thumb-bg: #162235;
+  --task-strong-text: #f4f8ff;
+  --task-pill-bg: rgba(21, 34, 53, 0.94);
+  --task-action-bg: rgba(20, 33, 52, 0.96);
+  --task-action-text: #dff1ff;
+  --task-file-icon: #d7e3fb;
+  --task-chip-bg: rgba(22, 36, 56, 0.92);
+  --task-chip-border: rgba(126, 165, 219, 0.24);
+  --task-chip-text: #b4c9e8;
+  /* 大小 · 靛蓝 · 数据容量 */
+  --task-chip-size-text: #a5b4fc;
+  --task-chip-size-bg: rgba(67, 89, 195, 0.32);
+  --task-chip-size-border: rgba(165, 180, 252, 0.42);
+  /* 格式 · 青绿 · 文件类型标签 */
+  --task-chip-container-text: #5eead4;
+  --task-chip-container-bg: rgba(15, 118, 110, 0.32);
+  --task-chip-container-border: rgba(94, 234, 212, 0.42);
+  /* 时长 · 琥珀 · 时钟 */
+  --task-chip-duration-text: #fcd34d;
+  --task-chip-duration-bg: rgba(146, 89, 19, 0.32);
+  --task-chip-duration-border: rgba(252, 211, 77, 0.42);
+  /* 分辨率 · 电光蓝 · 鲜活高清 */
+  --task-chip-resolution-text: #60a5fa;
+  --task-chip-resolution-bg: rgba(30, 64, 175, 0.34);
+  --task-chip-resolution-border: rgba(96, 165, 250, 0.5);
+  /* 音质 · 粉 · 声音 */
+  --task-chip-audio-text: #f9a8d4;
+  --task-chip-audio-bg: rgba(157, 23, 77, 0.32);
+  --task-chip-audio-border: rgba(249, 168, 212, 0.42);
+  /* 视频编码 · 紫罗兰 · 视频技术 */
+  --task-chip-codec-text: #c4b5fd;
+  --task-chip-codec-bg: rgba(76, 29, 149, 0.32);
+  --task-chip-codec-border: rgba(196, 181, 253, 0.42);
+  /* 音频编码 · 玫瑰 · 音频技术 */
+  --task-chip-audio-codec-text: #fda4af;
+  --task-chip-audio-codec-bg: rgba(159, 18, 57, 0.32);
+  --task-chip-audio-codec-border: rgba(253, 164, 175, 0.42);
+  /* 耗时 · 翠绿 · 计时 */
+  --task-chip-elapsed-text: #6ee7b7;
+  --task-chip-elapsed-bg: rgba(6, 78, 59, 0.32);
+  --task-chip-elapsed-border: rgba(110, 231, 183, 0.42);
+  /* 峰值速度 · 橙 · 速度 */
+  --task-chip-max-speed-text: #fdba74;
+  --task-chip-max-speed-bg: rgba(124, 45, 18, 0.32);
+  --task-chip-max-speed-border: rgba(253, 186, 116, 0.42);
+  --status-badge-idle-text: #d8e4ff;
+  --status-badge-idle-bg: rgba(47, 111, 237, 0.16);
+  --status-badge-idle-border: rgba(120, 161, 255, 0.3);
+  --status-badge-running-text: #d9f4ff;
+  --status-badge-running-bg: rgba(37, 99, 235, 0.22);
+  --status-badge-running-border: rgba(96, 165, 250, 0.34);
+  --status-badge-finished-text: #d7fff1;
+  --status-badge-finished-bg: rgba(16, 185, 129, 0.2);
+  --status-badge-finished-border: rgba(110, 231, 183, 0.34);
+  --status-badge-paused-text: #ffe3ad;
+  --status-badge-paused-bg: rgba(245, 158, 11, 0.18);
+  --status-badge-paused-border: rgba(252, 211, 77, 0.34);
+  --status-badge-failed-text: #ffd5dc;
+  --status-badge-failed-bg: rgba(244, 63, 94, 0.18);
+  --status-badge-failed-border: rgba(253, 164, 175, 0.34);
+  --status-badge-cancelled-text: #d8e1ec;
+  --status-badge-cancelled-bg: rgba(100, 116, 139, 0.16);
+  --status-badge-cancelled-border: rgba(148, 163, 184, 0.28);
+  --status-badge-text: #eef5ff;
+  --status-badge-overlay: rgba(8, 14, 25, 0.1);
+  --task-speed-text: #9fc6ff;
+  --task-speed-bg: rgba(47, 111, 237, 0.22);
+  --task-speed-border: rgba(159, 198, 255, 0.26);
+  --task-time-text: #8be0f0;
+  --task-time-bg: rgba(18, 105, 128, 0.24);
+  --task-time-border: rgba(139, 224, 240, 0.3);
+  --task-progress-track-bg: rgba(123, 147, 190, 0.18);
+  --task-progress-fill-bg: linear-gradient(90deg, #2cc5d3 0%, #3e7cff 100%);
+  --task-progress-fill-shadow: 0 0 14px rgba(62, 124, 255, 0.24);
+  --brand-card-bg:
+    radial-gradient(circle at top right, rgba(55, 98, 187, 0.22), transparent 36%),
+    linear-gradient(180deg, rgba(16, 28, 47, 0.92), rgba(11, 19, 32, 0.96));
+  --brand-card-border: var(--panel-border-soft);
+  --brand-card-shadow: var(--shadow-soft);
+  --brand-mark-bg:
+    radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2), transparent 34%),
+    linear-gradient(135deg, #2f6fed, #1dc4b3);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 36px rgba(26, 94, 177, 0.3);
+  --titlebar-bg: #0d182b;
+  --shadow-soft: 0 24px 60px rgba(0, 0, 0, 0.26);
+  --shadow-focus: 0 0 0 3px rgba(62, 124, 255, 0.18);
+  --app-custom-image-layer: none;
+  --app-custom-image-size: cover;
+  --app-custom-image-position: center center;
+  --app-custom-image-tint: linear-gradient(180deg, rgba(10, 18, 31, 0.52), rgba(14, 24, 40, 0.66));
+  --app-custom-image-tint-layer: none;
+  color: var(--app-text);
+  background: var(--app-bg);
+}
+
+:root[data-theme-background="light"] {
+  color-scheme: light;
+  --app-text: #324255;
+  --text-primary: #324255;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(194, 223, 255, 0.72), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(244, 225, 246, 0.46), transparent 22%),
+    linear-gradient(180deg, #f5f9ff 0%, #edf5ff 52%, #edf6ff 100%);
+  --app-shell-bg: #edf5ff;
+  --panel-bg: linear-gradient(180deg, rgba(244, 249, 255, 0.92), rgba(236, 244, 255, 0.94));
+  --panel-surface: #ffffff;
+  --panel-border: #d6e5f7;
+  --panel-border-soft: #e3edf9;
+  --muted-text: #7e8da1;
+  --soft-text: #6d7c90;
+  --heading-text: #243247;
+  --button-surface: #ffffff;
+  --button-text: #4f5f75;
+  --button-border: #dfe9f5;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-text: #58708f;
+  --ghost-btn-border: #d7e6f5;
+  --field-bg: #ffffff;
+  --field-text: #243247;
+  --field-border: #d3e3f5;
+  --field-placeholder: #95a2b0;
+  --search-input-bg: #ffffff;
+  --search-input-border: #d9e7f7;
+  --search-icon-bg: linear-gradient(135deg, #8ebfff 0%, #b5cbff 54%, #d3d9ff 100%);
+  --search-icon-text: #ffffff;
+  --search-icon-hover-bg: linear-gradient(135deg, #7ab1fd 0%, #a7c6ff 56%, #c8d5ff 100%);
+  --tab-bg: #ffffff;
+  --tab-text: #4f5f75;
+  --tab-badge-bg: #e8f0fb;
+  --tab-badge-text: #4f5f75;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #f7faff;
+  --parse-card-text: #243247;
+  --parse-percent-text: #617389;
+  --parse-close-bg: #eff5fc;
+  --parse-close-text: #4f5f75;
+  --parse-bar-bg: #e2ebf7;
+  --parse-progress-fill-bg: var(--search-icon-bg);
+  --parse-progress-fill-shadow: 0 0 18px rgba(122, 177, 253, 0.2);
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #dcecff;
+  --task-thumb-bg: #e7eef7;
+  --task-strong-text: #243247;
+  --task-action-bg: #ffffff;
+  --task-action-text: #4f5f75;
+  --task-file-icon: #617389;
+  --task-chip-bg: #eef4fc;
+  --task-chip-border: #cfdcec;
+  --task-chip-text: #4b5e7c;
+  /* 大小 · 靛蓝 */
+  --task-chip-size-text: #3730a3;
+  --task-chip-size-bg: #e0e7ff;
+  --task-chip-size-border: #c7d2fe;
+  /* 格式 · 青绿 */
+  --task-chip-container-text: #0f766e;
+  --task-chip-container-bg: #ccfbf1;
+  --task-chip-container-border: #99f6e4;
+  /* 时长 · 琥珀 */
+  --task-chip-duration-text: #92400e;
+  --task-chip-duration-bg: #fef3c7;
+  --task-chip-duration-border: #fde68a;
+  /* 分辨率 · 电光蓝 */
+  --task-chip-resolution-text: #1d4ed8;
+  --task-chip-resolution-bg: #dbeafe;
+  --task-chip-resolution-border: #93c5fd;
+  /* 音质 · 粉 */
+  --task-chip-audio-text: #9d174d;
+  --task-chip-audio-bg: #fce7f3;
+  --task-chip-audio-border: #fbcfe8;
+  /* 视频编码 · 紫罗兰 */
+  --task-chip-codec-text: #5b21b6;
+  --task-chip-codec-bg: #ede9fe;
+  --task-chip-codec-border: #ddd6fe;
+  /* 音频编码 · 玫瑰 */
+  --task-chip-audio-codec-text: #9f1239;
+  --task-chip-audio-codec-bg: #ffe4e6;
+  --task-chip-audio-codec-border: #fecdd3;
+  /* 耗时 · 翠绿 */
+  --task-chip-elapsed-text: #065f46;
+  --task-chip-elapsed-bg: #d1fae5;
+  --task-chip-elapsed-border: #a7f3d0;
+  /* 峰值速度 · 橙 */
+  --task-chip-max-speed-text: #9a3412;
+  --task-chip-max-speed-bg: #ffedd5;
+  --task-chip-max-speed-border: #fed7aa;
+  --status-badge-idle-text: #2346a3;
+  --status-badge-idle-bg: #e0e7ff;
+  --status-badge-idle-border: #b9c8ff;
+  --status-badge-running-text: #0f4ea8;
+  --status-badge-running-bg: #dbeafe;
+  --status-badge-running-border: #93c5fd;
+  --status-badge-finished-text: #0f766e;
+  --status-badge-finished-bg: #ccfbf1;
+  --status-badge-finished-border: #86efdc;
+  --status-badge-paused-text: #9a3412;
+  --status-badge-paused-bg: #ffedd5;
+  --status-badge-paused-border: #fdba74;
+  --status-badge-failed-text: #be123c;
+  --status-badge-failed-bg: var(--status-badge-finished-bg);
+  --status-badge-failed-border: var(--status-badge-finished-border);
+  --status-badge-cancelled-text: #475569;
+  --status-badge-cancelled-bg: var(--status-badge-finished-bg);
+  --status-badge-cancelled-border: var(--status-badge-finished-border);
+  --status-badge-text: #24324f;
+  --status-badge-overlay: rgba(15, 23, 42, 0.06);
+  --task-speed-text: #3865a3;
+  --task-speed-bg: #e0eeff;
+  --task-speed-border: #c5dbf7;
+  --task-time-text: #0f7e94;
+  --task-time-bg: #e4f8fc;
+  --task-time-border: #bde8f1;
+  --task-progress-track-bg: var(--parse-bar-bg);
+  --task-progress-fill-bg: var(--search-icon-bg);
+  --task-progress-fill-shadow: 0 0 14px rgba(122, 177, 253, 0.18);
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(243, 248, 255, 0.96));
+  --brand-card-border: #dce8f6;
+  --brand-card-shadow: 0 18px 40px rgba(142, 177, 225, 0.18);
+  --brand-mark-bg:
+    radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2), transparent 34%),
+    linear-gradient(135deg, #94c0ff, #b8d0ff);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(148, 180, 229, 0.28);
+  --titlebar-bg: #f2f7fd;
+  --shadow-soft: 0 18px 44px rgba(139, 170, 217, 0.14);
+  --shadow-focus: 0 0 0 3px rgba(149, 192, 255, 0.2);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(237, 245, 255, 0.1));
+}
+
+:root[data-theme-background="custom"] {
+  color-scheme: dark;
+  --app-text: #e6f1ff;
+  --text-primary: #e6f1ff;
+  --heading-text: #f7fbff;
+  --muted-text: #99b1cd;
+  --soft-text: #adc0d8;
+  --button-text: #e8f3ff;
+  --ghost-btn-text: #e8f3ff;
+  --field-text: #eef6ff;
+  --field-placeholder: #8ea4bf;
+  --search-icon-text: #f8fbff;
+  --tab-text: #e6f1ff;
+  --tab-badge-text: #e1eeff;
+  --parse-card-text: #eff6ff;
+  --parse-percent-text: #c4deff;
+  --parse-close-text: #e8f3ff;
+  --task-strong-text: #f7fbff;
+  --task-action-text: #eff6ff;
+  --task-file-icon: #dceaff;
+  --task-chip-text: #c6d8ec;
+  --task-speed-text: #c6ddff;
+  --task-time-text: #a7edf7;
+  --task-progress-track-bg: var(--parse-bar-bg);
+  --task-progress-fill-bg: var(--search-icon-bg);
+  --task-progress-fill-shadow: var(--shadow-focus);
+  --parse-progress-fill-bg: var(--search-icon-bg);
+  --parse-progress-fill-shadow: var(--shadow-focus);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(10, 18, 31, 0.44), rgba(12, 20, 34, 0.58));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="aurora"] {
+  --app-bg:
+    radial-gradient(circle at 16% 14%, rgba(70, 174, 255, 0.28), transparent 25%),
+    radial-gradient(circle at 80% 18%, rgba(70, 224, 194, 0.22), transparent 24%),
+    linear-gradient(180deg, #071521 0%, #0a2030 48%, #07111c 100%);
+  --app-shell-bg: rgba(7, 19, 31, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(12, 29, 44, 0.96), rgba(8, 19, 31, 0.95));
+  --panel-surface: rgba(18, 38, 58, 0.78);
+  --panel-border: rgba(118, 180, 235, 0.24);
+  --panel-border-soft: rgba(118, 180, 235, 0.14);
+  --button-surface: rgba(18, 38, 58, 0.82);
+  --button-border: rgba(118, 180, 235, 0.16);
+  --ghost-btn-bg: rgba(14, 33, 51, 0.88);
+  --ghost-btn-border: rgba(118, 180, 235, 0.18);
+  --field-bg: rgba(8, 22, 35, 0.92);
+  --field-border: rgba(77, 128, 173, 0.88);
+  --search-input-bg: rgba(8, 22, 35, 0.86);
+  --search-input-border: rgba(118, 180, 235, 0.24);
+  --search-icon-bg: linear-gradient(135deg, rgba(43, 113, 212, 0.96), rgba(33, 185, 179, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(60, 130, 224, 1), rgba(44, 202, 188, 1));
+  --tab-bg: rgba(12, 28, 44, 0.9);
+  --tab-badge-bg: rgba(22, 48, 73, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(12, 26, 40, 0.95), rgba(8, 18, 29, 0.97));
+  --parse-panel-bg: rgba(13, 31, 46, 0.58);
+  --parse-close-bg: rgba(19, 39, 57, 0.92);
+  --parse-bar-bg: rgba(118, 180, 235, 0.18);
+  --task-card-bg: rgba(9, 20, 31, 0.88);
+  --task-card-selected-bg: rgba(10, 42, 60, 0.94);
+  --task-thumb-bg: #153048;
+  --task-action-bg: rgba(17, 37, 56, 0.96);
+  --task-chip-bg: rgba(21, 42, 62, 0.92);
+  --task-chip-border: rgba(118, 180, 235, 0.22);
+  --task-speed-bg: rgba(62, 132, 244, 0.24);
+  --task-speed-border: rgba(150, 201, 255, 0.32);
+  --task-time-bg: rgba(24, 115, 136, 0.26);
+  --task-time-border: rgba(134, 230, 242, 0.3);
+  --brand-card-bg: linear-gradient(180deg, rgba(11, 28, 42, 0.94), rgba(9, 20, 33, 0.97));
+  --brand-card-border: rgba(118, 180, 235, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #2b71d4, #27c9bb);
+  --brand-mark-shadow: 0 16px 36px rgba(31, 124, 198, 0.32);
+  --titlebar-bg: #0b2133;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="sunset"] {
+  --app-bg:
+    radial-gradient(circle at 18% 16%, rgba(255, 155, 89, 0.24), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(227, 88, 127, 0.2), transparent 22%),
+    linear-gradient(180deg, #21100d 0%, #341916 50%, #1b0f14 100%);
+  --app-shell-bg: rgba(26, 13, 12, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(45, 20, 18, 0.96), rgba(28, 13, 15, 0.95));
+  --panel-surface: rgba(62, 28, 24, 0.76);
+  --panel-border: rgba(244, 150, 90, 0.22);
+  --panel-border-soft: rgba(244, 150, 90, 0.13);
+  --button-surface: rgba(55, 26, 22, 0.82);
+  --button-border: rgba(244, 150, 90, 0.15);
+  --ghost-btn-bg: rgba(49, 22, 22, 0.88);
+  --ghost-btn-border: rgba(244, 150, 90, 0.16);
+  --field-bg: rgba(31, 15, 15, 0.92);
+  --field-border: rgba(153, 96, 71, 0.88);
+  --search-input-bg: rgba(31, 15, 15, 0.86);
+  --search-input-border: rgba(244, 150, 90, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(200, 89, 47, 0.96), rgba(194, 60, 104, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(220, 108, 58, 1), rgba(213, 72, 116, 1));
+  --tab-bg: rgba(39, 17, 18, 0.9);
+  --tab-badge-bg: rgba(66, 27, 28, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(42, 18, 19, 0.95), rgba(28, 13, 15, 0.97));
+  --parse-panel-bg: rgba(50, 22, 22, 0.56);
+  --parse-close-bg: rgba(57, 27, 28, 0.92);
+  --parse-bar-bg: rgba(244, 150, 90, 0.16);
+  --task-card-bg: rgba(30, 14, 16, 0.88);
+  --task-card-selected-bg: rgba(78, 28, 26, 0.94);
+  --task-thumb-bg: #4a231f;
+  --task-action-bg: rgba(54, 25, 25, 0.96);
+  --task-chip-bg: rgba(60, 25, 26, 0.9);
+  --task-chip-border: rgba(244, 150, 90, 0.2);
+  --brand-card-bg: linear-gradient(180deg, rgba(44, 18, 18, 0.94), rgba(30, 13, 15, 0.97));
+  --brand-card-border: rgba(244, 150, 90, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #ce5b30, #e55e86);
+  --brand-mark-shadow: 0 16px 36px rgba(182, 75, 48, 0.3);
+  --titlebar-bg: #341717;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="forest"] {
+  --app-bg:
+    radial-gradient(circle at 16% 14%, rgba(76, 175, 124, 0.24), transparent 23%),
+    radial-gradient(circle at 82% 14%, rgba(90, 211, 178, 0.18), transparent 22%),
+    linear-gradient(180deg, #091713 0%, #0f261f 48%, #091310 100%);
+  --app-shell-bg: rgba(8, 20, 18, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(12, 31, 25, 0.96), rgba(8, 20, 18, 0.95));
+  --panel-surface: rgba(18, 43, 35, 0.78);
+  --panel-border: rgba(100, 197, 146, 0.22);
+  --panel-border-soft: rgba(100, 197, 146, 0.13);
+  --button-surface: rgba(16, 37, 31, 0.82);
+  --button-border: rgba(100, 197, 146, 0.16);
+  --ghost-btn-bg: rgba(14, 33, 28, 0.88);
+  --ghost-btn-border: rgba(100, 197, 146, 0.17);
+  --field-bg: rgba(7, 22, 18, 0.92);
+  --field-border: rgba(74, 133, 108, 0.88);
+  --search-input-bg: rgba(7, 22, 18, 0.86);
+  --search-input-border: rgba(100, 197, 146, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(39, 140, 95, 0.96), rgba(38, 182, 150, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(46, 157, 108, 1), rgba(48, 198, 164, 1));
+  --tab-bg: rgba(12, 29, 24, 0.9);
+  --tab-badge-bg: rgba(20, 49, 39, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(12, 28, 23, 0.95), rgba(7, 19, 16, 0.97));
+  --parse-panel-bg: rgba(15, 36, 29, 0.58);
+  --parse-close-bg: rgba(18, 41, 33, 0.92);
+  --parse-bar-bg: rgba(100, 197, 146, 0.16);
+  --task-card-bg: rgba(9, 21, 18, 0.88);
+  --task-card-selected-bg: rgba(14, 53, 42, 0.94);
+  --task-thumb-bg: #18372f;
+  --task-action-bg: rgba(16, 39, 33, 0.96);
+  --task-chip-bg: rgba(18, 44, 37, 0.92);
+  --task-chip-border: rgba(100, 197, 146, 0.2);
+  --brand-card-bg: linear-gradient(180deg, rgba(10, 29, 23, 0.94), rgba(8, 20, 17, 0.97));
+  --brand-card-border: rgba(100, 197, 146, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #2d915d, #33c59b);
+  --brand-mark-shadow: 0 16px 36px rgba(41, 135, 93, 0.3);
+  --titlebar-bg: #0d2821;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="ocean"] {
+  --app-bg:
+    radial-gradient(circle at 14% 14%, rgba(74, 160, 255, 0.24), transparent 24%),
+    radial-gradient(circle at 86% 18%, rgba(86, 220, 255, 0.2), transparent 22%),
+    linear-gradient(180deg, #07111f 0%, #0b1d35 50%, #08121d 100%);
+  --app-shell-bg: rgba(6, 15, 28, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(10, 25, 47, 0.96), rgba(7, 16, 30, 0.95));
+  --panel-surface: rgba(16, 34, 63, 0.78);
+  --panel-border: rgba(105, 176, 255, 0.22);
+  --panel-border-soft: rgba(105, 176, 255, 0.13);
+  --button-surface: rgba(15, 31, 56, 0.82);
+  --button-border: rgba(105, 176, 255, 0.16);
+  --ghost-btn-bg: rgba(13, 27, 50, 0.88);
+  --ghost-btn-border: rgba(105, 176, 255, 0.18);
+  --field-bg: rgba(7, 18, 34, 0.92);
+  --field-border: rgba(72, 112, 171, 0.88);
+  --search-input-bg: rgba(7, 18, 34, 0.86);
+  --search-input-border: rgba(105, 176, 255, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(33, 113, 222, 0.96), rgba(37, 191, 232, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(47, 128, 235, 1), rgba(51, 205, 242, 1));
+  --tab-bg: rgba(10, 23, 43, 0.9);
+  --tab-badge-bg: rgba(16, 36, 63, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(10, 22, 42, 0.95), rgba(7, 16, 30, 0.97));
+  --parse-panel-bg: rgba(13, 29, 53, 0.58);
+  --parse-close-bg: rgba(18, 33, 59, 0.92);
+  --parse-bar-bg: rgba(105, 176, 255, 0.16);
+  --task-card-bg: rgba(8, 17, 32, 0.88);
+  --task-card-selected-bg: rgba(11, 38, 71, 0.94);
+  --task-thumb-bg: #15355f;
+  --task-action-bg: rgba(15, 28, 53, 0.96);
+  --task-chip-bg: rgba(17, 33, 61, 0.92);
+  --task-chip-border: rgba(105, 176, 255, 0.2);
+  --brand-card-bg: linear-gradient(180deg, rgba(10, 23, 43, 0.94), rgba(7, 15, 28, 0.97));
+  --brand-card-border: rgba(105, 176, 255, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #2371de, #37c8f1);
+  --brand-mark-shadow: 0 16px 36px rgba(34, 98, 189, 0.3);
+  --titlebar-bg: #0b1f3c;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="rose"] {
+  --app-bg:
+    radial-gradient(circle at 17% 13%, rgba(226, 120, 178, 0.22), transparent 23%),
+    radial-gradient(circle at 82% 16%, rgba(214, 160, 255, 0.18), transparent 22%),
+    linear-gradient(180deg, #190f1a 0%, #26152b 50%, #160f1a 100%);
+  --app-shell-bg: rgba(22, 13, 24, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(37, 20, 41, 0.96), rgba(22, 13, 25, 0.95));
+  --panel-surface: rgba(52, 27, 57, 0.78);
+  --panel-border: rgba(219, 141, 191, 0.22);
+  --panel-border-soft: rgba(219, 141, 191, 0.13);
+  --button-surface: rgba(43, 24, 48, 0.82);
+  --button-border: rgba(219, 141, 191, 0.15);
+  --ghost-btn-bg: rgba(38, 21, 43, 0.88);
+  --ghost-btn-border: rgba(219, 141, 191, 0.17);
+  --field-bg: rgba(24, 14, 29, 0.92);
+  --field-border: rgba(118, 81, 129, 0.88);
+  --search-input-bg: rgba(24, 14, 29, 0.86);
+  --search-input-border: rgba(219, 141, 191, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(180, 81, 140, 0.96), rgba(153, 99, 221, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(195, 92, 152, 1), rgba(168, 114, 233, 1));
+  --tab-bg: rgba(31, 18, 35, 0.9);
+  --tab-badge-bg: rgba(49, 27, 55, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(35, 19, 39, 0.95), rgba(22, 13, 25, 0.97));
+  --parse-panel-bg: rgba(42, 22, 46, 0.58);
+  --parse-close-bg: rgba(46, 26, 51, 0.92);
+  --parse-bar-bg: rgba(219, 141, 191, 0.16);
+  --task-card-bg: rgba(23, 14, 26, 0.88);
+  --task-card-selected-bg: rgba(60, 27, 60, 0.94);
+  --task-thumb-bg: #412548;
+  --task-action-bg: rgba(40, 22, 46, 0.96);
+  --task-chip-bg: rgba(44, 25, 50, 0.92);
+  --task-chip-border: rgba(219, 141, 191, 0.2);
+  --brand-card-bg: linear-gradient(180deg, rgba(35, 18, 39, 0.94), rgba(22, 13, 25, 0.97));
+  --brand-card-border: rgba(219, 141, 191, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #bb5d92, #9f71ee);
+  --brand-mark-shadow: 0 16px 36px rgba(139, 73, 126, 0.3);
+  --titlebar-bg: #291730;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="amber"] {
+  --app-bg:
+    radial-gradient(circle at 16% 14%, rgba(241, 179, 82, 0.24), transparent 23%),
+    radial-gradient(circle at 83% 18%, rgba(255, 221, 122, 0.16), transparent 20%),
+    linear-gradient(180deg, #1b130b 0%, #2b1d11 48%, #16100b 100%);
+  --app-shell-bg: rgba(22, 15, 10, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(39, 27, 17, 0.96), rgba(23, 16, 11, 0.95));
+  --panel-surface: rgba(55, 38, 22, 0.78);
+  --panel-border: rgba(236, 184, 88, 0.22);
+  --panel-border-soft: rgba(236, 184, 88, 0.13);
+  --button-surface: rgba(44, 31, 18, 0.82);
+  --button-border: rgba(236, 184, 88, 0.15);
+  --ghost-btn-bg: rgba(38, 27, 16, 0.88);
+  --ghost-btn-border: rgba(236, 184, 88, 0.17);
+  --field-bg: rgba(23, 16, 10, 0.92);
+  --field-border: rgba(132, 102, 56, 0.88);
+  --search-input-bg: rgba(23, 16, 10, 0.86);
+  --search-input-border: rgba(236, 184, 88, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(181, 124, 34, 0.96), rgba(229, 172, 61, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(198, 138, 40, 1), rgba(242, 188, 70, 1));
+  --tab-bg: rgba(31, 22, 13, 0.9);
+  --tab-badge-bg: rgba(50, 35, 18, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(37, 26, 16, 0.95), rgba(23, 16, 11, 0.97));
+  --parse-panel-bg: rgba(42, 30, 18, 0.58);
+  --parse-close-bg: rgba(47, 34, 19, 0.92);
+  --parse-bar-bg: rgba(236, 184, 88, 0.16);
+  --task-card-bg: rgba(23, 16, 10, 0.88);
+  --task-card-selected-bg: rgba(63, 42, 18, 0.94);
+  --task-thumb-bg: #47341f;
+  --task-action-bg: rgba(41, 29, 18, 0.96);
+  --task-chip-bg: rgba(46, 32, 18, 0.92);
+  --task-chip-border: rgba(236, 184, 88, 0.2);
+  --brand-card-bg: linear-gradient(180deg, rgba(37, 26, 16, 0.94), rgba(23, 16, 11, 0.97));
+  --brand-card-border: rgba(236, 184, 88, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #bd8730, #efc25f);
+  --brand-mark-shadow: 0 16px 36px rgba(164, 115, 38, 0.3);
+  --titlebar-bg: #2c1f10;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="graphite"] {
+  --app-bg:
+    radial-gradient(circle at 18% 14%, rgba(130, 147, 171, 0.18), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(179, 189, 205, 0.12), transparent 22%),
+    linear-gradient(180deg, #11161e 0%, #1a2029 50%, #10151d 100%);
+  --app-shell-bg: rgba(15, 20, 28, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(27, 34, 45, 0.96), rgba(17, 22, 31, 0.95));
+  --panel-surface: rgba(38, 46, 60, 0.76);
+  --panel-border: rgba(145, 160, 180, 0.2);
+  --panel-border-soft: rgba(145, 160, 180, 0.12);
+  --button-surface: rgba(31, 38, 49, 0.82);
+  --button-border: rgba(145, 160, 180, 0.14);
+  --ghost-btn-bg: rgba(28, 34, 44, 0.88);
+  --ghost-btn-border: rgba(145, 160, 180, 0.16);
+  --field-bg: rgba(19, 24, 33, 0.92);
+  --field-border: rgba(92, 104, 122, 0.88);
+  --search-input-bg: rgba(19, 24, 33, 0.86);
+  --search-input-border: rgba(145, 160, 180, 0.2);
+  --search-icon-bg: linear-gradient(135deg, rgba(78, 96, 122, 0.96), rgba(120, 137, 161, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(91, 110, 136, 1), rgba(133, 150, 176, 1));
+  --tab-bg: rgba(24, 30, 40, 0.9);
+  --tab-badge-bg: rgba(41, 49, 62, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(24, 30, 40, 0.95), rgba(17, 22, 31, 0.97));
+  --parse-panel-bg: rgba(31, 38, 49, 0.56);
+  --parse-close-bg: rgba(38, 45, 58, 0.92);
+  --parse-bar-bg: rgba(145, 160, 180, 0.16);
+  --task-card-bg: rgba(18, 23, 31, 0.88);
+  --task-card-selected-bg: rgba(38, 47, 60, 0.94);
+  --task-thumb-bg: #2a3341;
+  --task-action-bg: rgba(30, 37, 48, 0.96);
+  --task-chip-bg: rgba(34, 42, 54, 0.92);
+  --task-chip-border: rgba(145, 160, 180, 0.18);
+  --brand-card-bg: linear-gradient(180deg, rgba(25, 31, 41, 0.94), rgba(17, 22, 31, 0.97));
+  --brand-card-border: rgba(145, 160, 180, 0.12);
+  --brand-mark-bg: linear-gradient(135deg, #566578, #8a98a9);
+  --brand-mark-shadow: 0 16px 36px rgba(86, 101, 120, 0.28);
+  --titlebar-bg: #1b212b;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="violet"] {
+  --app-bg:
+    radial-gradient(circle at 17% 13%, rgba(138, 107, 255, 0.22), transparent 23%),
+    radial-gradient(circle at 82% 18%, rgba(114, 190, 255, 0.16), transparent 22%),
+    linear-gradient(180deg, #171125 0%, #241a3b 50%, #141020 100%);
+  --app-shell-bg: rgba(19, 14, 31, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(35, 25, 59, 0.96), rgba(20, 15, 33, 0.95));
+  --panel-surface: rgba(49, 35, 78, 0.78);
+  --panel-border: rgba(149, 132, 255, 0.22);
+  --panel-border-soft: rgba(149, 132, 255, 0.13);
+  --button-surface: rgba(39, 29, 64, 0.82);
+  --button-border: rgba(149, 132, 255, 0.16);
+  --ghost-btn-bg: rgba(34, 25, 56, 0.88);
+  --ghost-btn-border: rgba(149, 132, 255, 0.17);
+  --field-bg: rgba(21, 16, 35, 0.92);
+  --field-border: rgba(91, 78, 149, 0.88);
+  --search-input-bg: rgba(21, 16, 35, 0.86);
+  --search-input-border: rgba(149, 132, 255, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(109, 79, 232, 0.96), rgba(84, 150, 245, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(123, 92, 241, 1), rgba(99, 164, 252, 1));
+  --tab-bg: rgba(29, 21, 48, 0.9);
+  --tab-badge-bg: rgba(46, 33, 72, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(32, 23, 53, 0.95), rgba(20, 15, 33, 0.97));
+  --parse-panel-bg: rgba(39, 29, 64, 0.58);
+  --parse-close-bg: rgba(45, 34, 72, 0.92);
+  --parse-bar-bg: rgba(149, 132, 255, 0.16);
+  --task-card-bg: rgba(20, 15, 33, 0.88);
+  --task-card-selected-bg: rgba(49, 35, 78, 0.94);
+  --task-thumb-bg: #33254f;
+  --task-action-bg: rgba(37, 28, 61, 0.96);
+  --task-chip-bg: rgba(41, 31, 67, 0.92);
+  --task-chip-border: rgba(149, 132, 255, 0.2);
+  --brand-card-bg: linear-gradient(180deg, rgba(31, 23, 52, 0.94), rgba(20, 15, 33, 0.97));
+  --brand-card-border: rgba(149, 132, 255, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #7352e8, #6aa8ff);
+  --brand-mark-shadow: 0 16px 36px rgba(95, 76, 178, 0.3);
+  --titlebar-bg: #251b3d;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="crimson"] {
+  --app-bg:
+    radial-gradient(circle at 16% 14%, rgba(210, 91, 126, 0.24), transparent 22%),
+    radial-gradient(circle at 84% 16%, rgba(146, 54, 82, 0.16), transparent 21%),
+    linear-gradient(180deg, #1d0f16 0%, #311420 50%, #180d14 100%);
+  --app-shell-bg: rgba(23, 12, 18, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(43, 18, 29, 0.96), rgba(24, 12, 19, 0.95));
+  --panel-surface: rgba(61, 25, 40, 0.76);
+  --panel-border: rgba(210, 111, 146, 0.22);
+  --panel-border-soft: rgba(210, 111, 146, 0.13);
+  --button-surface: rgba(50, 20, 33, 0.82);
+  --button-border: rgba(210, 111, 146, 0.15);
+  --ghost-btn-bg: rgba(44, 18, 29, 0.88);
+  --ghost-btn-border: rgba(210, 111, 146, 0.16);
+  --field-bg: rgba(26, 12, 20, 0.92);
+  --field-border: rgba(135, 71, 93, 0.88);
+  --search-input-bg: rgba(26, 12, 20, 0.86);
+  --search-input-border: rgba(210, 111, 146, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(179, 61, 96, 0.96), rgba(223, 112, 144, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(195, 74, 108, 1), rgba(232, 126, 157, 1));
+  --tab-bg: rgba(35, 15, 24, 0.9);
+  --tab-badge-bg: rgba(53, 22, 35, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(40, 17, 27, 0.95), rgba(24, 12, 19, 0.97));
+  --parse-panel-bg: rgba(48, 20, 32, 0.58);
+  --parse-close-bg: rgba(53, 23, 36, 0.92);
+  --parse-bar-bg: rgba(210, 111, 146, 0.16);
+  --task-card-bg: rgba(25, 12, 19, 0.88);
+  --task-card-selected-bg: rgba(64, 24, 39, 0.94);
+  --task-thumb-bg: #492232;
+  --task-action-bg: rgba(46, 19, 31, 0.96);
+  --task-chip-bg: rgba(52, 21, 34, 0.92);
+  --task-chip-border: rgba(210, 111, 146, 0.2);
+  --brand-card-bg: linear-gradient(180deg, rgba(40, 17, 27, 0.94), rgba(24, 12, 19, 0.97));
+  --brand-card-border: rgba(210, 111, 146, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #bc4165, #e07897);
+  --brand-mark-shadow: 0 16px 36px rgba(153, 58, 88, 0.3);
+  --titlebar-bg: #331521;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="pine"] {
+  --app-bg:
+    radial-gradient(circle at 18% 14%, rgba(90, 157, 140, 0.2), transparent 22%),
+    radial-gradient(circle at 82% 16%, rgba(140, 180, 168, 0.12), transparent 20%),
+    linear-gradient(180deg, #0f1716 0%, #172624 50%, #0d1413 100%);
+  --app-shell-bg: rgba(11, 19, 18, 0.94);
+  --panel-bg: linear-gradient(180deg, rgba(20, 33, 31, 0.96), rgba(12, 20, 19, 0.95));
+  --panel-surface: rgba(30, 46, 43, 0.76);
+  --panel-border: rgba(112, 161, 150, 0.2);
+  --panel-border-soft: rgba(112, 161, 150, 0.12);
+  --button-surface: rgba(23, 38, 35, 0.82);
+  --button-border: rgba(112, 161, 150, 0.15);
+  --ghost-btn-bg: rgba(20, 34, 31, 0.88);
+  --ghost-btn-border: rgba(112, 161, 150, 0.16);
+  --field-bg: rgba(13, 22, 20, 0.92);
+  --field-border: rgba(72, 109, 101, 0.88);
+  --search-input-bg: rgba(13, 22, 20, 0.86);
+  --search-input-border: rgba(112, 161, 150, 0.2);
+  --search-icon-bg: linear-gradient(135deg, rgba(53, 122, 106, 0.96), rgba(117, 171, 158, 0.96));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(65, 135, 118, 1), rgba(128, 183, 170, 1));
+  --tab-bg: rgba(17, 29, 27, 0.9);
+  --tab-badge-bg: rgba(28, 44, 41, 0.95);
+  --panel-card-bg: linear-gradient(180deg, rgba(18, 30, 28, 0.95), rgba(12, 20, 19, 0.97));
+  --parse-panel-bg: rgba(24, 40, 37, 0.56);
+  --parse-close-bg: rgba(29, 45, 42, 0.92);
+  --parse-bar-bg: rgba(112, 161, 150, 0.16);
+  --task-card-bg: rgba(12, 21, 20, 0.88);
+  --task-card-selected-bg: rgba(31, 49, 45, 0.94);
+  --task-thumb-bg: #223a36;
+  --task-action-bg: rgba(22, 37, 34, 0.96);
+  --task-chip-bg: rgba(26, 42, 39, 0.92);
+  --task-chip-border: rgba(112, 161, 150, 0.18);
+  --brand-card-bg: linear-gradient(180deg, rgba(18, 30, 28, 0.94), rgba(12, 20, 19, 0.97));
+  --brand-card-border: rgba(112, 161, 150, 0.12);
+  --brand-mark-bg: linear-gradient(135deg, #3f806e, #82b2a7);
+  --brand-mark-shadow: 0 16px 36px rgba(66, 117, 104, 0.28);
+  --titlebar-bg: #192927;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="obsidian"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(60, 92, 140, 0.16), transparent 22%),
+    radial-gradient(circle at 82% 14%, rgba(108, 129, 165, 0.1), transparent 20%),
+    linear-gradient(180deg, #04060a 0%, #0a0f18 48%, #03050a 100%);
+  --app-shell-bg: rgba(5, 8, 13, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(12, 17, 26, 0.97), rgba(7, 10, 16, 0.96));
+  --panel-surface: rgba(19, 25, 37, 0.78);
+  --panel-border: rgba(102, 124, 158, 0.2);
+  --panel-border-soft: rgba(102, 124, 158, 0.11);
+  --button-surface: rgba(15, 21, 31, 0.84);
+  --button-border: rgba(102, 124, 158, 0.14);
+  --ghost-btn-bg: rgba(12, 17, 26, 0.9);
+  --ghost-btn-border: rgba(102, 124, 158, 0.16);
+  --field-bg: rgba(8, 12, 19, 0.94);
+  --field-border: rgba(66, 79, 100, 0.9);
+  --search-input-bg: rgba(8, 12, 19, 0.88);
+  --search-input-border: rgba(102, 124, 158, 0.2);
+  --search-icon-bg: linear-gradient(135deg, rgba(38, 67, 113, 0.98), rgba(86, 119, 173, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(50, 81, 131, 1), rgba(100, 133, 189, 1));
+  --tab-bg: rgba(11, 16, 24, 0.92);
+  --tab-badge-bg: rgba(20, 28, 40, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(11, 16, 24, 0.96), rgba(7, 10, 16, 0.98));
+  --parse-panel-bg: rgba(17, 23, 33, 0.58);
+  --parse-close-bg: rgba(22, 29, 42, 0.94);
+  --parse-bar-bg: rgba(102, 124, 158, 0.16);
+  --task-card-bg: rgba(7, 11, 17, 0.9);
+  --task-card-selected-bg: rgba(18, 28, 42, 0.96);
+  --task-thumb-bg: #182131;
+  --task-action-bg: rgba(14, 20, 30, 0.97);
+  --task-chip-bg: rgba(18, 26, 38, 0.94);
+  --task-chip-border: rgba(102, 124, 158, 0.18);
+  --brand-card-bg: linear-gradient(180deg, rgba(11, 16, 24, 0.95), rgba(7, 10, 16, 0.98));
+  --brand-card-border: rgba(102, 124, 158, 0.12);
+  --brand-mark-bg: linear-gradient(135deg, #294978, #5f83bc);
+  --brand-mark-shadow: 0 16px 36px rgba(41, 73, 120, 0.3);
+  --titlebar-bg: #0b1018;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="neon"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(17, 201, 194, 0.22), transparent 23%),
+    radial-gradient(circle at 82% 16%, rgba(31, 126, 233, 0.18), transparent 22%),
+    linear-gradient(180deg, #051118 0%, #09202f 48%, #050d14 100%);
+  --app-shell-bg: rgba(5, 16, 24, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(9, 29, 41, 0.97), rgba(6, 16, 24, 0.96));
+  --panel-surface: rgba(14, 42, 57, 0.78);
+  --panel-border: rgba(49, 210, 197, 0.24);
+  --panel-border-soft: rgba(49, 210, 197, 0.14);
+  --button-surface: rgba(11, 34, 47, 0.84);
+  --button-border: rgba(49, 210, 197, 0.16);
+  --ghost-btn-bg: rgba(9, 28, 39, 0.9);
+  --ghost-btn-border: rgba(49, 210, 197, 0.18);
+  --field-bg: rgba(6, 18, 26, 0.94);
+  --field-border: rgba(35, 119, 133, 0.9);
+  --search-input-bg: rgba(6, 18, 26, 0.88);
+  --search-input-border: rgba(49, 210, 197, 0.24);
+  --search-icon-bg: linear-gradient(135deg, rgba(9, 115, 176, 0.98), rgba(17, 212, 196, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(17, 130, 192, 1), rgba(31, 225, 208, 1));
+  --tab-bg: rgba(8, 24, 35, 0.92);
+  --tab-badge-bg: rgba(14, 38, 52, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(8, 24, 35, 0.96), rgba(6, 16, 24, 0.98));
+  --parse-panel-bg: rgba(11, 34, 47, 0.58);
+  --parse-close-bg: rgba(16, 40, 54, 0.94);
+  --parse-bar-bg: rgba(49, 210, 197, 0.18);
+  --task-card-bg: rgba(6, 17, 25, 0.9);
+  --task-card-selected-bg: rgba(9, 45, 62, 0.96);
+  --task-thumb-bg: #123647;
+  --task-action-bg: rgba(10, 31, 43, 0.97);
+  --task-chip-bg: rgba(13, 39, 53, 0.94);
+  --task-chip-border: rgba(49, 210, 197, 0.2);
+  --brand-card-bg: linear-gradient(180deg, rgba(8, 24, 35, 0.95), rgba(6, 16, 24, 0.98));
+  --brand-card-border: rgba(49, 210, 197, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #1394dd, #16dbc9);
+  --brand-mark-shadow: 0 16px 36px rgba(14, 155, 182, 0.32);
+  --titlebar-bg: #0a1d2b;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="copper"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(190, 118, 62, 0.2), transparent 23%),
+    radial-gradient(circle at 82% 16%, rgba(235, 171, 112, 0.14), transparent 21%),
+    linear-gradient(180deg, #120d09 0%, #251810 48%, #100b08 100%);
+  --app-shell-bg: rgba(17, 12, 9, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(34, 22, 15, 0.97), rgba(18, 12, 9, 0.96));
+  --panel-surface: rgba(49, 31, 20, 0.76);
+  --panel-border: rgba(203, 136, 80, 0.22);
+  --panel-border-soft: rgba(203, 136, 80, 0.13);
+  --button-surface: rgba(40, 26, 17, 0.84);
+  --button-border: rgba(203, 136, 80, 0.15);
+  --ghost-btn-bg: rgba(35, 22, 15, 0.9);
+  --ghost-btn-border: rgba(203, 136, 80, 0.17);
+  --field-bg: rgba(19, 13, 9, 0.94);
+  --field-border: rgba(112, 79, 53, 0.9);
+  --search-input-bg: rgba(19, 13, 9, 0.88);
+  --search-input-border: rgba(203, 136, 80, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(139, 88, 43, 0.98), rgba(208, 141, 81, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(154, 100, 50, 1), rgba(220, 154, 95, 1));
+  --tab-bg: rgba(22, 15, 10, 0.92);
+  --tab-badge-bg: rgba(38, 25, 17, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(22, 15, 10, 0.96), rgba(18, 12, 9, 0.98));
+  --parse-panel-bg: rgba(40, 26, 17, 0.58);
+  --parse-close-bg: rgba(46, 30, 20, 0.94);
+  --parse-bar-bg: rgba(203, 136, 80, 0.16);
+  --task-card-bg: rgba(18, 12, 9, 0.9);
+  --task-card-selected-bg: rgba(55, 31, 17, 0.96);
+  --task-thumb-bg: #3a2417;
+  --task-action-bg: rgba(38, 24, 16, 0.97);
+  --task-chip-bg: rgba(42, 27, 17, 0.94);
+  --task-chip-border: rgba(203, 136, 80, 0.19);
+  --brand-card-bg: linear-gradient(180deg, rgba(22, 15, 10, 0.95), rgba(18, 12, 9, 0.98));
+  --brand-card-border: rgba(203, 136, 80, 0.12);
+  --brand-mark-bg: linear-gradient(135deg, #985f2f, #d59862);
+  --brand-mark-shadow: 0 16px 36px rgba(146, 91, 45, 0.3);
+  --titlebar-bg: #24170f;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="midnight"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(74, 118, 214, 0.18), transparent 23%),
+    radial-gradient(circle at 82% 16%, rgba(112, 148, 222, 0.12), transparent 21%),
+    linear-gradient(180deg, #08101d 0%, #101b31 48%, #070d18 100%);
+  --app-shell-bg: rgba(8, 14, 26, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(16, 27, 49, 0.97), rgba(9, 14, 26, 0.96));
+  --panel-surface: rgba(24, 39, 68, 0.78);
+  --panel-border: rgba(103, 136, 214, 0.22);
+  --panel-border-soft: rgba(103, 136, 214, 0.12);
+  --button-surface: rgba(18, 31, 56, 0.84);
+  --button-border: rgba(103, 136, 214, 0.15);
+  --ghost-btn-bg: rgba(15, 26, 48, 0.9);
+  --ghost-btn-border: rgba(103, 136, 214, 0.17);
+  --field-bg: rgba(9, 16, 29, 0.94);
+  --field-border: rgba(71, 94, 148, 0.9);
+  --search-input-bg: rgba(9, 16, 29, 0.88);
+  --search-input-border: rgba(103, 136, 214, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(46, 88, 185, 0.98), rgba(97, 133, 213, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(60, 102, 198, 1), rgba(111, 146, 224, 1));
+  --tab-bg: rgba(12, 22, 41, 0.92);
+  --tab-badge-bg: rgba(22, 35, 60, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(12, 22, 41, 0.96), rgba(9, 14, 26, 0.98));
+  --parse-panel-bg: rgba(18, 31, 56, 0.58);
+  --parse-close-bg: rgba(24, 38, 65, 0.94);
+  --parse-bar-bg: rgba(103, 136, 214, 0.16);
+  --task-card-bg: rgba(8, 14, 26, 0.9);
+  --task-card-selected-bg: rgba(20, 38, 72, 0.96);
+  --task-thumb-bg: #193156;
+  --task-action-bg: rgba(17, 29, 53, 0.97);
+  --task-chip-bg: rgba(20, 34, 61, 0.94);
+  --task-chip-border: rgba(103, 136, 214, 0.19);
+  --brand-card-bg: linear-gradient(180deg, rgba(12, 22, 41, 0.95), rgba(9, 14, 26, 0.98));
+  --brand-card-border: rgba(103, 136, 214, 0.12);
+  --brand-mark-bg: linear-gradient(135deg, #4267c0, #7ba2ed);
+  --brand-mark-shadow: 0 16px 36px rgba(60, 95, 176, 0.3);
+  --titlebar-bg: #10203a;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="emerald"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(45, 212, 191, 0.2), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(16, 185, 129, 0.14), transparent 22%),
+    linear-gradient(180deg, #061814 0%, #0b2b23 48%, #051310 100%);
+  --app-shell-bg: rgba(6, 22, 18, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(11, 39, 32, 0.97), rgba(6, 22, 18, 0.96));
+  --panel-surface: rgba(16, 56, 46, 0.78);
+  --panel-border: rgba(52, 211, 153, 0.22);
+  --panel-border-soft: rgba(52, 211, 153, 0.12);
+  --button-surface: rgba(13, 46, 38, 0.84);
+  --button-border: rgba(52, 211, 153, 0.16);
+  --ghost-btn-bg: rgba(10, 38, 31, 0.9);
+  --ghost-btn-border: rgba(52, 211, 153, 0.18);
+  --field-bg: rgba(6, 25, 20, 0.94);
+  --field-border: rgba(45, 140, 114, 0.85);
+  --search-input-bg: rgba(6, 25, 20, 0.88);
+  --search-input-border: rgba(52, 211, 153, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(16, 163, 127, 0.98), rgba(45, 212, 191, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(20, 184, 144, 1), rgba(64, 226, 206, 1));
+  --tab-bg: rgba(9, 32, 26, 0.92);
+  --tab-badge-bg: rgba(15, 48, 39, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(9, 32, 26, 0.96), rgba(6, 21, 17, 0.98));
+  --parse-panel-bg: rgba(13, 46, 38, 0.58);
+  --parse-close-bg: rgba(16, 54, 44, 0.94);
+  --parse-bar-bg: rgba(52, 211, 153, 0.16);
+  --task-card-bg: rgba(6, 22, 18, 0.9);
+  --task-card-selected-bg: rgba(14, 58, 47, 0.96);
+  --task-thumb-bg: #124336;
+  --task-action-bg: rgba(12, 42, 34, 0.97);
+  --task-chip-bg: rgba(14, 48, 39, 0.94);
+  --task-chip-border: rgba(52, 211, 153, 0.19);
+  --brand-card-bg: linear-gradient(180deg, rgba(9, 32, 26, 0.95), rgba(6, 21, 17, 0.98));
+  --brand-card-border: rgba(52, 211, 153, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #10b981, #2dd4bf);
+  --brand-mark-shadow: 0 16px 36px rgba(16, 185, 129, 0.28);
+  --titlebar-bg: #0a2921;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="indigo"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.22), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(139, 92, 246, 0.15), transparent 22%),
+    linear-gradient(180deg, #0c0e24 0%, #171b40 48%, #090b1c 100%);
+  --app-shell-bg: rgba(12, 14, 36, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(22, 26, 62, 0.97), rgba(12, 15, 38, 0.96));
+  --panel-surface: rgba(31, 37, 84, 0.78);
+  --panel-border: rgba(129, 140, 248, 0.22);
+  --panel-border-soft: rgba(129, 140, 248, 0.12);
+  --button-surface: rgba(25, 30, 70, 0.84);
+  --button-border: rgba(129, 140, 248, 0.16);
+  --ghost-btn-bg: rgba(20, 24, 58, 0.9);
+  --ghost-btn-border: rgba(129, 140, 248, 0.18);
+  --field-bg: rgba(13, 16, 40, 0.94);
+  --field-border: rgba(88, 97, 178, 0.88);
+  --search-input-bg: rgba(13, 16, 40, 0.88);
+  --search-input-border: rgba(129, 140, 248, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(79, 70, 229, 0.98), rgba(129, 140, 248, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(93, 84, 242, 1), rgba(145, 156, 255, 1));
+  --tab-bg: rgba(17, 21, 50, 0.92);
+  --tab-badge-bg: rgba(28, 34, 76, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(17, 21, 50, 0.96), rgba(12, 15, 38, 0.98));
+  --parse-panel-bg: rgba(25, 30, 70, 0.58);
+  --parse-close-bg: rgba(31, 37, 82, 0.94);
+  --parse-bar-bg: rgba(129, 140, 248, 0.16);
+  --task-card-bg: rgba(12, 14, 36, 0.9);
+  --task-card-selected-bg: rgba(30, 36, 86, 0.96);
+  --task-thumb-bg: #23295e;
+  --task-action-bg: rgba(23, 28, 64, 0.97);
+  --task-chip-bg: rgba(26, 32, 72, 0.94);
+  --task-chip-border: rgba(129, 140, 248, 0.19);
+  --brand-card-bg: linear-gradient(180deg, rgba(17, 21, 50, 0.95), rgba(12, 15, 38, 0.98));
+  --brand-card-border: rgba(129, 140, 248, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #6366f1, #a5b4fc);
+  --brand-mark-shadow: 0 16px 36px rgba(99, 102, 241, 0.3);
+  --titlebar-bg: #15193b;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="espresso"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(198, 139, 89, 0.2), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(161, 98, 57, 0.14), transparent 22%),
+    linear-gradient(180deg, #16100c 0%, #261a13 48%, #120d0a 100%);
+  --app-shell-bg: rgba(22, 16, 12, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(37, 26, 19, 0.97), rgba(22, 15, 11, 0.96));
+  --panel-surface: rgba(52, 37, 27, 0.78);
+  --panel-border: rgba(198, 139, 89, 0.22);
+  --panel-border-soft: rgba(198, 139, 89, 0.12);
+  --button-surface: rgba(44, 31, 23, 0.84);
+  --button-border: rgba(198, 139, 89, 0.16);
+  --ghost-btn-bg: rgba(36, 25, 18, 0.9);
+  --ghost-btn-border: rgba(198, 139, 89, 0.18);
+  --field-bg: rgba(24, 17, 13, 0.94);
+  --field-border: rgba(132, 92, 62, 0.88);
+  --search-input-bg: rgba(24, 17, 13, 0.88);
+  --search-input-border: rgba(198, 139, 89, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(168, 108, 62, 0.98), rgba(212, 158, 108, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(184, 122, 72, 1), rgba(224, 172, 122, 1));
+  --tab-bg: rgba(31, 22, 16, 0.92);
+  --tab-badge-bg: rgba(46, 33, 24, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(31, 22, 16, 0.96), rgba(22, 15, 11, 0.98));
+  --parse-panel-bg: rgba(44, 31, 23, 0.58);
+  --parse-close-bg: rgba(52, 37, 27, 0.94);
+  --parse-bar-bg: rgba(198, 139, 89, 0.16);
+  --task-card-bg: rgba(22, 16, 12, 0.9);
+  --task-card-selected-bg: rgba(56, 38, 27, 0.96);
+  --task-thumb-bg: #3d2a1e;
+  --task-action-bg: rgba(40, 28, 20, 0.97);
+  --task-chip-bg: rgba(45, 32, 23, 0.94);
+  --task-chip-border: rgba(198, 139, 89, 0.19);
+  --brand-card-bg: linear-gradient(180deg, rgba(31, 22, 16, 0.95), rgba(22, 15, 11, 0.98));
+  --brand-card-border: rgba(198, 139, 89, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #a86c3e, #dca678);
+  --brand-mark-shadow: 0 16px 36px rgba(168, 108, 62, 0.28);
+  --titlebar-bg: #241912;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="plum"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(192, 132, 252, 0.2), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(217, 70, 239, 0.13), transparent 22%),
+    linear-gradient(180deg, #190d1f 0%, #2a1534 48%, #130918 100%);
+  --app-shell-bg: rgba(24, 12, 30, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(40, 20, 50, 0.97), rgba(24, 12, 31, 0.96));
+  --panel-surface: rgba(56, 29, 70, 0.78);
+  --panel-border: rgba(192, 132, 252, 0.22);
+  --panel-border-soft: rgba(192, 132, 252, 0.12);
+  --button-surface: rgba(47, 24, 59, 0.84);
+  --button-border: rgba(192, 132, 252, 0.16);
+  --ghost-btn-bg: rgba(38, 19, 48, 0.9);
+  --ghost-btn-border: rgba(192, 132, 252, 0.18);
+  --field-bg: rgba(26, 13, 33, 0.94);
+  --field-border: rgba(132, 82, 168, 0.88);
+  --search-input-bg: rgba(26, 13, 33, 0.88);
+  --search-input-border: rgba(192, 132, 252, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(147, 51, 234, 0.98), rgba(192, 132, 252, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(162, 66, 245, 1), rgba(204, 150, 255, 1));
+  --tab-bg: rgba(34, 17, 43, 0.92);
+  --tab-badge-bg: rgba(50, 26, 63, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(34, 17, 43, 0.96), rgba(24, 12, 31, 0.98));
+  --parse-panel-bg: rgba(47, 24, 59, 0.58);
+  --parse-close-bg: rgba(56, 29, 70, 0.94);
+  --parse-bar-bg: rgba(192, 132, 252, 0.16);
+  --task-card-bg: rgba(24, 12, 30, 0.9);
+  --task-card-selected-bg: rgba(60, 30, 76, 0.96);
+  --task-thumb-bg: #402052;
+  --task-action-bg: rgba(43, 22, 54, 0.97);
+  --task-chip-bg: rgba(48, 25, 61, 0.94);
+  --task-chip-border: rgba(192, 132, 252, 0.19);
+  --brand-card-bg: linear-gradient(180deg, rgba(34, 17, 43, 0.95), rgba(24, 12, 31, 0.98));
+  --brand-card-border: rgba(192, 132, 252, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #9333ea, #c084fc);
+  --brand-mark-shadow: 0 16px 36px rgba(147, 51, 234, 0.3);
+  --titlebar-bg: #261330;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="steel"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(125, 211, 252, 0.18), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(148, 163, 184, 0.14), transparent 22%),
+    linear-gradient(180deg, #11151b 0%, #1d242e 48%, #0d1116 100%);
+  --app-shell-bg: rgba(17, 21, 27, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(28, 35, 44, 0.97), rgba(17, 21, 28, 0.96));
+  --panel-surface: rgba(40, 49, 62, 0.78);
+  --panel-border: rgba(148, 163, 184, 0.22);
+  --panel-border-soft: rgba(148, 163, 184, 0.12);
+  --button-surface: rgba(34, 42, 53, 0.84);
+  --button-border: rgba(148, 163, 184, 0.16);
+  --ghost-btn-bg: rgba(27, 34, 43, 0.9);
+  --ghost-btn-border: rgba(148, 163, 184, 0.18);
+  --field-bg: rgba(18, 23, 30, 0.94);
+  --field-border: rgba(96, 114, 138, 0.88);
+  --search-input-bg: rgba(18, 23, 30, 0.88);
+  --search-input-border: rgba(148, 163, 184, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(56, 146, 198, 0.98), rgba(125, 211, 252, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(68, 160, 214, 1), rgba(142, 220, 255, 1));
+  --tab-bg: rgba(24, 30, 38, 0.92);
+  --tab-badge-bg: rgba(36, 45, 56, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(24, 30, 38, 0.96), rgba(17, 21, 28, 0.98));
+  --parse-panel-bg: rgba(34, 42, 53, 0.58);
+  --parse-close-bg: rgba(40, 49, 62, 0.94);
+  --parse-bar-bg: rgba(148, 163, 184, 0.16);
+  --task-card-bg: rgba(17, 21, 27, 0.9);
+  --task-card-selected-bg: rgba(38, 50, 65, 0.96);
+  --task-thumb-bg: #2a3544;
+  --task-action-bg: rgba(30, 38, 48, 0.97);
+  --task-chip-bg: rgba(35, 44, 56, 0.94);
+  --task-chip-border: rgba(148, 163, 184, 0.19);
+  --brand-card-bg: linear-gradient(180deg, rgba(24, 30, 38, 0.95), rgba(17, 21, 28, 0.98));
+  --brand-card-border: rgba(148, 163, 184, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #4789b5, #7dd3fc);
+  --brand-mark-shadow: 0 16px 36px rgba(71, 137, 181, 0.28);
+  --titlebar-bg: #1b222b;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="volcano"] {
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(248, 113, 113, 0.2), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(239, 68, 68, 0.14), transparent 22%),
+    linear-gradient(180deg, #190d0d 0%, #2c1515 48%, #130909 100%);
+  --app-shell-bg: rgba(25, 13, 13, 0.95);
+  --panel-bg: linear-gradient(180deg, rgba(42, 20, 20, 0.97), rgba(25, 12, 12, 0.96));
+  --panel-surface: rgba(58, 28, 28, 0.78);
+  --panel-border: rgba(248, 113, 113, 0.22);
+  --panel-border-soft: rgba(248, 113, 113, 0.12);
+  --button-surface: rgba(49, 23, 23, 0.84);
+  --button-border: rgba(248, 113, 113, 0.16);
+  --ghost-btn-bg: rgba(40, 19, 19, 0.9);
+  --ghost-btn-border: rgba(248, 113, 113, 0.18);
+  --field-bg: rgba(27, 13, 13, 0.94);
+  --field-border: rgba(160, 74, 74, 0.88);
+  --search-input-bg: rgba(27, 13, 13, 0.88);
+  --search-input-border: rgba(248, 113, 113, 0.22);
+  --search-icon-bg: linear-gradient(135deg, rgba(220, 38, 38, 0.98), rgba(248, 113, 113, 0.98));
+  --search-icon-hover-bg: linear-gradient(135deg, rgba(235, 52, 52, 1), rgba(252, 130, 130, 1));
+  --tab-bg: rgba(36, 17, 17, 0.92);
+  --tab-badge-bg: rgba(52, 25, 25, 0.96);
+  --panel-card-bg: linear-gradient(180deg, rgba(36, 17, 17, 0.96), rgba(25, 12, 12, 0.98));
+  --parse-panel-bg: rgba(49, 23, 23, 0.58);
+  --parse-close-bg: rgba(58, 28, 28, 0.94);
+  --parse-bar-bg: rgba(248, 113, 113, 0.16);
+  --task-card-bg: rgba(25, 13, 13, 0.9);
+  --task-card-selected-bg: rgba(66, 28, 28, 0.96);
+  --task-thumb-bg: #461e1e;
+  --task-action-bg: rgba(45, 21, 21, 0.97);
+  --task-chip-bg: rgba(50, 24, 24, 0.94);
+  --task-chip-border: rgba(248, 113, 113, 0.19);
+  --brand-card-bg: linear-gradient(180deg, rgba(36, 17, 17, 0.95), rgba(25, 12, 12, 0.98));
+  --brand-card-border: rgba(248, 113, 113, 0.13);
+  --brand-mark-bg: linear-gradient(135deg, #dc2626, #f87171);
+  --brand-mark-shadow: 0 16px 36px rgba(220, 38, 38, 0.3);
+  --titlebar-bg: #291313;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="aurora"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="sunset"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="forest"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="ocean"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="rose"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="amber"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="graphite"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="violet"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="crimson"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="pine"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="obsidian"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="neon"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="copper"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="midnight"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="emerald"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="indigo"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="espresso"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="plum"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="steel"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="volcano"] .about-hero-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="aurora"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="sunset"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="forest"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="ocean"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="rose"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="amber"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="graphite"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="violet"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="crimson"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="pine"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="obsidian"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="neon"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="copper"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="midnight"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="emerald"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="indigo"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="espresso"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="plum"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="steel"] .search-title,
+:root[data-theme-background="custom"][data-theme-custom-palette="volcano"] .search-title {
+  color: #d7e3f1;
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="sky"] {
+  color-scheme: light;
+  --app-text: #33465f;
+  --text-primary: #33465f;
+  --heading-text: #22364f;
+  --muted-text: #798ca3;
+  --soft-text: #69809a;
+  --button-text: #4f6681;
+  --ghost-btn-text: #567393;
+  --field-text: #22364f;
+  --field-placeholder: #93a5b8;
+  --search-icon-text: #ffffff;
+  --tab-text: #4e6480;
+  --tab-badge-text: #4f6681;
+  --parse-card-text: #22364f;
+  --parse-percent-text: #607690;
+  --parse-close-text: #4f6681;
+  --task-strong-text: #22364f;
+  --task-action-text: #4f6681;
+  --task-file-icon: #617995;
+  --task-chip-text: #4f6681;
+  --task-speed-text: #3f6da9;
+  --task-time-text: #167f96;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(184, 220, 255, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(229, 240, 255, 0.72), transparent 24%),
+    linear-gradient(180deg, #f4faff 0%, #ebf4ff 52%, #edf6ff 100%);
+  --app-shell-bg: #edf5ff;
+  --panel-bg: linear-gradient(180deg, rgba(247, 251, 255, 0.94), rgba(237, 245, 255, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #d4e5f8;
+  --panel-border-soft: #e3eefb;
+  --button-surface: #ffffff;
+  --button-border: #dce9f7;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #d7e8fa;
+  --field-bg: #ffffff;
+  --field-border: #d2e3f6;
+  --search-input-bg: #ffffff;
+  --search-input-border: #d7e7f9;
+  --search-icon-bg: linear-gradient(135deg, #78b9ff 0%, #a4d1ff 54%, #c2defe 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #64abfb 0%, #90c6fd 56%, #b4d7ff 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #e7f1fd;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #f6faff;
+  --parse-close-bg: #eef5fd;
+  --parse-bar-bg: #dfebf8;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #ddeeff;
+  --task-thumb-bg: #e6eef8;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #eef5fc;
+  --task-chip-border: #d0dced;
+  --task-speed-bg: #e1eeff;
+  --task-speed-border: #c5dcf8;
+  --task-time-bg: #e4f8fc;
+  --task-time-border: #bfe9f1;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(243, 248, 255, 0.97));
+  --brand-card-border: #dce8f7;
+  --brand-card-shadow: 0 18px 40px rgba(142, 177, 225, 0.16);
+  --brand-mark-bg: linear-gradient(135deg, #8ec3ff, #b7dbff);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(129, 175, 235, 0.26);
+  --titlebar-bg: #f2f8ff;
+  --shadow-soft: 0 18px 44px rgba(139, 170, 217, 0.14);
+  --shadow-focus: 0 0 0 3px rgba(149, 192, 255, 0.2);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(237, 245, 255, 0.1));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="mint"] {
+  color-scheme: light;
+  --app-text: #314a4a;
+  --text-primary: #314a4a;
+  --heading-text: #213a3b;
+  --muted-text: #7b9793;
+  --soft-text: #678683;
+  --button-text: #4e6d69;
+  --ghost-btn-text: #53746f;
+  --field-text: #213a3b;
+  --field-placeholder: #95aaa7;
+  --search-icon-text: #ffffff;
+  --tab-text: #4e6d69;
+  --tab-badge-text: #4d6b67;
+  --parse-card-text: #213a3b;
+  --parse-percent-text: #5f7e79;
+  --parse-close-text: #4e6d69;
+  --task-strong-text: #213a3b;
+  --task-action-text: #4e6d69;
+  --task-file-icon: #61807b;
+  --task-chip-text: #4e6d69;
+  --task-speed-text: #2e7b7b;
+  --task-time-text: #127c70;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(202, 246, 229, 0.82), transparent 25%),
+    radial-gradient(circle at 82% 16%, rgba(230, 251, 243, 0.72), transparent 24%),
+    linear-gradient(180deg, #f3fffb 0%, #ecfaf5 52%, #eefcf7 100%);
+  --app-shell-bg: #eefaf6;
+  --panel-bg: linear-gradient(180deg, rgba(248, 253, 251, 0.94), rgba(238, 248, 244, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #d6eee7;
+  --panel-border-soft: #e3f4ef;
+  --button-surface: #ffffff;
+  --button-border: #dcefe9;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #d7ece6;
+  --field-bg: #ffffff;
+  --field-border: #d1e9e2;
+  --search-input-bg: #ffffff;
+  --search-input-border: #d6ede7;
+  --search-icon-bg: linear-gradient(135deg, #76c8b1 0%, #a6dfcf 54%, #c9efe5 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #63bca3 0%, #91d5c3 56%, #bce9dc 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #e8f6f2;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #f7fcfa;
+  --parse-close-bg: #eff8f5;
+  --parse-bar-bg: #dfeee9;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #ddf4ee;
+  --task-thumb-bg: #e5f2ee;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #eef8f5;
+  --task-chip-border: #d0e4de;
+  --task-speed-bg: #def4f2;
+  --task-speed-border: #c1e7e3;
+  --task-time-bg: #dff7f1;
+  --task-time-border: #bce9df;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(242, 250, 247, 0.97));
+  --brand-card-border: #dcefe8;
+  --brand-card-shadow: 0 18px 40px rgba(143, 198, 182, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #7bcdb4, #b8e8db);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(109, 176, 156, 0.24);
+  --titlebar-bg: #f2fbf8;
+  --shadow-soft: 0 18px 44px rgba(141, 182, 171, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(136, 214, 190, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(238, 248, 244, 0.1));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="pearl"] {
+  color-scheme: light;
+  --app-text: #3a4656;
+  --text-primary: #3a4656;
+  --heading-text: #273342;
+  --muted-text: #7c8898;
+  --soft-text: #697587;
+  --button-text: #556274;
+  --ghost-btn-text: #5a677a;
+  --field-text: #273342;
+  --field-placeholder: #95a0ad;
+  --search-icon-text: #ffffff;
+  --tab-text: #556274;
+  --tab-badge-text: #556274;
+  --parse-card-text: #273342;
+  --parse-percent-text: #647082;
+  --parse-close-text: #556274;
+  --task-strong-text: #273342;
+  --task-action-text: #556274;
+  --task-file-icon: #667487;
+  --task-chip-text: #556274;
+  --task-speed-text: #446a9a;
+  --task-time-text: #4b7e97;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(240, 244, 250, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(229, 235, 244, 0.72), transparent 24%),
+    linear-gradient(180deg, #fbfcff 0%, #f1f4f9 52%, #edf1f6 100%);
+  --app-shell-bg: #f1f4f8;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(243, 246, 250, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #dde4ed;
+  --panel-border-soft: #e8edf4;
+  --button-surface: #ffffff;
+  --button-border: #e0e7f0;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #dce4ee;
+  --field-bg: #ffffff;
+  --field-border: #d7dfe9;
+  --search-input-bg: #ffffff;
+  --search-input-border: #dde5ef;
+  --search-icon-bg: linear-gradient(135deg, #a3b2c7 0%, #c7d1de 54%, #dde4ee 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #93a5bb 0%, #bcc8d8 56%, #d4dce7 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #edf1f6;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #f8f9fb;
+  --parse-close-bg: #f1f4f8;
+  --parse-bar-bg: #e4e9ef;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #e8edf5;
+  --task-thumb-bg: #edf1f6;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f2f5f9;
+  --task-chip-border: #d9e0e9;
+  --task-speed-bg: #e8eef8;
+  --task-speed-border: #cfdae9;
+  --task-time-bg: #e8f2f7;
+  --task-time-border: #d0e3ec;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(244, 247, 250, 0.97));
+  --brand-card-border: #e1e7ef;
+  --brand-card-shadow: 0 18px 40px rgba(166, 175, 192, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #b5c2d4, #d8e0ea);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(163, 173, 189, 0.22);
+  --titlebar-bg: #f6f8fb;
+  --shadow-soft: 0 18px 44px rgba(161, 170, 186, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(182, 192, 208, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(243, 246, 250, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="dawn"] {
+  color-scheme: light;
+  --app-text: #514251;
+  --text-primary: #514251;
+  --heading-text: #3f3040;
+  --muted-text: #988694;
+  --soft-text: #836f80;
+  --button-text: #705d6d;
+  --ghost-btn-text: #765f70;
+  --field-text: #3f3040;
+  --field-placeholder: #b09eab;
+  --search-icon-text: #ffffff;
+  --tab-text: #705d6d;
+  --tab-badge-text: #705d6d;
+  --parse-card-text: #3f3040;
+  --parse-percent-text: #886f81;
+  --parse-close-text: #705d6d;
+  --task-strong-text: #3f3040;
+  --task-action-text: #705d6d;
+  --task-file-icon: #8c7485;
+  --task-chip-text: #705d6d;
+  --task-speed-text: #9f6580;
+  --task-time-text: #a16274;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(255, 225, 236, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(255, 241, 232, 0.72), transparent 24%),
+    linear-gradient(180deg, #fffafc 0%, #fff1f5 52%, #fff4ee 100%);
+  --app-shell-bg: #fff2f6;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 244, 248, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #f2d9e4;
+  --panel-border-soft: #f7e7ee;
+  --button-surface: #ffffff;
+  --button-border: #f3dfe7;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #f0dce4;
+  --field-bg: #ffffff;
+  --field-border: #edd6df;
+  --search-input-bg: #ffffff;
+  --search-input-border: #f2dde6;
+  --search-icon-bg: linear-gradient(135deg, #f0a8bd 0%, #f4c1af 54%, #f8d6c8 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #e79db3 0%, #efb6a4 56%, #f5ccb9 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #fdf0f4;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fff8fa;
+  --parse-close-bg: #fdf1f5;
+  --parse-bar-bg: #f1e0e7;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #fde7ef;
+  --task-thumb-bg: #f9edf1;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #fcf2f5;
+  --task-chip-border: #ecdce2;
+  --task-speed-bg: #fbe7ef;
+  --task-speed-border: #f1ccd9;
+  --task-time-bg: #fff0ec;
+  --task-time-border: #f5d7ce;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 245, 248, 0.97));
+  --brand-card-border: #f2e0e7;
+  --brand-card-shadow: 0 18px 40px rgba(214, 176, 188, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #f0afc3, #f7d4c8);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(212, 164, 177, 0.22);
+  --titlebar-bg: #fff7fa;
+  --shadow-soft: 0 18px 44px rgba(207, 176, 188, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(241, 192, 210, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 244, 248, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="cream"] {
+  color-scheme: light;
+  --app-text: #564835;
+  --text-primary: #564835;
+  --heading-text: #443626;
+  --muted-text: #9b8b73;
+  --soft-text: #86755f;
+  --button-text: #74634b;
+  --ghost-btn-text: #7d6950;
+  --field-text: #443626;
+  --field-placeholder: #b8a790;
+  --search-icon-text: #ffffff;
+  --tab-text: #74634b;
+  --tab-badge-text: #74634b;
+  --parse-card-text: #443626;
+  --parse-percent-text: #8b775f;
+  --parse-close-text: #74634b;
+  --task-strong-text: #443626;
+  --task-action-text: #74634b;
+  --task-file-icon: #907b62;
+  --task-chip-text: #74634b;
+  --task-speed-text: #ad7e2d;
+  --task-time-text: #987441;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(255, 242, 193, 0.78), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(255, 248, 220, 0.7), transparent 22%),
+    linear-gradient(180deg, #fffdf5 0%, #fff8e6 52%, #fff7df 100%);
+  --app-shell-bg: #fff8e8;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 249, 235, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #f1e2bd;
+  --panel-border-soft: #f6ecd2;
+  --button-surface: #ffffff;
+  --button-border: #f2e6c9;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #f0e1c2;
+  --field-bg: #ffffff;
+  --field-border: #ebddba;
+  --search-input-bg: #ffffff;
+  --search-input-border: #f0e3c5;
+  --search-icon-bg: linear-gradient(135deg, #e8ba62 0%, #f0d184 54%, #f6e3ad 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #dfb050 0%, #e9c872 56%, #f3d99a 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #fcf4df;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fffbf1;
+  --parse-close-bg: #fcf5e4;
+  --parse-bar-bg: #efe4c9;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #fff0c9;
+  --task-thumb-bg: #faf1db;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #fdf6e7;
+  --task-chip-border: #ecdfc2;
+  --task-speed-bg: #fff2d8;
+  --task-speed-border: #f1d8a8;
+  --task-time-bg: #faf0d7;
+  --task-time-border: #ecd7a8;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 249, 238, 0.97));
+  --brand-card-border: #f1e5c9;
+  --brand-card-shadow: 0 18px 40px rgba(211, 186, 132, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #e8bc69, #f4dfaa);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(207, 171, 95, 0.22);
+  --titlebar-bg: #fffaf0;
+  --shadow-soft: 0 18px 44px rgba(210, 185, 134, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(240, 212, 146, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 249, 235, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="lavender"] {
+  color-scheme: light;
+  --app-text: #4d4460;
+  --text-primary: #4d4460;
+  --heading-text: #3c3250;
+  --muted-text: #9388aa;
+  --soft-text: #7d7194;
+  --button-text: #6b607f;
+  --ghost-btn-text: #736688;
+  --field-text: #3c3250;
+  --field-placeholder: #aea3c0;
+  --search-icon-text: #ffffff;
+  --tab-text: #6b607f;
+  --tab-badge-text: #6b607f;
+  --parse-card-text: #3c3250;
+  --parse-percent-text: #857998;
+  --parse-close-text: #6b607f;
+  --task-strong-text: #3c3250;
+  --task-action-text: #6b607f;
+  --task-file-icon: #857997;
+  --task-chip-text: #6b607f;
+  --task-speed-text: #7a67ba;
+  --task-time-text: #8a68b1;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(235, 228, 255, 0.8), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(247, 242, 255, 0.72), transparent 22%),
+    linear-gradient(180deg, #fcfbff 0%, #f4efff 52%, #f2ecff 100%);
+  --app-shell-bg: #f4efff;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(246, 241, 255, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #e5dcf6;
+  --panel-border-soft: #f0ebfa;
+  --button-surface: #ffffff;
+  --button-border: #e8e0f4;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #e4dbf1;
+  --field-bg: #ffffff;
+  --field-border: #dfd5ee;
+  --search-input-bg: #ffffff;
+  --search-input-border: #e7def4;
+  --search-icon-bg: linear-gradient(135deg, #baa4f5 0%, #cfbcfb 54%, #e0d3ff 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #ad95ef 0%, #c5b0f9 56%, #d8caff 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #f4effd;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fbf9ff;
+  --parse-close-bg: #f4effb;
+  --parse-bar-bg: #e8dff3;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #ede4ff;
+  --task-thumb-bg: #f2edfb;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f6f1fc;
+  --task-chip-border: #e3d9ef;
+  --task-speed-bg: #f0e8ff;
+  --task-speed-border: #dbcdf7;
+  --task-time-bg: #f4ebff;
+  --task-time-border: #e1d0f3;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(247, 242, 255, 0.97));
+  --brand-card-border: #e8dff5;
+  --brand-card-shadow: 0 18px 40px rgba(186, 170, 224, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #bea8f6, #e1d3ff);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(170, 150, 220, 0.22);
+  --titlebar-bg: #faf7ff;
+  --shadow-soft: 0 18px 44px rgba(186, 172, 214, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(208, 191, 248, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(246, 241, 255, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="glacier"] {
+  color-scheme: light;
+  --app-text: #3c4956;
+  --text-primary: #3c4956;
+  --heading-text: #293744;
+  --muted-text: #8393a3;
+  --soft-text: #6f8192;
+  --button-text: #5a6d80;
+  --ghost-btn-text: #607487;
+  --field-text: #293744;
+  --field-placeholder: #9fb0bf;
+  --search-icon-text: #ffffff;
+  --tab-text: #5a6d80;
+  --tab-badge-text: #5a6d80;
+  --parse-card-text: #293744;
+  --parse-percent-text: #6c7f93;
+  --parse-close-text: #5a6d80;
+  --task-strong-text: #293744;
+  --task-action-text: #5a6d80;
+  --task-file-icon: #6f8295;
+  --task-chip-text: #5a6d80;
+  --task-speed-text: #4f86a5;
+  --task-time-text: #4c8ca1;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(227, 239, 246, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(243, 248, 251, 0.72), transparent 22%),
+    linear-gradient(180deg, #f9fcfe 0%, #edf4f8 52%, #eaf2f6 100%);
+  --app-shell-bg: #eef4f7;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(241, 247, 250, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #dbe7ee;
+  --panel-border-soft: #e8f0f4;
+  --button-surface: #ffffff;
+  --button-border: #dee9f0;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #dae6ed;
+  --field-bg: #ffffff;
+  --field-border: #d6e1e8;
+  --search-input-bg: #ffffff;
+  --search-input-border: #dce7ee;
+  --search-icon-bg: linear-gradient(135deg, #a9c2d3 0%, #c4d8e4 54%, #dce8ef 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #97b4c7 0%, #b7cfdd 56%, #d2e1ea 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #eef4f8;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #f8fbfd;
+  --parse-close-bg: #f0f5f8;
+  --parse-bar-bg: #e3ebf0;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #e6eef4;
+  --task-thumb-bg: #edf2f6;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f2f6f9;
+  --task-chip-border: #dbe4ea;
+  --task-speed-bg: #e6f0f6;
+  --task-speed-border: #ccdde8;
+  --task-time-bg: #e8f2f6;
+  --task-time-border: #d0e0e8;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(242, 247, 250, 0.97));
+  --brand-card-border: #e1e9ef;
+  --brand-card-shadow: 0 18px 40px rgba(168, 186, 198, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #b4cbdb, #d9e7ef);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(162, 181, 194, 0.22);
+  --titlebar-bg: #f7fafc;
+  --shadow-soft: 0 18px 44px rgba(168, 183, 192, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(187, 205, 218, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(241, 247, 250, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="sand"] {
+  color-scheme: light;
+  --app-text: #55483d;
+  --text-primary: #55483d;
+  --heading-text: #43372e;
+  --muted-text: #9a8a7d;
+  --soft-text: #857467;
+  --button-text: #746457;
+  --ghost-btn-text: #7b695b;
+  --field-text: #43372e;
+  --field-placeholder: #b5a598;
+  --search-icon-text: #ffffff;
+  --tab-text: #746457;
+  --tab-badge-text: #746457;
+  --parse-card-text: #43372e;
+  --parse-percent-text: #8b7a6d;
+  --parse-close-text: #746457;
+  --task-strong-text: #43372e;
+  --task-action-text: #746457;
+  --task-file-icon: #8e7e71;
+  --task-chip-text: #746457;
+  --task-speed-text: #aa7a56;
+  --task-time-text: #9b7a5a;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(244, 233, 216, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(250, 244, 236, 0.72), transparent 22%),
+    linear-gradient(180deg, #fdfaf5 0%, #f4ece1 52%, #f1e7dc 100%);
+  --app-shell-bg: #f4ece1;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(246, 239, 231, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #e8dccf;
+  --panel-border-soft: #f0e7de;
+  --button-surface: #ffffff;
+  --button-border: #eadfd2;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #e5d8ca;
+  --field-bg: #ffffff;
+  --field-border: #e0d3c4;
+  --search-input-bg: #ffffff;
+  --search-input-border: #e7dbce;
+  --search-icon-bg: linear-gradient(135deg, #caa17d 0%, #dfc0a5 54%, #eddac7 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #bf936d 0%, #d5b393 56%, #e7d1bc 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #f7efe6;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fcf8f3;
+  --parse-close-bg: #f6eee6;
+  --parse-bar-bg: #e9ded3;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #f2e4d5;
+  --task-thumb-bg: #f5ece3;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f8f1ea;
+  --task-chip-border: #e7dbcf;
+  --task-speed-bg: #f7ebe1;
+  --task-speed-border: #ead2bc;
+  --task-time-bg: #f8ece1;
+  --task-time-border: #ead7c6;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(247, 240, 233, 0.97));
+  --brand-card-border: #e9dfd4;
+  --brand-card-shadow: 0 18px 40px rgba(192, 171, 150, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #d0a883, #edd7c0);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(181, 149, 118, 0.22);
+  --titlebar-bg: #faf5ef;
+  --shadow-soft: 0 18px 44px rgba(192, 170, 148, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(224, 201, 178, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(246, 239, 231, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="sage"] {
+  color-scheme: light;
+  --app-text: #485146;
+  --text-primary: #485146;
+  --heading-text: #363e35;
+  --muted-text: #8b9689;
+  --soft-text: #778274;
+  --button-text: #667064;
+  --ghost-btn-text: #6c7669;
+  --field-text: #363e35;
+  --field-placeholder: #a5afa2;
+  --search-icon-text: #ffffff;
+  --tab-text: #667064;
+  --tab-badge-text: #667064;
+  --parse-card-text: #363e35;
+  --parse-percent-text: #7a8577;
+  --parse-close-text: #667064;
+  --task-strong-text: #363e35;
+  --task-action-text: #667064;
+  --task-file-icon: #7b8678;
+  --task-chip-text: #667064;
+  --task-speed-text: #64836d;
+  --task-time-text: #5d7f71;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(226, 235, 223, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(243, 247, 241, 0.72), transparent 22%),
+    linear-gradient(180deg, #fafcf9 0%, #edf2ec 52%, #ebf0e9 100%);
+  --app-shell-bg: #edf2ec;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(241, 246, 239, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #dfe7dd;
+  --panel-border-soft: #e9efe7;
+  --button-surface: #ffffff;
+  --button-border: #e2e9df;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #dde5da;
+  --field-bg: #ffffff;
+  --field-border: #d8e0d5;
+  --search-input-bg: #ffffff;
+  --search-input-border: #dee6db;
+  --search-icon-bg: linear-gradient(135deg, #a7b9a2 0%, #c3d0bf 54%, #dbe4d8 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #98ad93 0%, #b7c7b2 56%, #d2ded0 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #eff4ed;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #f8faf7;
+  --parse-close-bg: #f1f5ef;
+  --parse-bar-bg: #e3e9e1;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #e7eee5;
+  --task-thumb-bg: #eef2ec;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f3f6f2;
+  --task-chip-border: #dfe5dc;
+  --task-speed-bg: #e8f0e8;
+  --task-speed-border: #d1ddd0;
+  --task-time-bg: #eaf2ef;
+  --task-time-border: #d5e0db;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(242, 247, 240, 0.97));
+  --brand-card-border: #e3e9e1;
+  --brand-card-shadow: 0 18px 40px rgba(169, 182, 164, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #b3c3ad, #d8e1d5);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(160, 174, 154, 0.22);
+  --titlebar-bg: #f7faf6;
+  --shadow-soft: 0 18px 44px rgba(172, 182, 168, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(196, 210, 191, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(241, 246, 239, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="linen"] {
+  color-scheme: light;
+  --app-text: #564d43;
+  --text-primary: #564d43;
+  --heading-text: #433a31;
+  --muted-text: #9a8f84;
+  --soft-text: #85796e;
+  --button-text: #73695f;
+  --ghost-btn-text: #7a6f64;
+  --field-text: #433a31;
+  --field-placeholder: #b4a79b;
+  --search-icon-text: #ffffff;
+  --tab-text: #73695f;
+  --tab-badge-text: #73695f;
+  --parse-card-text: #433a31;
+  --parse-percent-text: #8b7f74;
+  --parse-close-text: #73695f;
+  --task-strong-text: #433a31;
+  --task-action-text: #73695f;
+  --task-file-icon: #8d8177;
+  --task-chip-text: #73695f;
+  --task-speed-text: #98785b;
+  --task-time-text: #947562;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(244, 238, 230, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(250, 247, 243, 0.72), transparent 22%),
+    linear-gradient(180deg, #fffdfa 0%, #f4eee7 52%, #f2ebe3 100%);
+  --app-shell-bg: #f5eee7;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(246, 240, 233, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #e8dfd6;
+  --panel-border-soft: #f0e9e2;
+  --button-surface: #ffffff;
+  --button-border: #e9e0d7;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #e4dbd1;
+  --field-bg: #ffffff;
+  --field-border: #dfd5cb;
+  --search-input-bg: #ffffff;
+  --search-input-border: #e6ddd4;
+  --search-icon-bg: linear-gradient(135deg, #c7b39d 0%, #ddcfbf 54%, #ede3d7 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #bca68f 0%, #d4c4b2 56%, #e7dbcd 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #f7f0ea;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fcfaf7;
+  --parse-close-bg: #f6f0e9;
+  --parse-bar-bg: #e8e0d7;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #efe7de;
+  --task-thumb-bg: #f4eee7;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f8f3ee;
+  --task-chip-border: #e6ddd5;
+  --task-speed-bg: #f5ede6;
+  --task-speed-border: #e3d4c5;
+  --task-time-bg: #f6eee8;
+  --task-time-border: #e6d8cd;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(247, 241, 235, 0.97));
+  --brand-card-border: #e9e1d8;
+  --brand-card-shadow: 0 18px 40px rgba(187, 173, 158, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #ceb8a1, #ebe0d3);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(179, 159, 139, 0.22);
+  --titlebar-bg: #faf6f1;
+  --shadow-soft: 0 18px 44px rgba(188, 175, 161, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(221, 205, 189, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(246, 240, 233, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="slate"] {
+  color-scheme: light;
+  --app-text: #47505d;
+  --text-primary: #47505d;
+  --heading-text: #343d49;
+  --muted-text: #8b95a2;
+  --soft-text: #76808d;
+  --button-text: #65707c;
+  --ghost-btn-text: #6b7581;
+  --field-text: #343d49;
+  --field-placeholder: #a6afba;
+  --search-icon-text: #ffffff;
+  --tab-text: #65707c;
+  --tab-badge-text: #65707c;
+  --parse-card-text: #343d49;
+  --parse-percent-text: #7b8692;
+  --parse-close-text: #65707c;
+  --task-strong-text: #343d49;
+  --task-action-text: #65707c;
+  --task-file-icon: #7c8793;
+  --task-chip-text: #65707c;
+  --task-speed-text: #607d9c;
+  --task-time-text: #617f96;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(232, 236, 243, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(246, 248, 251, 0.72), transparent 22%),
+    linear-gradient(180deg, #fbfcfd 0%, #eceff3 52%, #e8edf1 100%);
+  --app-shell-bg: #edf0f4;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(241, 244, 248, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #dee4ea;
+  --panel-border-soft: #e9edf2;
+  --button-surface: #ffffff;
+  --button-border: #e0e6ec;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #dce2e8;
+  --field-bg: #ffffff;
+  --field-border: #d7dde4;
+  --search-input-bg: #ffffff;
+  --search-input-border: #dde3ea;
+  --search-icon-bg: linear-gradient(135deg, #acb8c6 0%, #c6d0db 54%, #dde5ec 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #9fadb9 0%, #bcc8d4 56%, #d5dfe7 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #eff2f6;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #f8fafb;
+  --parse-close-bg: #f1f4f7;
+  --parse-bar-bg: #e4e8ed;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #e9edf2;
+  --task-thumb-bg: #eef2f6;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f3f6f8;
+  --task-chip-border: #dde3e9;
+  --task-speed-bg: #eaf0f5;
+  --task-speed-border: #d1dbe5;
+  --task-time-bg: #ebf1f4;
+  --task-time-border: #d6e0e6;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(242, 245, 248, 0.97));
+  --brand-card-border: #e3e8ee;
+  --brand-card-shadow: 0 18px 40px rgba(175, 183, 194, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #b8c2ce, #dce4eb);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(168, 176, 188, 0.22);
+  --titlebar-bg: #f8fafc;
+  --shadow-soft: 0 18px 44px rgba(175, 182, 192, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(199, 206, 215, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(241, 244, 248, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="blush"] {
+  color-scheme: light;
+  --app-text: #56484d;
+  --text-primary: #56484d;
+  --heading-text: #43363a;
+  --muted-text: #9a8a91;
+  --soft-text: #84757b;
+  --button-text: #73656a;
+  --ghost-btn-text: #7a6a70;
+  --field-text: #43363a;
+  --field-placeholder: #b5a5ab;
+  --search-icon-text: #ffffff;
+  --tab-text: #73656a;
+  --tab-badge-text: #73656a;
+  --parse-card-text: #43363a;
+  --parse-percent-text: #8a7b80;
+  --parse-close-text: #73656a;
+  --task-strong-text: #43363a;
+  --task-action-text: #73656a;
+  --task-file-icon: #8d7e84;
+  --task-chip-text: #73656a;
+  --task-speed-text: #9a6b77;
+  --task-time-text: #9a727c;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(244, 232, 235, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 16%, rgba(249, 243, 245, 0.72), transparent 22%),
+    linear-gradient(180deg, #fffafb 0%, #f3e9ec 52%, #eee3e7 100%);
+  --app-shell-bg: #f3e9ec;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(246, 239, 241, 0.96));
+  --panel-surface: #ffffff;
+  --panel-border: #e7dcdf;
+  --panel-border-soft: #efe8ea;
+  --button-surface: #ffffff;
+  --button-border: #e8dde0;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #e3d7db;
+  --field-bg: #ffffff;
+  --field-border: #ddd1d6;
+  --search-input-bg: #ffffff;
+  --search-input-border: #e5d9dd;
+  --search-icon-bg: linear-gradient(135deg, #c9acb6 0%, #dfc6ce 54%, #eddde2 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #bf9ea9 0%, #d6bbc4 56%, #e7d4da 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #f6eef1;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fcf8f9;
+  --parse-close-bg: #f5edf0;
+  --parse-bar-bg: #e8dee1;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #efe5e8;
+  --task-thumb-bg: #f4ecef;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f8f2f4;
+  --task-chip-border: #e5dade;
+  --task-speed-bg: #f6ecee;
+  --task-speed-border: #e8d2d8;
+  --task-time-bg: #f7edef;
+  --task-time-border: #e8d8dc;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(247, 240, 242, 0.97));
+  --brand-card-border: #e8dfe2;
+  --brand-card-shadow: 0 18px 40px rgba(190, 174, 180, 0.14);
+  --brand-mark-bg: linear-gradient(135deg, #d1b6bf, #eadbe0);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(181, 160, 167, 0.22);
+  --titlebar-bg: #faf6f7;
+  --shadow-soft: 0 18px 44px rgba(189, 175, 181, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(220, 201, 207, 0.18);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(246, 239, 241, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="coral"] {
+  color-scheme: light;
+  --app-text: #5f433c;
+  --text-primary: #5f433c;
+  --heading-text: #4a302a;
+  --muted-text: #a07b73;
+  --soft-text: #8a6860;
+  --button-text: #82574d;
+  --ghost-btn-text: #8a5d53;
+  --field-text: #4a302a;
+  --field-placeholder: #bb958d;
+  --search-icon-text: #ffffff;
+  --tab-text: #7e544a;
+  --tab-badge-text: #82574d;
+  --parse-card-text: #4a302a;
+  --parse-percent-text: #94685d;
+  --parse-close-text: #82574d;
+  --task-strong-text: #4a302a;
+  --task-action-text: #82574d;
+  --task-file-icon: #956b62;
+  --task-chip-text: #82574d;
+  --task-speed-text: #b44d4d;
+  --task-time-text: #c06b38;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(255, 210, 201, 0.84), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(255, 241, 236, 0.76), transparent 24%),
+    linear-gradient(180deg, #fff9f7 0%, #ffebe6 52%, #fff2ee 100%);
+  --app-shell-bg: #ffede7;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 239, 235, 0.97));
+  --panel-surface: #ffffff;
+  --panel-border: #f0d4cc;
+  --panel-border-soft: #f6e5e0;
+  --button-surface: #ffffff;
+  --button-border: #f1d8d1;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #edd2cb;
+  --field-bg: #ffffff;
+  --field-border: #e7cbc3;
+  --search-input-bg: #ffffff;
+  --search-input-border: #efd8d1;
+  --search-icon-bg: linear-gradient(135deg, #e39b8d 0%, #f0b8aa 54%, #f8d6cd 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #d98d7f 0%, #e7ab9d 56%, #f2cac1 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #fdf0ec;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fff9f8;
+  --parse-close-bg: #fbefeb;
+  --parse-bar-bg: #efdcd6;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #f9e8e3;
+  --task-thumb-bg: #fdf0ed;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #fdf3f0;
+  --task-chip-border: #eddcd6;
+  --task-speed-bg: #fdeeed;
+  --task-speed-border: #f0d1cf;
+  --task-time-bg: #fff1ea;
+  --task-time-border: #f1ddd1;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 241, 236, 0.97));
+  --brand-card-border: #f0ddd7;
+  --brand-card-shadow: 0 18px 40px rgba(205, 164, 152, 0.15);
+  --brand-mark-bg: linear-gradient(135deg, #eda08f, #ffd1c4);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(215, 148, 128, 0.24);
+  --titlebar-bg: #fff7f4;
+  --shadow-soft: 0 18px 44px rgba(205, 171, 161, 0.13);
+  --shadow-focus: 0 0 0 3px rgba(241, 206, 198, 0.2);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 239, 235, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="apricot"] {
+  color-scheme: light;
+  --app-text: #644a2d;
+  --text-primary: #644a2d;
+  --heading-text: #4f381d;
+  --muted-text: #a18159;
+  --soft-text: #8d704a;
+  --button-text: #89653d;
+  --ghost-btn-text: #916b42;
+  --field-text: #4f381d;
+  --field-placeholder: #bfa17d;
+  --search-icon-text: #ffffff;
+  --tab-text: #84623c;
+  --tab-badge-text: #89653d;
+  --parse-card-text: #4f381d;
+  --parse-percent-text: #98714a;
+  --parse-close-text: #89653d;
+  --task-strong-text: #4f381d;
+  --task-action-text: #89653d;
+  --task-file-icon: #9a754f;
+  --task-chip-text: #89653d;
+  --task-speed-text: #c66b1f;
+  --task-time-text: #b3831a;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(255, 225, 176, 0.84), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(255, 245, 222, 0.76), transparent 24%),
+    linear-gradient(180deg, #fffbf4 0%, #fff0d9 52%, #fff5e8 100%);
+  --app-shell-bg: #fff2df;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 244, 225, 0.97));
+  --panel-surface: #ffffff;
+  --panel-border: #f0dfc0;
+  --panel-border-soft: #f7ebd7;
+  --button-surface: #ffffff;
+  --button-border: #f0e2c8;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #eddcba;
+  --field-bg: #ffffff;
+  --field-border: #e6d5b3;
+  --search-input-bg: #ffffff;
+  --search-input-border: #efdfc0;
+  --search-icon-bg: linear-gradient(135deg, #ecb15f 0%, #f5c988 54%, #fde2b8 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #e2a450 0%, #efbe75 56%, #f8d7a7 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #fdf5e6;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fffbf7;
+  --parse-close-bg: #fbf1df;
+  --parse-bar-bg: #efdfc1;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #faedd9;
+  --task-thumb-bg: #fcf3e3;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #fdf6ea;
+  --task-chip-border: #eddcbf;
+  --task-speed-bg: #fff1de;
+  --task-speed-border: #f1d7ad;
+  --task-time-bg: #fdf4e3;
+  --task-time-border: #eedebf;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 246, 230, 0.97));
+  --brand-card-border: #f1e3cb;
+  --brand-card-shadow: 0 18px 40px rgba(206, 181, 141, 0.16);
+  --brand-mark-bg: linear-gradient(135deg, #efb463, #ffd9a2);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(223, 171, 90, 0.24);
+  --titlebar-bg: #fff9ef;
+  --shadow-soft: 0 18px 44px rgba(205, 184, 147, 0.14);
+  --shadow-focus: 0 0 0 3px rgba(243, 222, 181, 0.22);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 244, 225, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="matcha"] {
+  color-scheme: light;
+  --app-text: #3d5239;
+  --text-primary: #3d5239;
+  --heading-text: #2c3f28;
+  --muted-text: #7b9376;
+  --soft-text: #647c5f;
+  --button-text: #4d6b47;
+  --ghost-btn-text: #52724b;
+  --field-text: #2c3f28;
+  --field-placeholder: #9cb297;
+  --search-icon-text: #ffffff;
+  --tab-text: #4d6b47;
+  --tab-badge-text: #4d6b47;
+  --parse-card-text: #2c3f28;
+  --parse-percent-text: #6a8465;
+  --parse-close-text: #4d6b47;
+  --task-strong-text: #2c3f28;
+  --task-action-text: #4d6b47;
+  --task-file-icon: #6c8767;
+  --task-chip-text: #4d6b47;
+  --task-speed-text: #3f7d3a;
+  --task-time-text: #567d46;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(206, 234, 186, 0.8), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(235, 247, 224, 0.74), transparent 22%),
+    linear-gradient(180deg, #f8fcf5 0%, #ebf5e4 52%, #f1f8ec 100%);
+  --app-shell-bg: #edf6e7;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(239, 248, 232, 0.97));
+  --panel-surface: #ffffff;
+  --panel-border: #d5e6c9;
+  --panel-border-soft: #e4f0db;
+  --button-surface: #ffffff;
+  --button-border: #d8e8cd;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #d2e4c6;
+  --field-bg: #ffffff;
+  --field-border: #cbe0bd;
+  --search-input-bg: #ffffff;
+  --search-input-border: #d4e5c8;
+  --search-icon-bg: linear-gradient(135deg, #77b56b 0%, #98cb8d 54%, #bce0b4 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #68a85c 0%, #8bc27f 56%, #afd8a6 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #edf6e6;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #f9fcf7;
+  --parse-close-bg: #ecf5e5;
+  --parse-bar-bg: #d9e9ce;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #e2f1d7;
+  --task-thumb-bg: #eaf4e2;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f0f8ea;
+  --task-chip-border: #d4e5c8;
+  --task-speed-bg: #e8f5e0;
+  --task-speed-border: #c5e0b6;
+  --task-time-bg: #edf7e6;
+  --task-time-border: #cee4c1;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(241, 249, 235, 0.97));
+  --brand-card-border: #d7e7cc;
+  --brand-card-shadow: 0 18px 40px rgba(145, 181, 134, 0.16);
+  --brand-mark-bg: linear-gradient(135deg, #7ab96e, #b2db9e);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(122, 185, 110, 0.24);
+  --titlebar-bg: #f4faf0;
+  --shadow-soft: 0 18px 44px rgba(145, 180, 135, 0.13);
+  --shadow-focus: 0 0 0 3px rgba(152, 203, 141, 0.22);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(239, 248, 232, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="peach"] {
+  color-scheme: light;
+  --app-text: #654541;
+  --text-primary: #654541;
+  --heading-text: #4d312e;
+  --muted-text: #a4817c;
+  --soft-text: #8c6a65;
+  --button-text: #845a54;
+  --ghost-btn-text: #8c605a;
+  --field-text: #4d312e;
+  --field-placeholder: #c1a09b;
+  --search-icon-text: #ffffff;
+  --tab-text: #845a54;
+  --tab-badge-text: #845a54;
+  --parse-card-text: #4d312e;
+  --parse-percent-text: #96706a;
+  --parse-close-text: #845a54;
+  --task-strong-text: #4d312e;
+  --task-action-text: #845a54;
+  --task-file-icon: #98736d;
+  --task-chip-text: #845a54;
+  --task-speed-text: #c95d4c;
+  --task-time-text: #b86c57;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(255, 212, 202, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(255, 236, 230, 0.76), transparent 22%),
+    linear-gradient(180deg, #fff9f7 0%, #ffede8 52%, #fff3ef 100%);
+  --app-shell-bg: #ffefe9;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 240, 235, 0.97));
+  --panel-surface: #ffffff;
+  --panel-border: #f3d7d0;
+  --panel-border-soft: #f9e6e1;
+  --button-surface: #ffffff;
+  --button-border: #f2dbd5;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #efd4cd;
+  --field-bg: #ffffff;
+  --field-border: #e9cbc3;
+  --search-input-bg: #ffffff;
+  --search-input-border: #f1d6cf;
+  --search-icon-bg: linear-gradient(135deg, #f09585 0%, #f7b3a6 54%, #fcd2ca 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #e78473 0%, #f2a495 56%, #f9c6bc 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #fef0ec;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fffaf8;
+  --parse-close-bg: #fcebe6;
+  --parse-bar-bg: #f2d7d0;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #fce3dc;
+  --task-thumb-bg: #fdede8;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #fef2ee;
+  --task-chip-border: #f1d6cf;
+  --task-speed-bg: #ffece6;
+  --task-speed-border: #f3cbc0;
+  --task-time-bg: #fef0eb;
+  --task-time-border: #f1d2c8;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 242, 238, 0.97));
+  --brand-card-border: #f3dad3;
+  --brand-card-shadow: 0 18px 40px rgba(212, 162, 152, 0.16);
+  --brand-mark-bg: linear-gradient(135deg, #f29788, #ffc8be);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(235, 138, 122, 0.24);
+  --titlebar-bg: #fff6f3;
+  --shadow-soft: 0 18px 44px rgba(212, 165, 156, 0.14);
+  --shadow-focus: 0 0 0 3px rgba(247, 179, 166, 0.24);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 240, 235, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="lemon"] {
+  color-scheme: light;
+  --app-text: #59532c;
+  --text-primary: #59532c;
+  --heading-text: #453f1e;
+  --muted-text: #9a9264;
+  --soft-text: #827b4f;
+  --button-text: #756d3c;
+  --ghost-btn-text: #7d7441;
+  --field-text: #453f1e;
+  --field-placeholder: #b6ae80;
+  --search-icon-text: #ffffff;
+  --tab-text: #756d3c;
+  --tab-badge-text: #756d3c;
+  --parse-card-text: #453f1e;
+  --parse-percent-text: #8c8456;
+  --parse-close-text: #756d3c;
+  --task-strong-text: #453f1e;
+  --task-action-text: #756d3c;
+  --task-file-icon: #8f8759;
+  --task-chip-text: #756d3c;
+  --task-speed-text: #b38c14;
+  --task-time-text: #9d8422;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(250, 240, 164, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(253, 250, 212, 0.76), transparent 22%),
+    linear-gradient(180deg, #fefef5 0%, #faf6d8 52%, #fcf9e5 100%);
+  --app-shell-bg: #faf6db;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(252, 249, 224, 0.97));
+  --panel-surface: #ffffff;
+  --panel-border: #ebe4b8;
+  --panel-border-soft: #f3eed0;
+  --button-surface: #ffffff;
+  --button-border: #ece6be;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #e8e1b5;
+  --field-bg: #ffffff;
+  --field-border: #e1d9a8;
+  --search-input-bg: #ffffff;
+  --search-input-border: #eae3b8;
+  --search-icon-bg: linear-gradient(135deg, #dec043 0%, #ecd46e 54%, #f6e69e 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #d1b235 0%, #e4ca5e 56%, #f0dd8c 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #fbf8e2;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fefef7;
+  --parse-close-bg: #f8f4d8;
+  --parse-bar-bg: #ebe4b9;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #f6f0c8;
+  --task-thumb-bg: #f9f5d9;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #fbf8e4;
+  --task-chip-border: #eae3b8;
+  --task-speed-bg: #fbf5d6;
+  --task-speed-border: #e8dc9f;
+  --task-time-bg: #fbf7de;
+  --task-time-border: #eae1ae;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(252, 249, 227, 0.97));
+  --brand-card-border: #ede6be;
+  --brand-card-shadow: 0 18px 40px rgba(196, 187, 128, 0.16);
+  --brand-mark-bg: linear-gradient(135deg, #e0c146, #f4e18e);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(210, 182, 68, 0.24);
+  --titlebar-bg: #fdfce9;
+  --shadow-soft: 0 18px 44px rgba(196, 187, 130, 0.14);
+  --shadow-focus: 0 0 0 3px rgba(236, 212, 110, 0.24);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(252, 249, 224, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="lilac"] {
+  color-scheme: light;
+  --app-text: #514063;
+  --text-primary: #514063;
+  --heading-text: #3d2e4f;
+  --muted-text: #907ea4;
+  --soft-text: #7a688e;
+  --button-text: #6d5785;
+  --ghost-btn-text: #755d8f;
+  --field-text: #3d2e4f;
+  --field-placeholder: #ae9dc0;
+  --search-icon-text: #ffffff;
+  --tab-text: #6d5785;
+  --tab-badge-text: #6d5785;
+  --parse-card-text: #3d2e4f;
+  --parse-percent-text: #84709a;
+  --parse-close-text: #6d5785;
+  --task-strong-text: #3d2e4f;
+  --task-action-text: #6d5785;
+  --task-file-icon: #86739c;
+  --task-chip-text: #6d5785;
+  --task-speed-text: #8b4ec2;
+  --task-time-text: #7c56a8;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(226, 200, 252, 0.8), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(244, 232, 255, 0.76), transparent 22%),
+    linear-gradient(180deg, #fcf9ff 0%, #f2e7fd 52%, #f6effe 100%);
+  --app-shell-bg: #f3e9fd;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(245, 235, 254, 0.97));
+  --panel-surface: #ffffff;
+  --panel-border: #e3d2f4;
+  --panel-border-soft: #eee3f9;
+  --button-surface: #ffffff;
+  --button-border: #e4d5f5;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #dfccef;
+  --field-bg: #ffffff;
+  --field-border: #d8c3eb;
+  --search-input-bg: #ffffff;
+  --search-input-border: #e1cff3;
+  --search-icon-bg: linear-gradient(135deg, #ab7ae0 0%, #c49ded 54%, #ddc3f7 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #9c68d6 0%, #b78ce6 56%, #d3b5f4 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #f5ecfe;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fdfaff;
+  --parse-close-bg: #f2e7fc;
+  --parse-bar-bg: #e2d1f2;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #ebdcfb;
+  --task-thumb-bg: #f3e9fc;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f6eefe;
+  --task-chip-border: #e1cff3;
+  --task-speed-bg: #f2e5fd;
+  --task-speed-border: #d8bff2;
+  --task-time-bg: #f4ebfd;
+  --task-time-border: #dec9f3;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(247, 238, 255, 0.97));
+  --brand-card-border: #e4d5f4;
+  --brand-card-shadow: 0 18px 40px rgba(176, 148, 206, 0.16);
+  --brand-mark-bg: linear-gradient(135deg, #ad7de2, #d4b5f5);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(168, 122, 224, 0.24);
+  --titlebar-bg: #f9f3fe;
+  --shadow-soft: 0 18px 44px rgba(176, 150, 206, 0.14);
+  --shadow-focus: 0 0 0 3px rgba(196, 157, 237, 0.24);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(245, 235, 254, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="aqua"] {
+  color-scheme: light;
+  --app-text: #2f545c;
+  --text-primary: #2f545c;
+  --heading-text: #1f4149;
+  --muted-text: #6e929a;
+  --soft-text: #597c84;
+  --button-text: #3f6d77;
+  --ghost-btn-text: #44757f;
+  --field-text: #1f4149;
+  --field-placeholder: #90b1b8;
+  --search-icon-text: #ffffff;
+  --tab-text: #3f6d77;
+  --tab-badge-text: #3f6d77;
+  --parse-card-text: #1f4149;
+  --parse-percent-text: #5d848d;
+  --parse-close-text: #3f6d77;
+  --task-strong-text: #1f4149;
+  --task-action-text: #3f6d77;
+  --task-file-icon: #608790;
+  --task-chip-text: #3f6d77;
+  --task-speed-text: #0e869c;
+  --task-time-text: #1c7c8e;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(178, 234, 242, 0.82), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(220, 248, 252, 0.76), transparent 22%),
+    linear-gradient(180deg, #f3fdfe 0%, #e0f6f9 52%, #eaf9fb 100%);
+  --app-shell-bg: #e2f7fa;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(230, 248, 251, 0.97));
+  --panel-surface: #ffffff;
+  --panel-border: #c6e6ec;
+  --panel-border-soft: #daf0f4;
+  --button-surface: #ffffff;
+  --button-border: #cae8ee;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #c2e3ea;
+  --field-bg: #ffffff;
+  --field-border: #b8dde5;
+  --search-input-bg: #ffffff;
+  --search-input-border: #c5e5eb;
+  --search-icon-bg: linear-gradient(135deg, #4db8c9 0%, #74cedc 54%, #a6e3ec 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #3daab9 0%, #63c3d3 56%, #95dbe6 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #e6f7fa;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #f5fdfe;
+  --parse-close-bg: #e3f5f8;
+  --parse-bar-bg: #cae8ee;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #d4f1f6;
+  --task-thumb-bg: #e3f5f8;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #eaf8fa;
+  --task-chip-border: #c5e5eb;
+  --task-speed-bg: #dff5f9;
+  --task-speed-border: #b3dfe7;
+  --task-time-bg: #e5f7fa;
+  --task-time-border: #bee4eb;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(233, 249, 252, 0.97));
+  --brand-card-border: #c8e7ed;
+  --brand-card-shadow: 0 18px 40px rgba(124, 186, 198, 0.16);
+  --brand-mark-bg: linear-gradient(135deg, #4db8c9, #96dfea);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(77, 184, 201, 0.24);
+  --titlebar-bg: #eefbfd;
+  --shadow-soft: 0 18px 44px rgba(126, 186, 198, 0.14);
+  --shadow-focus: 0 0 0 3px rgba(116, 206, 220, 0.24);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(230, 248, 251, 0.08));
+}
+
+:root[data-theme-background="custom"][data-theme-custom-palette="oat"] {
+  color-scheme: light;
+  --app-text: #53493e;
+  --text-primary: #53493e;
+  --heading-text: #3f362d;
+  --muted-text: #94887a;
+  --soft-text: #7e7264;
+  --button-text: #6e6255;
+  --ghost-btn-text: #75685a;
+  --field-text: #3f362d;
+  --field-placeholder: #b0a496;
+  --search-icon-text: #ffffff;
+  --tab-text: #6e6255;
+  --tab-badge-text: #6e6255;
+  --parse-card-text: #3f362d;
+  --parse-percent-text: #85796b;
+  --parse-close-text: #6e6255;
+  --task-strong-text: #3f362d;
+  --task-action-text: #6e6255;
+  --task-file-icon: #887c6e;
+  --task-chip-text: #6e6255;
+  --task-speed-text: #997349;
+  --task-time-text: #8c7352;
+  --app-bg:
+    radial-gradient(circle at 18% 12%, rgba(238, 227, 208, 0.84), transparent 24%),
+    radial-gradient(circle at 82% 18%, rgba(248, 242, 232, 0.76), transparent 22%),
+    linear-gradient(180deg, #fcfaf6 0%, #f1eae0 52%, #f5efe6 100%);
+  --app-shell-bg: #f2ebe1;
+  --panel-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(244, 238, 228, 0.97));
+  --panel-surface: #ffffff;
+  --panel-border: #e5dacb;
+  --panel-border-soft: #eee6da;
+  --button-surface: #ffffff;
+  --button-border: #e6dccd;
+  --ghost-btn-bg: #ffffff;
+  --ghost-btn-border: #e1d5c4;
+  --field-bg: #ffffff;
+  --field-border: #dad0be;
+  --search-input-bg: #ffffff;
+  --search-input-border: #e4d9c9;
+  --search-icon-bg: linear-gradient(135deg, #b89872 0%, #cfb494 54%, #e4d1ba 100%);
+  --search-icon-hover-bg: linear-gradient(135deg, #ab8b64 0%, #c4a784 56%, #dac4aa 100%);
+  --tab-bg: #ffffff;
+  --tab-badge-bg: #f5efe6;
+  --panel-card-bg: #ffffff;
+  --parse-panel-bg: #fbf8f4;
+  --parse-close-bg: #f3ece2;
+  --parse-bar-bg: #e5dacb;
+  --task-card-bg: #ffffff;
+  --task-card-selected-bg: #ede3d5;
+  --task-thumb-bg: #f3ece2;
+  --task-action-bg: #ffffff;
+  --task-chip-bg: #f6f0e8;
+  --task-chip-border: #e4d9c9;
+  --task-speed-bg: #f4eadc;
+  --task-speed-border: #e3ceb2;
+  --task-time-bg: #f5ede1;
+  --task-time-border: #e5d5be;
+  --brand-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(246, 240, 231, 0.97));
+  --brand-card-border: #e6dccd;
+  --brand-card-shadow: 0 18px 40px rgba(186, 171, 150, 0.15);
+  --brand-mark-bg: linear-gradient(135deg, #bd9e78, #e0ccb2);
+  --brand-mark-color: #fff;
+  --brand-mark-shadow: 0 16px 32px rgba(176, 146, 110, 0.22);
+  --titlebar-bg: #f8f4ed;
+  --shadow-soft: 0 18px 44px rgba(186, 171, 150, 0.13);
+  --shadow-focus: 0 0 0 3px rgba(207, 180, 148, 0.22);
+  --app-custom-image-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(244, 238, 228, 0.08));
+}
+
+:root[data-theme-background="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme-background="current"] {
+  color-scheme: dark;
+}
+
+:root[data-theme-background="light"] body {
+  background-color: #eef5ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-width: 320px;
+  height: 100%;
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: visible;
+  color: var(--app-text);
+  background-image: var(--app-custom-image-tint-layer), var(--app-custom-image-layer), var(--app-bg);
+  background-size: var(--app-custom-image-size), var(--app-custom-image-size), auto;
+  background-position: var(--app-custom-image-position), var(--app-custom-image-position), center center;
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-attachment: fixed;
+}
+
