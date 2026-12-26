@@ -26,6 +26,57 @@ pub(in crate::app) async fn prepare_youtube_cookies_file_for_yt_dlp(
     .await
 }
 
+/// 检查已缓存的 Netscape cookies 文件是否仍然有效（拒绝 BOM、缺失文件头或无有效 Cookie 行）。
+fn is_valid_cached_netscape_cookies_file(
+    content: &str,
+    sanitizer: fn(&str) -> (String, usize),
+) -> bool {
+    if content.starts_with('\u{feff}') {
+        return false;
+    }
+    let Some(first_line) = content.lines().next() else {
+        return false;
+    };
+    let header = first_line.trim_end_matches('\r');
+    let has_valid_header =
+        header.starts_with("# Netscape HTTP Cookie File") || header.starts_with("# HTTP Cookie File");
+    if !has_valid_header {
+        return false;
+    }
+    sanitizer(content).1 > 0
+}
+
+/// 原子写入文本文件（同目录临时文件 + rename），避免并发读取到半写入或损坏的 cookies 副本。
+async fn write_file_atomically(path: &std::path::Path, content: &str) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| "无法确定 cookies 副本目录".to_string())?;
+    let file_name = path
+        .file_name()
+        .and_then(|v| v.to_str())
+        .unwrap_or("yt-dlp-cookies.txt");
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let temp_path = parent.join(format!(".{file_name}.{}.tmp", unique));
+    tokio_fs::write(&temp_path, content)
+        .await
+        .map_err(|err| format!("写入 yt-dlp 临时 cookies.txt 失败: {err}"))?;
+    if let Err(_first_err) = tokio_fs::rename(&temp_path, path).await {
+        // Windows 上目标文件可能被杀软或刚退出的 yt-dlp 短暂占用，短暂退避后重试一次，
+        // 若仍失败则清理临时文件并降级直接覆盖写，避免偶发失败中断解析/下载。
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        if tokio_fs::rename(&temp_path, path).await.is_err() {
+            let _ = tokio_fs::remove_file(&temp_path).await;
+            tokio_fs::write(path, content)
+                .await
+                .map_err(|err| format!("写入 yt-dlp 清洗 cookies.txt 失败: {err}"))?;
+        }
+    }
+    Ok(())
+}
+
 /// 清洗并缓存用于 `yt-dlp` 的站点 `cookies.txt` 副本。
 async fn prepare_site_cookies_file_for_yt_dlp(
     cookie_path: &str,
@@ -60,8 +111,9 @@ async fn prepare_site_cookies_file_for_yt_dlp(
         .map_err(|err| format!("创建应用目录失败: {err}"))?;
     let digest = format!("{:x}", md5::compute(trimmed.as_bytes()));
     let sanitized_path = app_state_dir().join(format!("yt-dlp-cookies-{digest}.txt"));
-    // 若清洗后的副本已存在且修改时间不早于源文件，则直接复用副本，
-    // 避免覆盖 yt-dlp 在上一次运行中自动续期写回的最新 Cookie。
+    // 若清洗后的副本已存在、修改时间不早于源文件且内容仍是有效的 Netscape 格式，则复用副本，
+    // 避免覆盖 yt-dlp 在上一次运行中自动续期写回的最新 Cookie；
+    // 若副本已损坏（如缺文件头、含 BOM 或并发写坏），则自动重新生成。
     if let (Ok(source_meta), Ok(sanitized_meta)) = (
         tokio_fs::metadata(&source_path).await,
         tokio_fs::metadata(&sanitized_path).await,
@@ -70,13 +122,15 @@ async fn prepare_site_cookies_file_for_yt_dlp(
             (source_meta.modified(), sanitized_meta.modified())
         {
             if sanitized_meta.len() > 0 && sanitized_mtime >= source_mtime {
-                return Ok(sanitized_path.to_string_lossy().to_string());
+                if let Ok(cached_content) = tokio_fs::read_to_string(&sanitized_path).await {
+                    if is_valid_cached_netscape_cookies_file(&cached_content, sanitizer) {
+                        return Ok(sanitized_path.to_string_lossy().to_string());
+                    }
+                }
             }
         }
     }
-    tokio_fs::write(&sanitized_path, sanitized)
-        .await
-        .map_err(|err| format!("写入 yt-dlp 清洗 cookies.txt 失败: {err}"))?;
+    write_file_atomically(&sanitized_path, &sanitized).await?;
     Ok(sanitized_path.to_string_lossy().to_string())
 }
 
@@ -422,4 +476,77 @@ pub(super) fn sanitize_cookie_value(value: &str) -> Option<String> {
 /// 判断字符串中是否包含 Cookie 不应出现的控制字符。
 pub(super) fn contains_invalid_cookie_chars(value: &str) -> bool {
     value.chars().any(|ch| ch.is_control())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn is_valid_cached_netscape_cookies_file_validates_header_bom_and_rows() {
+        let valid = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t1893456000\tSID\tabc123\n";
+        assert!(is_valid_cached_netscape_cookies_file(
+            valid,
+            sanitize_youtube_cookies_file_for_yt_dlp_with_count
+        ));
+
+        let valid_short_header =
+            "# HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t1893456000\tSID\tabc123\n";
+        assert!(is_valid_cached_netscape_cookies_file(
+            valid_short_header,
+            sanitize_youtube_cookies_file_for_yt_dlp_with_count
+        ));
+
+        // UTF-8 BOM 会导致 yt-dlp 报 does not look like a Netscape format cookies file
+        let with_bom = format!("\u{feff}{valid}");
+        assert!(!is_valid_cached_netscape_cookies_file(
+            &with_bom,
+            sanitize_youtube_cookies_file_for_yt_dlp_with_count
+        ));
+
+        // 缺少 Netscape 文件头
+        let no_header = ".youtube.com\tTRUE\t/\tTRUE\t1893456000\tSID\tabc123\n";
+        assert!(!is_valid_cached_netscape_cookies_file(
+            no_header,
+            sanitize_youtube_cookies_file_for_yt_dlp_with_count
+        ));
+
+        // 非 Netscape 内容（如 HTML 或截断文件）
+        assert!(!is_valid_cached_netscape_cookies_file(
+            "<html>error</html>",
+            sanitize_youtube_cookies_file_for_yt_dlp_with_count
+        ));
+        assert!(!is_valid_cached_netscape_cookies_file(
+            "# Netscape HTTP Cookie File\n",
+            sanitize_youtube_cookies_file_for_yt_dlp_with_count
+        ));
+    }
+
+    #[tokio::test]
+    async fn write_file_atomically_creates_and_replaces_existing_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "yb_cookie_atomic_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        tokio_fs::create_dir_all(&dir).await.unwrap();
+        let target = dir.join("yt-dlp-cookies-test.txt");
+        write_file_atomically(&target, "# Netscape HTTP Cookie File\nfirst\n")
+            .await
+            .unwrap();
+        assert_eq!(
+            tokio_fs::read_to_string(&target).await.unwrap(),
+            "# Netscape HTTP Cookie File\nfirst\n"
+        );
+        write_file_atomically(&target, "# Netscape HTTP Cookie File\nsecond\n")
+            .await
+            .unwrap();
+        assert_eq!(
+            tokio_fs::read_to_string(&target).await.unwrap(),
+            "# Netscape HTTP Cookie File\nsecond\n"
+        );
+        let _ = tokio_fs::remove_dir_all(&dir).await;
+    }
 }

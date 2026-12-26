@@ -274,6 +274,8 @@ function isPreTransferStatusMessage(message?: string) {
       || normalized === "正在补全视频信息"
       || normalized === "正在开始下载"
       || normalized === "正在建立 B 站直链下载"
+      || normalized === "正在探测 YouTube 直链加速通道"
+      || normalized === "使用原生下载通道"
       || normalized === "等待下载"
       || normalized === "等待下载槽位"
       || normalized === "等待解析"

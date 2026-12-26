@@ -32,6 +32,10 @@ use crate::app::state::DownloadStore;
 
 #[path = "download/bili_direct/mod.rs"]
 mod bili_direct;
+#[path = "download/http_chunked.rs"]
+mod http_chunked;
+#[path = "download/youtube_direct.rs"]
+mod youtube_direct;
 #[path = "download/danmaku.rs"]
 mod danmaku;
 #[path = "download/retry_policy.rs"]
@@ -324,6 +328,43 @@ async fn spawn_download_process_inner(
         .map(str::trim)
         .is_some_and(|value| !value.is_empty());
     let resume_like_task = is_resume_like_task(&task);
+    if youtube_direct::should_attempt_youtube_direct_fast_path(
+        &request,
+        &task,
+        is_collection_entry_task,
+        resume_like_task,
+    ) {
+        emit_download_stage_message(
+            app,
+            store,
+            &task,
+            "正在探测 YouTube 直链加速通道",
+            "download:stage:youtube_direct_probe",
+        )
+        .await;
+        match youtube_direct::try_download_youtube_direct_fast_path(
+            app,
+            store,
+            &mut task,
+            &request,
+            &format_selector,
+        )
+        .await
+        {
+            Ok(true) => return Ok(()),
+            Ok(false) => {
+                emit_download_stage_message(
+                    app,
+                    store,
+                    &task,
+                    "使用原生下载通道",
+                    "download:stage:youtube_direct_fallback",
+                )
+                .await;
+            }
+            Err(err) => return Err(err),
+        }
+    }
     let persisted_launch_config = task.launch_config.clone();
     let inferred_native_merge_plan = if resume_like_task {
         infer_native_merge_plan_from_existing_files_async(&task).await

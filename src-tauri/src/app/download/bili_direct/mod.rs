@@ -141,33 +141,6 @@ fn format_bili_direct_debug_speed(bytes_per_second: u64) -> String {
     format!("{}/s", format_download_speed_bytes(bytes_per_second))
 }
 
-/// 在 Windows NTFS 上将预分配的临时分片文件标记为稀疏文件，避免高偏移写入触发同步零填充锁。
-#[cfg(target_os = "windows")]
-fn try_mark_file_sparse(file: &std::fs::File) {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Foundation::HANDLE;
-    use windows_sys::Win32::System::IO::DeviceIoControl;
-    use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
-
-    let mut bytes_returned: u32 = 0;
-    // SAFETY: 传入有效的文件句柄与空的输入/输出缓冲区，FSCTL_SET_SPARSE 不读写缓冲区指针。
-    unsafe {
-        let _ = DeviceIoControl(
-            file.as_raw_handle() as HANDLE,
-            FSCTL_SET_SPARSE,
-            std::ptr::null(),
-            0,
-            std::ptr::null_mut(),
-            0,
-            &mut bytes_returned,
-            std::ptr::null_mut(),
-        );
-    }
-}
-
-#[cfg(not(target_os = "windows"))]
-fn try_mark_file_sparse(_file: &std::fs::File) {}
-
 /// 截断并整理 B 站直链地址，便于写入调试日志。
 fn summarize_bili_direct_url(url: &str) -> String {
     let mut summary = url.chars().take(160).collect::<String>();
@@ -341,7 +314,7 @@ pub(super) async fn spawn_bilibili_direct_download_process(
 
 /// 在进入本地 FFmpeg 合并/转码前获取合并并发许可（上限 `MAX_CONCURRENT_MERGES = 3`）；
 /// 若当前合并槽位已满，则向前端推送「等待合并队列」提示，并持续响应暂停/取消信号。
-async fn acquire_merge_permit_or_cancel(
+pub(super) async fn acquire_merge_permit_or_cancel(
     app: &AppHandle,
     store: &DownloadStore,
     task: &DownloadTask,

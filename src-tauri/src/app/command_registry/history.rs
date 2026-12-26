@@ -216,6 +216,14 @@ pub(super) async fn set_runtime_download_preferences(
         .cloned()
         .collect::<std::collections::HashSet<_>>();
     let active_parse_ids = state.tasks.active_parse_jobs.lock().await.clone();
+    let active_direct_ids = state
+        .proc_registry
+        .direct_download_cancellations
+        .lock()
+        .await
+        .keys()
+        .cloned()
+        .collect::<std::collections::HashSet<_>>();
     let tasks_to_restart = {
         let active_tasks = state.tasks.active_tasks.lock().await;
         let mut restart_candidates = Vec::<DownloadTask>::new();
@@ -230,6 +238,7 @@ pub(super) async fn set_runtime_download_preferences(
                 .starts_with(INTERNAL_FFMPEG_PROGRESS_PREFIX);
             if active_process_ids.contains(&item.id)
                 && !active_parse_ids.contains(&item.id)
+                && !active_direct_ids.contains(&item.id)
                 && !is_merging_ffmpeg
             {
                 let request = build_request_from_task(item);
