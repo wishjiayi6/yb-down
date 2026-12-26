@@ -20,8 +20,13 @@ fluentytdl-tree.json
 自定义主题
 
 # Bundled third-party binaries (prepared via scripts / CI)
-tools/mac/arm64/
-tools/mac/x64/
+# Keep self-compiled static macOS ffmpeg/ffprobe for portable CI builds
+tools/mac/arm64/*
+!tools/mac/arm64/ffmpeg
+!tools/mac/arm64/ffprobe
+tools/mac/x64/*
+!tools/mac/x64/ffmpeg
+!tools/mac/x64/ffprobe
 tools/mac/yt-dlp/
 tools/windows/
 
