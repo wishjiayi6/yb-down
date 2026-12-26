@@ -38,6 +38,12 @@ jobs:
         with:
           targets: ${{ matrix.rust_target }}
 
+      - name: Cache Rust dependencies (${{ matrix.arch }})
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.rust_target }}
+
       - name: Install Homebrew dependencies (only if ffmpeg missing)
         run: |
           if [ ! -f "tools/mac/${{ matrix.arch }}/ffmpeg" ]; then
@@ -109,7 +115,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: yb-down-macos-${{ matrix.arch }}
-          path: |
-            src-tauri/target/${{ matrix.rust_target }}/release/bundle/dmg/*.dmg
-            src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos/*.app
+          path: src-tauri/target/${{ matrix.rust_target }}/release/bundle/dmg/*.dmg
+          # 如后续需要单独导出未封装的 .app 目录（如做自动更新包），可改回多行 path: | 并取消下面注释：
+          # src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos/*.app
           if-no-files-found: error
