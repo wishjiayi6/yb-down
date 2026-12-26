@@ -77,7 +77,7 @@ export function useDownloaderEnvironment(options: UseDownloaderEnvironmentOption
     try {
       settings.updateMirror = await getToolUpdateMirror();
     } catch (_) {
-      settings.updateMirror = "github";
+      settings.updateMirror = "cloudflare";
     }
 
     try {

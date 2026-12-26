@@ -150,12 +150,12 @@ pub(super) async fn set_active_yt_dlp_channel_command(channel: String) -> Result
 #[tauri::command]
 /// 读取当前工具更新所使用的镜像线路配置。
 pub(super) async fn get_tool_update_mirror() -> Result<String, String> {
-    let stored = load_manifest_value("tool-update-mirror", "github").await;
+    let stored = load_manifest_value("tool-update-mirror", "cloudflare").await;
     let normalized = match stored.trim() {
-        "cloudflare" => "cloudflare",
+        "github" => "github",
         "cloudflare_v4" => "cloudflare_v4",
         "cloudflare_v6" => "cloudflare_v6",
-        _ => "github",
+        _ => "cloudflare",
     };
     Ok(normalized.to_string())
 }
@@ -164,10 +164,10 @@ pub(super) async fn get_tool_update_mirror() -> Result<String, String> {
 /// 设置并保存工具更新所使用的镜像线路配置。
 pub(super) async fn set_tool_update_mirror(mirror: String) -> Result<String, String> {
     let normalized = match mirror.trim() {
-        "cloudflare" => "cloudflare",
+        "github" => "github",
         "cloudflare_v4" => "cloudflare_v4",
         "cloudflare_v6" => "cloudflare_v6",
-        _ => "github",
+        _ => "cloudflare",
     };
     save_manifest_value("tool-update-mirror", normalized).await?;
     Ok(normalized.to_string())

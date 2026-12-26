@@ -345,7 +345,7 @@ export function createDownloaderState() {
     } as DownloadNamingTemplates,
     youtubePoTokenProviderEnabled: false,
     ytDlpUpdateChannel: "stable" as YtDlpUpdateChannel,
-    updateMirror: "github" as ToolUpdateMirror,
+    updateMirror: "cloudflare" as ToolUpdateMirror,
     biliParseMode: "official" as BiliParseMode,
     biliCollectionParseMode: "detailed" as BiliCollectionParseMode,
     hardwareAccel: "disabled" as HardwareAccelMode,

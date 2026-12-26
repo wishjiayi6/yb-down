@@ -595,8 +595,8 @@ defineExpose({
               >
                 {{ cdnLatencyLabel(cdnProbeResults[item.value]) }}
               </span>
-              <code class="settings-cdn-node-host">{{ item.value }}</code>
             </div>
+            <code class="settings-cdn-node-host">{{ item.value }}</code>
             <p class="settings-cdn-node-desc">{{ item.description }}</p>
           </button>
         </div>

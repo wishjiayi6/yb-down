@@ -715,7 +715,7 @@ export function useAppTooling(options: UseAppToolingOptions) {
       try {
         settings.updateMirror = await getToolUpdateMirror();
       } catch (_) {
-        settings.updateMirror = "github";
+        settings.updateMirror = "cloudflare";
       }
       if (unmounted) {
         return;
