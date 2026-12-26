@@ -53,6 +53,58 @@ jobs:
       - name: Build Tauri macOS bundle (${{ matrix.arch }})
         run: npm run ${{ matrix.build_script }}
 
+      - name: Verify macOS bundle (${{ matrix.arch }})
+        run: |
+          set -euo pipefail
+          EXPECTED_ARCH="${{ matrix.arch == 'arm64' && 'arm64' || 'x86_64' }}"
+          APP_BUNDLE="$(find "src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos" -maxdepth 1 -name '*.app' -print -quit)"
+          if [[ -z "$APP_BUNDLE" || ! -d "$APP_BUNDLE" ]]; then
+            echo "ERROR: Built .app bundle not found!" >&2
+            exit 1
+          fi
+          echo "==> Verifying app bundle: $APP_BUNDLE (expected arch: $EXPECTED_ARCH)"
+
+          MAIN_BIN="$(find "$APP_BUNDLE/Contents/MacOS" -maxdepth 1 -type f -perm +111 -print -quit)"
+          RES_TOOLS="$APP_BUNDLE/Contents/Resources/tools"
+          BINARIES=(
+            "$MAIN_BIN"
+            "$RES_TOOLS/ffmpeg"
+            "$RES_TOOLS/ffprobe"
+            "$RES_TOOLS/deno/deno"
+            "$RES_TOOLS/yt-dlp/stable/yt-dlp"
+            "$RES_TOOLS/yt-dlp/nightly/yt-dlp"
+          )
+
+          for bin in "${BINARIES[@]}"; do
+            if [[ ! -x "$bin" ]]; then
+              echo "ERROR: Missing or non-executable binary: $bin" >&2
+              exit 1
+            fi
+            ARCHS="$(lipo -archs "$bin" 2>/dev/null || file "$bin")"
+            echo "    [arch] $(basename "$bin"): $ARCHS"
+            if [[ "$ARCHS" != *"$EXPECTED_ARCH"* ]]; then
+              echo "ERROR: $bin does not contain expected arch $EXPECTED_ARCH (got: $ARCHS)" >&2
+              exit 1
+            fi
+          done
+
+          echo "==> Checking ffmpeg/ffprobe for non-portable Homebrew dylib references..."
+          for media_bin in "$RES_TOOLS/ffmpeg" "$RES_TOOLS/ffprobe"; do
+            if otool -L "$media_bin" | grep -E '/opt/homebrew|/usr/local/(opt|Cellar)'; then
+              echo "ERROR: $media_bin links to non-portable Homebrew dylibs!" >&2
+              exit 1
+            fi
+          done
+
+          echo "==> Verifying codesign & running bundled tool smoke tests..."
+          codesign --verify --deep --strict "$APP_BUNDLE" || codesign --verify "$MAIN_BIN"
+          "$RES_TOOLS/ffmpeg" -version | head -n 1
+          "$RES_TOOLS/ffprobe" -version | head -n 1
+          "$RES_TOOLS/deno/deno" --version | head -n 1
+          "$RES_TOOLS/yt-dlp/stable/yt-dlp" --version
+          "$RES_TOOLS/yt-dlp/nightly/yt-dlp" --version
+          echo "==> macOS (${{ matrix.arch }}) bundle verification passed!"
+
       - name: Upload macOS DMG artifact (${{ matrix.arch }})
         uses: actions/upload-artifact@v4
         with:
