@@ -6,7 +6,7 @@
   "bundle": {
     "active": true,
     "targets": ["dmg", "app"],
-    "icon": ["icons/icon-mac.png"],
+    "icon": ["icons/icon.icns"],
     "resources": {
       "../tools/windows/ffmpeg.exe": null,
       "../tools/windows/ffprobe.exe": null,
