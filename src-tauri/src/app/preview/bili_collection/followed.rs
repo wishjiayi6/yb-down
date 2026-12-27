@@ -578,6 +578,7 @@ pub(in crate::app::preview) fn extract_bilibili_followed_collection_target_candi
     candidates
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(in crate::app::preview) fn push_bilibili_followed_root_favlist_candidate(output: &mut Vec<String>, value: &str) {
     let normalized = value
         .replace("\\/", "/")
@@ -615,6 +616,7 @@ pub(in crate::app::preview) fn push_bilibili_followed_root_favlist_candidate(out
     }
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(in crate::app::preview) fn extract_bilibili_followed_root_favlist_candidates_from_html(body: &str) -> Vec<String> {
     let mut candidates = Vec::new();
 
@@ -653,6 +655,7 @@ pub(in crate::app::preview) fn extract_bilibili_followed_root_favlist_candidates
     candidates
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(in crate::app::preview) fn extract_bilibili_followed_root_favlist_candidates_from_api(
     request_url: &str,
     api_candidates: &[String],
@@ -770,6 +773,7 @@ pub(in crate::app::preview) async fn fetch_bilibili_followed_collection_page_can
     Ok(candidates)
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(in crate::app::preview) async fn fetch_bilibili_followed_root_favlist_candidates_async(
     request: &DownloadRequest,
 ) -> Result<Vec<String>, String> {

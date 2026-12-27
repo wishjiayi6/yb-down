@@ -18,13 +18,13 @@ use super::runner_helpers::{
 use super::speed_limit::parse_progress_total_bytes;
 use crate::app::models::{DownloadTask, ProgressPayload};
 use crate::app::runtime::{
-    clear_progress_emit_state, compute_history_task_download_elapsed_seconds,
-    compute_history_task_elapsed_seconds, compute_history_task_video_download_elapsed_seconds,
-    format_average_speed, freeze_history_task_download_elapsed_seconds,
+    compute_history_task_download_elapsed_seconds, compute_history_task_elapsed_seconds,
+    compute_history_task_video_download_elapsed_seconds, format_average_speed,
+    freeze_history_task_download_elapsed_seconds,
     freeze_history_task_video_download_elapsed_seconds, is_benign_download_log_message,
-    normalize_elapsed_seconds_value, now_string, parse_output_path, parse_progress, parse_title,
+    normalize_elapsed_seconds_value, parse_output_path, parse_progress, parse_title,
     should_emit_progress, timing_debug_log, update_history_last_error, update_history_metadata,
-    update_history_progress, update_history_status, update_history_title, update_max_speed,
+    update_history_progress, update_history_title, update_max_speed,
 };
 use crate::app::state::DownloadStore;
 
@@ -296,26 +296,36 @@ pub(super) async fn handle_yt_dlp_line(
         }
     }
 
-    let file_progress_path = output_path
-        .and_then(|shared_path| shared_path.try_lock().ok().and_then(|path| path.clone()))
-        .map(|path| {
-            let candidate = PathBuf::from(&path);
-            if candidate.is_absolute() {
-                candidate
-            } else {
-                PathBuf::from(&task.output_dir).join(candidate)
-            }
-        });
-    let file_based_downloaded_bytes = match file_progress_path.as_ref() {
-        Some(resolved) => tokio_fs::metadata(resolved)
-            .await
-            .ok()
-            .map(|metadata| metadata.len()),
-        None => None,
+    let parsed_progress = parse_progress(trimmed);
+    let should_stat_output_file = parsed_progress.is_some()
+        || (!from_stderr && trimmed.starts_with("[download]"));
+    let file_based_downloaded_bytes = if should_stat_output_file {
+        let file_progress_path = output_path
+            .and_then(|shared_path| shared_path.try_lock().ok().and_then(|path| path.clone()))
+            .map(|path| {
+                let candidate = PathBuf::from(&path);
+                if candidate.is_absolute() {
+                    candidate
+                } else {
+                    PathBuf::from(&task.output_dir).join(candidate)
+                }
+            });
+        match file_progress_path.as_ref() {
+            Some(resolved) => tokio_fs::metadata(resolved)
+                .await
+                .ok()
+                .map(|metadata| metadata.len()),
+            None => None,
+        }
+    } else {
+        None
     };
-    let inferred_total_bytes = task
-        .total_bytes
-        .or_else(|| parse_progress_total_bytes(trimmed));
+    let inferred_total_bytes = if should_stat_output_file {
+        task.total_bytes
+            .or_else(|| parse_progress_total_bytes(trimmed))
+    } else {
+        task.total_bytes
+    };
     let file_based_progress = file_based_downloaded_bytes
         .zip(inferred_total_bytes)
         .and_then(|(downloaded, total)| {
@@ -326,7 +336,7 @@ pub(super) async fn handle_yt_dlp_line(
             }
         });
 
-    if let Some((progress, speed, eta)) = parse_progress(trimmed) {
+    if let Some((progress, speed, eta)) = parsed_progress {
         let mut process_started_at_was_none = false;
         if let Some(shared_started_at) = process_started_at {
             if let Ok(mut started_at_guard) = shared_started_at.try_lock() {
@@ -523,20 +533,9 @@ pub(super) async fn handle_yt_dlp_line(
             Some(elapsed_seconds),
         );
     } else if from_stderr && trimmed.contains("ERROR") {
-        payload.status = Some("failed".to_string());
-        payload.finished_at = Some(now_string());
-        let _ = clear_progress_emit_state(store, &task.id);
+        // 仅记录最后一次错误文本，不在子进程退出/自动重试判定前过早将任务标为终态 failed。
         let _ = update_history_last_error(store, &task.id, Some(trimmed.to_string()));
-        let _ = update_history_status(
-            store,
-            &task.id,
-            "failed",
-            Some(trimmed.to_string()),
-            None,
-            Some(elapsed_seconds),
-            payload.finished_at.clone(),
-        )
-        .await;
+        return;
     }
 
     if is_audio_post_process_line {
@@ -733,5 +732,45 @@ mod tests {
             translate_yt_dlp_stage_message("[download] Destination: video.mp4").as_deref(),
             Some("已建立连接，准备写入数据")
         );
+        assert_eq!(
+            translate_yt_dlp_stage_message("Extracting URL: https://www.youtube.com/watch?v=abc")
+                .as_deref(),
+            Some("正在解析视频链接")
+        );
+        assert_eq!(
+            translate_yt_dlp_stage_message("[youtube] Solving JS challenges").as_deref(),
+            Some("正在解析播放签名")
+        );
+        assert_eq!(
+            translate_yt_dlp_stage_message("[Merger] Merging formats into \"out.mp4\"").as_deref(),
+            Some("正在合并音视频")
+        );
+        assert_eq!(
+            translate_yt_dlp_stage_message("[FixupM4a] Correcting container").as_deref(),
+            Some("正在修复媒体封装")
+        );
+        assert_eq!(
+            translate_yt_dlp_stage_message("[download] Resuming download at byte 1024").as_deref(),
+            Some("正在断点续传")
+        );
+        assert_eq!(
+            translate_yt_dlp_stage_message("[download] Sleeping 2.0 seconds").as_deref(),
+            Some("请求间隔等待中")
+        );
+        assert_eq!(
+            translate_yt_dlp_stage_message("[info] abc: Downloading 1 format(s): 399+251+very-long-format-name")
+                .as_deref(),
+            Some("已匹配音视频流，准备下载")
+        );
+    }
+
+    #[test]
+    fn should_capture_stderr_failure_line_filters_benign_and_progress_lines() {
+        use super::should_capture_stderr_failure_line;
+        assert!(!should_capture_stderr_failure_line(""));
+        assert!(!should_capture_stderr_failure_line("[download] Destination: video.mp4"));
+        assert!(!should_capture_stderr_failure_line("FILE: /tmp/video.mp4"));
+        assert!(!should_capture_stderr_failure_line("[download]  42.5% of 10.00MiB at 2.00MiB/s ETA 00:03"));
+        assert!(should_capture_stderr_failure_line("ERROR: HTTP Error 403: Forbidden"));
     }
 }

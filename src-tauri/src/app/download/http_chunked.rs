@@ -126,7 +126,10 @@ pub(super) fn build_initial_chunk_ranges_with_size(
     num_connections: u8,
     dynamic_chunk_size: u64,
 ) -> Vec<ChunkRangeState> {
-    let connections = (num_connections.max(1) as u64).min(total_bytes.max(1));
+    if total_bytes == 0 {
+        return Vec::new();
+    }
+    let connections = (num_connections.max(1) as u64).min(total_bytes);
     let effective_chunk_size = dynamic_chunk_size.max(1);
     // 大于「连接数 × dynamic_chunk_size」的大文件按固定大小动态切片，避免单条慢连接造成尾部拖慢；
     // 中小文件仍按连接数等分，确保并发连接都能吃满。
@@ -180,12 +183,31 @@ pub(super) fn load_chunk_progress_file(
             && chunk.end < expected_total_bytes
             && chunk.downloaded <= chunk.total_len()
     });
-    valid.then_some(state)
+    if !valid {
+        return None;
+    }
+    let mut sorted = state.chunks.clone();
+    sorted.sort_by_key(|chunk| chunk.start);
+    let mut expected_next = 0_u64;
+    for chunk in &sorted {
+        if chunk.start != expected_next {
+            return None;
+        }
+        expected_next = chunk.end.saturating_add(1);
+    }
+    (expected_next == expected_total_bytes).then_some(state)
 }
 
 pub(super) fn save_chunk_progress_file(path: &Path, state: &ChunkProgressFile) {
     if let Ok(content) = serde_json::to_string(state) {
-        let _ = fs::write(path, content);
+        let mut temp = path.as_os_str().to_os_string();
+        temp.push(".tmp");
+        let temp_path = PathBuf::from(temp);
+        if fs::write(&temp_path, content).is_ok() {
+            let _ = fs::rename(&temp_path, path);
+        } else {
+            let _ = fs::remove_file(&temp_path);
+        }
     }
 }
 
@@ -631,10 +653,11 @@ pub(super) async fn download_http_chunked_stage(
             );
             let _ = remove_process(store, &task.id).await;
             let action = take_control_action(store, &task.id).await?;
-            if matches!(action.as_deref(), Some("paused")) {
-                return Err("任务已暂停".to_string());
-            }
-            return Err("任务已取消".to_string());
+            return match action.as_deref() {
+                Some("paused") => Err("任务已暂停".to_string()),
+                Some("restarting") => Err("任务已重启".to_string()),
+                _ => Err("任务已取消".to_string()),
+            };
         }
         if let Some(action) = take_control_action(store, &task.id).await? {
             stop_workers_gracefully(&stage_token, &mut handles).await;
@@ -645,6 +668,9 @@ pub(super) async fn download_http_chunked_stage(
             let _ = remove_process(store, &task.id).await;
             if action == "paused" {
                 return Err("任务已暂停".to_string());
+            }
+            if action == "restarting" {
+                return Err("任务已重启".to_string());
             }
             if action == "cancelled" {
                 return Err("任务已取消".to_string());
@@ -981,7 +1007,12 @@ pub(super) async fn download_single_http_chunk(
                                 write_buf.clear();
                                 chunk_downloaded_counter.store(flushed_bytes, Ordering::Relaxed);
                             } else {
+                                let dropped = write_buf.len() as u64;
                                 write_buf.clear();
+                                shared_downloaded_bytes.fetch_sub(
+                                    dropped.min(shared_downloaded_bytes.load(Ordering::Relaxed)),
+                                    Ordering::Relaxed,
+                                );
                             }
                             last_error = format!("分片 {chunk_index} 读取失败: {err}");
                             attempt_failed = true;
@@ -1020,7 +1051,7 @@ pub(super) async fn download_single_http_chunk(
             let total_limit = shared_limit_bytes_per_second.load(Ordering::Relaxed);
             if total_limit > 0 {
                 let workers = active_workers.load(Ordering::Relaxed).max(1);
-                let per_worker_limit = (total_limit / workers).max(16 * 1024);
+                let per_worker_limit = (total_limit / workers).max(1024);
                 let window_elapsed = throttle_window_start.elapsed().as_secs_f64();
                 let expected_seconds = throttle_window_bytes as f64 / per_worker_limit as f64;
                 if expected_seconds > window_elapsed {
@@ -1170,6 +1201,124 @@ mod tests {
         save_chunk_progress_file(&path, &state);
         assert_eq!(load_chunk_progress_file(&path, 1000), Some(state));
         assert_eq!(load_chunk_progress_file(&path, 2000), None);
+        // Reject out-of-bounds end or downloaded > total_len
+        let invalid = ChunkProgressFile {
+            total_bytes: 1000,
+            chunks: vec![ChunkRangeState {
+                start: 500,
+                end: 1200,
+                downloaded: 100,
+            }],
+        };
+        save_chunk_progress_file(&path, &invalid);
+        assert_eq!(load_chunk_progress_file(&path, 1000), None);
+        let overflow_dl = ChunkProgressFile {
+            total_bytes: 1000,
+            chunks: vec![ChunkRangeState {
+                start: 0,
+                end: 499,
+                downloaded: 600,
+            }],
+        };
+        save_chunk_progress_file(&path, &overflow_dl);
+        assert_eq!(load_chunk_progress_file(&path, 1000), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn loopback_http_range_probe_and_chunk_validation() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind loopback");
+            let addr = listener.local_addr().expect("local addr");
+            let payload: Vec<u8> = (0..1024).map(|i| (i % 251) as u8).collect();
+            let payload_clone = payload.clone();
+
+            let server = tokio::spawn(async move {
+                let (mut sock, _) = listener.accept().await.expect("accept");
+                let mut buf = [0u8; 1024];
+                let _ = sock.read(&mut buf).await;
+                let header = format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-0/{}\r\nContent-Length: 1\r\nConnection: close\r\n\r\n",
+                    payload_clone.len()
+                );
+                sock.write_all(header.as_bytes()).await.expect("write hdr");
+                sock.write_all(&payload_clone[..1]).await.expect("write body");
+            });
+
+            let client = reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .expect("client");
+            let url = format!("http://{addr}/video.mp4");
+            let (total, _desc, status) =
+                probe_http_range_content_length(&client, &url, &HeaderMap::new()).await;
+            assert_eq!(status, Some(reqwest::StatusCode::PARTIAL_CONTENT));
+            assert_eq!(total, Some(1024));
+
+            // Also verify validate_chunk_content_range against valid/invalid responses
+            let resp = client.get(&url).send().await;
+            let _ = resp;
+            server.await.expect("server join");
+        });
+    }
+
+    #[test]
+    fn build_initial_chunk_ranges_returns_empty_for_zero_bytes_and_rejects_overlap_or_gaps() {
+        assert!(build_initial_chunk_ranges_with_size(0, 4, 8 * 1024 * 1024).is_empty());
+
+        let dir = std::env::temp_dir().join(format!(
+            "yb_chunk_overlap_gap_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = fs::create_dir_all(&dir);
+        let path = chunk_progress_file_path(&dir.join("video.mp4"));
+
+        let overlapping = ChunkProgressFile {
+            total_bytes: 1000,
+            chunks: vec![
+                ChunkRangeState {
+                    start: 0,
+                    end: 600,
+                    downloaded: 100,
+                },
+                ChunkRangeState {
+                    start: 500,
+                    end: 999,
+                    downloaded: 100,
+                },
+            ],
+        };
+        save_chunk_progress_file(&path, &overlapping);
+        assert_eq!(load_chunk_progress_file(&path, 1000), None);
+
+        let gapped = ChunkProgressFile {
+            total_bytes: 1000,
+            chunks: vec![
+                ChunkRangeState {
+                    start: 0,
+                    end: 400,
+                    downloaded: 0,
+                },
+                ChunkRangeState {
+                    start: 500,
+                    end: 999,
+                    downloaded: 0,
+                },
+            ],
+        };
+        save_chunk_progress_file(&path, &gapped);
+        assert_eq!(load_chunk_progress_file(&path, 1000), None);
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

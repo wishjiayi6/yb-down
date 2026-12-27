@@ -302,10 +302,16 @@ export function createPreviewFlowEventHandlers(ctx: PreviewFlowEventHandlersCont
       if (dialogPreviewRefreshVersions.has(updatedDialog.id)) {
         releaseActivePreviewUrl(dialog.id);
         clearCancelledPreviewSession(payload.sessionId);
+        if (updatedDialog.open) {
+          removeParseTask(dialog.id);
+        }
         return;
       }
       releaseActivePreviewUrl(dialog.id);
       clearCancelledPreviewSession(payload.sessionId);
+      if (updatedDialog.open) {
+        removeParseTask(dialog.id);
+      }
       void refreshDialogPreviewEstimateForUrl(
         updatedDialog.id,
         updatedDialog.collectionEntries[0].url

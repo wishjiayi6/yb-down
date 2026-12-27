@@ -28,7 +28,10 @@ pub(in crate::app) fn normalize_proxy_mode(value: Option<&str>) -> Option<&'stat
 fn sanitize_proxy_host(raw: &str) -> Option<String> {
     let mut host = raw.trim();
     for prefix in ["http://", "https://", "socks5h://", "socks5://", "socks://"] {
-        if host.len() >= prefix.len() && host[..prefix.len()].eq_ignore_ascii_case(prefix) {
+        if host
+            .get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+        {
             host = &host[prefix.len()..];
             break;
         }
@@ -37,7 +40,8 @@ fn sanitize_proxy_host(raw: &str) -> Option<String> {
     if host.is_empty() {
         return None;
     }
-    if host.contains(':') && !(host.starts_with('[') && host.ends_with(']')) {
+    // 仅对包含 2 个及以上冒号的裸 IPv6 地址补方括号，避免把 127.0.0.1:7890 误包成 [127.0.0.1:7890]
+    if host.matches(':').count() >= 2 && !(host.starts_with('[') && host.ends_with(']')) {
         Some(format!("[{host}]"))
     } else {
         Some(host.to_string())
@@ -545,6 +549,54 @@ mod tests {
         assert_eq!(
             parse_scutil_proxy_output(disabled, "https").expect("disabled"),
             None
+        );
+    }
+
+    #[test]
+    fn normalize_proxy_mode_and_append_proxy_args_bypass_bilibili() {
+        assert_eq!(normalize_proxy_mode(Some("  http ")), Some("http"));
+        assert_eq!(normalize_proxy_mode(Some("socket")), Some("socket"));
+        assert_eq!(normalize_proxy_mode(Some("invalid")), None);
+        assert_eq!(normalize_proxy_mode(None), None);
+
+        let bili_req = DownloadRequest {
+            url: "https://www.bilibili.com/video/BV1xx411c7mD".to_string(),
+            proxy_mode: Some("https".to_string()),
+            proxy_address: Some("127.0.0.1".to_string()),
+            proxy_port: Some("7890".to_string()),
+            ..Default::default()
+        };
+        let mut bili_cmd = Command::new("yt-dlp");
+        append_proxy_args(&mut bili_cmd, &bili_req, "--proxy");
+        assert!(!bili_cmd
+            .get_args()
+            .any(|a| a.to_string_lossy() == "http://127.0.0.1:7890"));
+
+        let yt_req = DownloadRequest {
+            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".to_string(),
+            ..bili_req
+        };
+        let mut yt_cmd = Command::new("yt-dlp");
+        append_proxy_args(&mut yt_cmd, &yt_req, "--proxy");
+        assert!(yt_cmd
+            .get_args()
+            .any(|a| a.to_string_lossy() == "http://127.0.0.1:7890"));
+    }
+
+    #[test]
+    fn sanitize_proxy_host_handles_utf8_and_ipv4_port_vs_ipv6() {
+        assert_eq!(
+            sanitize_proxy_host("代理服务器"),
+            Some("代理服务器".to_string())
+        );
+        assert_eq!(
+            sanitize_proxy_host("127.0.0.1:7890"),
+            Some("127.0.0.1:7890".to_string())
+        );
+        assert_eq!(sanitize_proxy_host("::1"), Some("[::1]".to_string()));
+        assert_eq!(
+            sanitize_proxy_host("http://127.0.0.1:7890/"),
+            Some("127.0.0.1:7890".to_string())
         );
     }
 }

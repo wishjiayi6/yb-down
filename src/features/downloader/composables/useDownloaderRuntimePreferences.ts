@@ -73,8 +73,12 @@ export function useDownloaderRuntimePreferences(options: UseDownloaderRuntimePre
 
   /** 从后端同步当前运行时下载参数。 */
   async function syncRuntimeDownloadPreferences() {
+    const requestSeq = preferencesRequestSeq;
     try {
       const preferences = await getRuntimeDownloadPreferences();
+      if (requestSeq !== preferencesRequestSeq) {
+        return;
+      }
       const speedLimit = normalizeSpeedLimitOption(preferences.speedLimit);
       runtimeDownloadPreferences.speedLimit = speedLimit;
       runtimeDownloadPreferences.maxConcurrentDownloads = preferences.maxConcurrentDownloads;
@@ -85,6 +89,9 @@ export function useDownloaderRuntimePreferences(options: UseDownloaderRuntimePre
         writeHistoryEnabled: preferences.writeHistoryEnabled
       };
     } catch (error) {
+      if (requestSeq !== preferencesRequestSeq) {
+        return;
+      }
       appendLog(`读取下载运行参数失败: ${String(error)}`);
     }
   }

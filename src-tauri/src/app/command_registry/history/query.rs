@@ -480,9 +480,12 @@ pub(super) async fn load_history_page_from_sqlite(
             let mut items = Vec::new();
             for row in rows {
                 let task_json = row.map_err(|err| format!("读取历史分页行失败: {err}"))?;
-                let task = serde_json::from_str::<DownloadTask>(&task_json)
-                    .map_err(|err| format!("反序列化历史分页任务失败: {err}"))?;
-                items.push(task);
+                match serde_json::from_str::<DownloadTask>(&task_json) {
+                    Ok(task) => items.push(task),
+                    Err(err) => {
+                        eprintln!("[history_query] skipping corrupted task_json: {err}");
+                    }
+                }
             }
             Ok((items, total, page, day_summaries, cleanup_counts))
         })
@@ -567,5 +570,19 @@ mod tests {
         assert_eq!(filtered[0].id, "1");
 
         assert_eq!(escape_sqlite_like_pattern(r"100%_test\path"), r"100\%\_test\\path");
+    }
+
+    #[test]
+    fn normalize_history_timestamp_millis_supports_multiple_formats() {
+        let secs = make_task("1", "https://example.com", "A", "finished", "1700000000");
+        assert_eq!(normalize_history_timestamp_millis(&secs), Some(1_700_000_000_000));
+        let ms = make_task("2", "https://example.com", "B", "finished", "1700000000123");
+        assert_eq!(normalize_history_timestamp_millis(&ms), Some(1_700_000_000_123));
+        let dash = make_task("3", "https://example.com", "C", "finished", "2026-12-27 09:00:00");
+        assert!(normalize_history_timestamp_millis(&dash).is_some());
+        let slash = make_task("4", "https://example.com", "D", "finished", "2026/12/27 09:00:00");
+        assert!(normalize_history_timestamp_millis(&slash).is_some());
+        let bad = make_task("5", "https://example.com", "E", "finished", "not-a-date");
+        assert!(normalize_history_timestamp_millis(&bad).is_none());
     }
 }

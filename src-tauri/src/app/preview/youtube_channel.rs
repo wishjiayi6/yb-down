@@ -3,6 +3,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter};
+#[cfg(target_os = "windows")]
 use uuid::Uuid;
 
 use crate::app::models::{
@@ -18,8 +19,12 @@ use crate::app::{
     append_proxy_args, configure_yt_dlp_command, normalize_published_at_text,
     preferred_playlist_uploader, preferred_video_published_at, preferred_video_uploader,
     preferred_video_uploader_uid, preferred_youtube_channel_created_at, split_shell_like,
-    take_control_action, youtube_probe_webview_data_dir, BILI_USER_AGENT,
+    take_control_action,
 };
+#[cfg(target_os = "windows")]
+use crate::app::{youtube_probe_webview_data_dir, BILI_USER_AGENT};
+#[cfg(not(target_os = "windows"))]
+use crate::app::BILI_USER_AGENT;
 use super::{
     append_youtube_collection_pacing_args, append_yt_dlp_cookie_args,
     build_selected_entry_from_playlist_entry_with_collection_title,
@@ -29,12 +34,13 @@ use super::{
     normalize_youtube_shorts_url, resolve_bilibili_bangumi_yt_dlp_request_async,
     resolve_collection_entries_for_target_url, resolve_youtube_playlist_url,
     run_preview_command_with_output_async, YoutubeChannelHtmlFallback,
-    YOUTUBE_CHANNEL_WINDOW_HINT_PREFIX,
 };
+#[cfg(target_os = "windows")]
+use super::YOUTUBE_CHANNEL_WINDOW_HINT_PREFIX;
 
 /// 拉取 YouTube 频道页的基础预览种子信息。
 pub(super) async fn fetch_youtube_channel_preview_seed_basic_for_session(
-    app: &AppHandle,
+    #[cfg_attr(not(target_os = "windows"), allow(unused_variables))] app: &AppHandle,
     store: &DownloadStore,
     session_id: &str,
     request: &DownloadRequest,
@@ -781,32 +787,37 @@ pub(super) fn parse_count_text_to_u64(value: &str) -> Option<u64> {
     }
 
     let normalized = trimmed.replace(',', "").replace('，', "");
-    let digits_only = normalized
+    let first_num_start = normalized.find(|ch: char| ch.is_ascii_digit())?;
+    let tail = &normalized[first_num_start..];
+    let number_str = tail
         .chars()
-        .filter(|ch| ch.is_ascii_digit())
+        .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
         .collect::<String>();
-    if normalized.contains('亿') {
-        let number = normalized
-            .chars()
-            .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
-            .collect::<String>()
-            .parse::<f64>()
-            .ok()?;
-        return Some((number * 100_000_000f64).round() as u64);
+    let after_number = tail[number_str.len()..].trim_start();
+    let number = number_str.parse::<f64>().ok()?;
+    let multiplier = if after_number.starts_with('亿') {
+        100_000_000f64
+    } else if after_number.starts_with('万') {
+        10_000f64
+    } else {
+        let mut chars = after_number.chars();
+        let unit = chars.next().map(|ch| ch.to_ascii_lowercase());
+        let next_is_alpha = chars.next().is_some_and(|ch| ch.is_ascii_alphabetic());
+        if next_is_alpha {
+            1f64
+        } else {
+            match unit {
+                Some('b') => 1_000_000_000f64,
+                Some('m') => 1_000_000f64,
+                Some('k') => 1_000f64,
+                _ => 1f64,
+            }
+        }
+    };
+    if !number.is_finite() || number < 0.0 {
+        return None;
     }
-    if normalized.contains('万') {
-        let number = normalized
-            .chars()
-            .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
-            .collect::<String>()
-            .parse::<f64>()
-            .ok()?;
-        return Some((number * 10_000f64).round() as u64);
-    }
-    if !digits_only.is_empty() {
-        return digits_only.parse::<u64>().ok();
-    }
-    None
+    Some((number * multiplier).round() as u64)
 }
 
 /// 优先在局部 JSON 片段中提取字段，失败后再回退到全文搜索。
@@ -1121,6 +1132,26 @@ mod tests {
             .and_then(|fallback| fallback.channel_name.as_deref());
 
         assert_eq!(picked, Some("小小白到此一吃"));
+    }
+
+    #[test]
+    fn youtube_channel_dedupe_key_and_count_helpers() {
+        assert_eq!(
+            youtube_channel_video_dedupe_key("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5s"),
+            youtube_channel_video_dedupe_key("https://youtu.be/dQw4w9WgXcQ")
+        );
+        assert_eq!(
+            youtube_channel_video_dedupe_key("https://www.youtube.com/shorts/dQw4w9WgXcQ"),
+            youtube_channel_video_dedupe_key("https://www.youtube.com/live/dQw4w9WgXcQ")
+        );
+        assert_eq!(parse_count_text_to_u64("1,234"), Some(1234));
+        assert_eq!(parse_count_text_to_u64("2.5万"), Some(25_000));
+        assert_eq!(parse_count_text_to_u64("播放量：2.5万"), Some(25_000));
+        assert_eq!(parse_count_text_to_u64("1.2M views"), Some(1_200_000));
+        assert_eq!(parse_count_text_to_u64("3.4K"), Some(3_400));
+        assert_eq!(parse_count_text_to_u64("10 minutes"), Some(10));
+        assert!(format_hero_count_value(Some(12_345)).len() > 0);
+        assert!(is_handle_like_youtube_channel_name("@OpenAI"));
     }
 }
 

@@ -92,6 +92,7 @@ const BILI_FAV_PAGE_SIZE: u64 = 20;
 const BILI_WBI_CACHE_TTL_SECONDS: u64 = 600;
 const BILI_BANGUMI_SPACE_SEED_CACHE_TTL_SECONDS: u64 = 20;
 const YOUTUBE_COLLECTION_INFO_CACHE_TTL_SECONDS: u64 = 20;
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 const YOUTUBE_CHANNEL_WINDOW_HINT_PREFIX: &str = "__YOUTUBE_CHANNEL_HINT__";
 pub(super) const BILI_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
 const BILI_WBI_MIXIN_KEY_ENC_TAB: [usize; 64] = [
@@ -652,7 +653,8 @@ pub(super) async fn fetch_preview_seed_quick_for_session(
     }
 
     command.arg(&request.url);
-    let debug_command = render_command_for_debug(&command);
+    let debug_command =
+        crate::app::runtime::sanitize_command_for_log(&render_command_for_debug(&command));
     emit_preview_debug_command(
         app,
         session_id,
@@ -699,8 +701,10 @@ pub(super) async fn fetch_preview_seed_quick_for_session(
     let duration = parts
         .next()
         .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .and_then(|value| value.parse::<u64>().ok());
+        .filter(|value| !value.is_empty() && !value.eq_ignore_ascii_case("NA"))
+        .and_then(|value| value.parse::<f64>().ok())
+        .filter(|value| value.is_finite() && *value >= 0.0)
+        .map(|value| value.round() as u64);
 
     Ok(PreviewSeed {
         title,

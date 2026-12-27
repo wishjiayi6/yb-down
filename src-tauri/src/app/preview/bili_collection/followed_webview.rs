@@ -1,10 +1,16 @@
+#[cfg(target_os = "windows")]
 use std::collections::HashSet;
+#[cfg(target_os = "windows")]
 use std::time::Duration;
 
+#[cfg(target_os = "windows")]
 use tauri::AppHandle;
+#[cfg(target_os = "windows")]
 use uuid::Uuid;
 
+#[cfg(target_os = "windows")]
 use crate::app::models::{DownloadRequest, SelectedEntry};
+#[cfg(target_os = "windows")]
 use crate::app::{youtube_probe_webview_data_dir, BILI_USER_AGENT};
 #[cfg(target_os = "windows")]
 use super::{

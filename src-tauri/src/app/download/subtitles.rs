@@ -60,6 +60,8 @@ async fn has_existing_downloaded_subtitle_files_async(task: &DownloadTask) -> bo
         };
         let lower = name.to_ascii_lowercase();
         if matches_task_output_file_name(task, &name)
+            && !lower.ends_with(".info.json")
+            && !lower.ends_with(".chunks.json")
             && (lower.ends_with(".srt")
                 || lower.ends_with(".ass")
                 || lower.ends_with(".ssa")
@@ -268,7 +270,12 @@ fn sanitize_subtitle_language_suffix(language: &str) -> String {
 
 /// 把秒数格式化为 SRT 字幕使用的时间戳文本。
 fn format_srt_timestamp(seconds: f64) -> String {
-    let total_millis = (seconds.max(0.0) * 1000.0).round() as u64;
+    let safe_seconds = if seconds.is_finite() {
+        seconds.max(0.0)
+    } else {
+        0.0
+    };
+    let total_millis = (safe_seconds * 1000.0).round() as u64;
     let hours = total_millis / 3_600_000;
     let minutes = (total_millis % 3_600_000) / 60_000;
     let secs = (total_millis % 60_000) / 1000;
@@ -278,7 +285,12 @@ fn format_srt_timestamp(seconds: f64) -> String {
 
 /// 把秒数格式化为 WebVTT 字幕使用的时间戳文本。
 fn format_vtt_timestamp(seconds: f64) -> String {
-    let total_millis = (seconds.max(0.0) * 1000.0).round() as u64;
+    let safe_seconds = if seconds.is_finite() {
+        seconds.max(0.0)
+    } else {
+        0.0
+    };
+    let total_millis = (safe_seconds * 1000.0).round() as u64;
     let hours = total_millis / 3_600_000;
     let minutes = (total_millis % 3_600_000) / 60_000;
     let secs = (total_millis % 60_000) / 1000;
@@ -842,5 +854,65 @@ mod tests {
         assert!(!resolved[0].is_auto);
         assert_eq!(resolved[1].language, "en");
         assert!(resolved[1].is_auto);
+    }
+
+    #[test]
+    fn subtitle_command_args_and_failure_summary_helpers() {
+        let mut yt_cmd = Command::new("yt-dlp");
+        let yt_req = DownloadRequest {
+            url: "https://www.youtube.com/watch?v=abc12345678".to_string(),
+            download_subtitles: true,
+            selected_subtitles: Some(vec!["__default__".to_string()]),
+            subtitle_format: Some("vtt".to_string()),
+            ..Default::default()
+        };
+        append_subtitle_download_args(&mut yt_cmd, &yt_req);
+        append_youtube_subtitle_retry_args(&mut yt_cmd, &yt_req.url);
+        let yt_args: Vec<String> = yt_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert!(yt_args.contains(&"--write-subs".to_string()));
+        assert!(yt_args.contains(&"--write-auto-subs".to_string()));
+        assert!(yt_args.contains(&"all,-live_chat".to_string()));
+        assert!(yt_args.contains(&"vtt".to_string()));
+        assert!(yt_args.contains(&"--sleep-subtitles".to_string()));
+
+        let mut bili_cmd = Command::new("yt-dlp");
+        let bili_req = DownloadRequest {
+            url: "https://www.bilibili.com/video/BV1xx411c7mD".to_string(),
+            download_subtitles: true,
+            selected_subtitles: Some(vec!["__default__".to_string()]),
+            subtitle_format: Some("srt".to_string()),
+            ..Default::default()
+        };
+        append_subtitle_download_args(&mut bili_cmd, &bili_req);
+        append_youtube_subtitle_retry_args(&mut bili_cmd, &bili_req.url);
+        let bili_args: Vec<String> = bili_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert!(bili_args.contains(&"all,-danmaku".to_string()));
+        assert!(!bili_args.contains(&"--sleep-subtitles".to_string()));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            let login_out = std::process::Output {
+                status: std::process::ExitStatus::from_raw(256),
+                stdout: Vec::new(),
+                stderr: b"WARNING: Subtitles are only available when logged in".to_vec(),
+            };
+            assert!(summarize_yt_dlp_subtitle_failure(&login_out)
+                .expect("summary")
+                .contains("需要登录"));
+
+            let rate_out = std::process::Output {
+                status: std::process::ExitStatus::from_raw(256),
+                stdout: Vec::new(),
+                stderr: b"ERROR: HTTP Error 429: Too Many Requests".to_vec(),
+            };
+            assert!(is_yt_dlp_subtitle_rate_limited(&rate_out));
+        }
     }
 }

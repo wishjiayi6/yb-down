@@ -11,20 +11,22 @@ use crate::app::models::{
 use crate::app::preview::{
     build_bilibili_http_client_async, build_bilibili_profile_hero_metrics,
     fetch_bilibili_profile_summary_async, json_truthy, normalize_bilibili_access_status_label,
-    normalize_collection_entry_title, with_request_url, BiliFavoriteLocator, BiliSpaceVideoItem,
-    PreviewSeed, BILI_SPACE_PAGE_SIZE,
+    normalize_collection_entry_title, BiliFavoriteLocator, BiliSpaceVideoItem, PreviewSeed,
+    BILI_SPACE_PAGE_SIZE,
 };
+#[cfg(target_os = "windows")]
+use crate::app::preview::with_request_url;
 use crate::app::state::DownloadStore;
 #[cfg(target_os = "windows")]
 use super::{
     fetch_bilibili_followed_collection_entries_via_webview_async,
     fetch_bilibili_followed_collection_urls_via_webview_async,
+    fetch_bilibili_followed_root_favlist_candidates_async,
 };
 use super::{
     build_bilibili_space_title, build_bilibili_space_video_url,
     ensure_bili_space_session_not_cancelled, extract_bilibili_favorite_locator,
     extract_bilibili_space_locator, fetch_bilibili_favorite_collection_entries_async,
-    fetch_bilibili_followed_root_favlist_candidates_async,
     fetch_bilibili_space_arc_search_page_async,
     fetch_bilibili_space_arc_search_page_with_client_async,
     fetch_bilibili_space_grouped_collections_and_series_async, normalize_bilibili_cover_url,
@@ -787,6 +789,7 @@ pub(in crate::app::preview) async fn stream_bilibili_favorite_collection_entries
         return Ok(false);
     }
     let favorite_parse_scope = resolve_bilibili_favorite_parse_scope(request);
+    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut entries = match fetch_bilibili_favorite_collection_entries_async(request).await {
         Ok(Some(entries)) => entries,
         Ok(None) => {

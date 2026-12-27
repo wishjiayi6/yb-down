@@ -17,7 +17,7 @@ pub(super) async fn prune_expired_daily_logs_if_needed(logs_dir: &Path, today: c
         if *last == today_key {
             false
         } else {
-            *last = today_key;
+            *last = today_key.clone();
             true
         }
     };
@@ -27,6 +27,15 @@ pub(super) async fn prune_expired_daily_logs_if_needed(logs_dir: &Path, today: c
 
     let cutoff = today - chrono::Duration::days(DAILY_LOG_RETENTION_DAYS);
     let Ok(mut entries) = tokio::fs::read_dir(logs_dir).await else {
+        // 读取失败时回退今日标记，避免瞬时 I/O 错误导致当天跳过清理。
+        if let Ok(mut last) = LAST_DAILY_LOG_PRUNE_DATE
+            .get_or_init(|| std::sync::Mutex::new(String::new()))
+            .lock()
+        {
+            if *last == today_key {
+                last.clear();
+            }
+        }
         return;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
@@ -70,4 +79,51 @@ pub(in crate::app) async fn append_daily_log(line: String) -> Result<(), String>
         .map_err(|err| format!("写入日志文件失败: {err}"))?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prune_expired_daily_logs_removes_old_log_files_and_keeps_recent_and_non_log() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let dir = std::env::temp_dir().join(format!(
+                "yb_daily_logs_test_{}_{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            let _ = tokio::fs::create_dir_all(&dir).await;
+            let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+            let old_log = dir.join("2026-10-01.log");
+            let recent_log = dir.join("2026-12-20.log");
+            let non_log = dir.join("2026-01-01.txt");
+            let named_log = dir.join("debug.log");
+            for p in [&old_log, &recent_log, &non_log, &named_log] {
+                tokio::fs::write(p, b"entry").await.unwrap();
+            }
+
+            // Force prune run for deterministic test date
+            if let Some(m) = LAST_DAILY_LOG_PRUNE_DATE.get() {
+                if let Ok(mut guard) = m.lock() {
+                    guard.clear();
+                }
+            }
+            prune_expired_daily_logs_if_needed(&dir, today).await;
+
+            assert!(!old_log.exists());
+            assert!(recent_log.exists());
+            assert!(non_log.exists());
+            assert!(named_log.exists());
+
+            let _ = tokio::fs::remove_dir_all(&dir).await;
+        });
+    }
 }

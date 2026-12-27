@@ -178,9 +178,10 @@ pub(super) fn sync_runtime_task_metrics(
     }
 }
 
-/// 判断调整限速后是否需要重启当前运行中的任务。
+/// 判断调整限速后是否需要重启当前运行中的任务（B 站/YouTube 直链分片引擎均在循环内动态读取限速）。
 pub(in crate::app) fn should_restart_running_task_for_speed_limit(request: &DownloadRequest) -> bool {
     !should_use_bilibili_direct_download(request)
+        && !crate::app::preview::is_youtube_url(&request.url)
 }
 
 /// 把浏览器 Cookie 或 cookies.txt 参数追加到 yt-dlp 命令中，并返回最终使用的 Cookie 文件路径。
@@ -625,5 +626,104 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].0, "download://progress");
         assert_eq!(events[0].1["id"], "task-active");
+    }
+
+    #[test]
+    fn audio_extract_and_relaxed_retry_helpers() {
+        assert_eq!(normalize_audio_extract_format(None), "mp3");
+        assert_eq!(normalize_audio_extract_format(Some("MP4")), "m4a");
+        assert_eq!(normalize_audio_extract_format(Some("webm")), "opus");
+        assert_eq!(normalize_audio_extract_format(Some("flac")), "flac");
+
+        assert!(!should_apply_audio_quality_postprocess("m4a", Some("AAC")));
+        assert!(should_apply_audio_quality_postprocess("mp3", Some("AAC")));
+        assert!(should_download_audio_without_extract("m4a", Some("AAC")));
+        assert!(should_download_audio_without_extract("opus", Some("Opus")));
+        assert!(!should_download_audio_without_extract("mp3", Some("AAC")));
+
+        let req = DownloadRequest {
+            url: "https://www.youtube.com/watch?v=abc".to_string(),
+            codec: Some("av1".to_string()),
+            audio_codec: Some("opus".to_string()),
+            selected_resolution: Some("1080p".to_string()),
+            ..Default::default()
+        };
+        assert!(should_retry_with_relaxed_codec_filters(
+            &req,
+            "ERROR: Requested format is not available"
+        ));
+        let relaxed = build_relaxed_codec_retry_request(&req);
+        assert!(relaxed.codec.is_none());
+        assert!(relaxed.audio_codec.is_none());
+        assert_eq!(relaxed.selected_resolution.as_deref(), Some("1080p"));
+
+        let relaxed_col = build_relaxed_youtube_collection_retry_request(&req);
+        assert!(relaxed_col.selected_resolution.is_none());
+        assert!(relaxed_col.codec.is_none());
+    }
+
+    #[test]
+    fn check_pause_or_cancel_preserves_restarting_and_consumes_pause_cancel() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let store = DownloadStore::default();
+            {
+                let mut actions = store.proc_registry.control_actions.lock().await;
+                actions.insert("t-restart".to_string(), "restarting".to_string());
+                actions.insert("t-pause".to_string(), "paused".to_string());
+                actions.insert("t-cancel".to_string(), "cancelled".to_string());
+            }
+
+            assert!(check_pause_or_cancel_before_process_start(&store, "t-restart")
+                .await
+                .is_ok());
+            assert_eq!(
+                store
+                    .proc_registry
+                    .control_actions
+                    .lock()
+                    .await
+                    .get("t-restart")
+                    .map(String::as_str),
+                Some("restarting")
+            );
+            assert_eq!(
+                check_pause_or_cancel_before_process_start(&store, "t-pause")
+                    .await
+                    .unwrap_err(),
+                "任务已暂停"
+            );
+            assert_eq!(
+                check_pause_or_cancel_before_process_start(&store, "t-cancel")
+                    .await
+                    .unwrap_err(),
+                "任务已取消"
+            );
+            assert!(!store
+                .proc_registry
+                .control_actions
+                .lock()
+                .await
+                .contains_key("t-pause"));
+        });
+    }
+
+    #[test]
+    fn build_ffmpeg_progress_message_clamps_percent() {
+        assert_eq!(
+            build_ffmpeg_progress_message("FFmpeg 合并 0.0%", 50.0),
+            format!("{INTERNAL_FFMPEG_PROGRESS_PREFIX}FFmpeg 合并 50.0%")
+        );
+        assert_eq!(
+            build_ffmpeg_progress_message("FFmpeg 合并 0.0%", 150.0),
+            format!("{INTERNAL_FFMPEG_PROGRESS_PREFIX}FFmpeg 合并 100.0%")
+        );
+        assert_eq!(
+            build_ffmpeg_progress_message("FFmpeg 合并 0.0%", -20.0),
+            format!("{INTERNAL_FFMPEG_PROGRESS_PREFIX}FFmpeg 合并 0.0%")
+        );
     }
 }

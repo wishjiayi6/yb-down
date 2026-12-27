@@ -1090,3 +1090,36 @@ pub(in crate::app) fn percent_encode_query_component(value: &str) -> String {
     }
     encoded
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wbi_key_mixin_and_query_encoding() {
+        let key = extract_bilibili_wbi_key(Some(
+            "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png",
+        ))
+        .expect("extract key");
+        assert_eq!(key, "7cd084941338484aae1ad9425b84077c");
+        assert!(extract_bilibili_wbi_key(None).is_err());
+
+        let mixed = build_bilibili_mixin_key("7cd084941338484aae1ad9425b84077c4932caff0ff746eab6f01bf08b70ac45");
+        assert_eq!(mixed.len(), 32);
+
+        let qs = build_wbi_query_string(&[
+            ("a".to_string(), "hello!'()* world".to_string()),
+            ("b".to_string(), "123".to_string()),
+        ]);
+        assert_eq!(qs, "a=hello%20world&b=123");
+    }
+
+    #[test]
+    fn decode_bilibili_xml_bytes_handles_utf8_and_gb18030() {
+        let utf8 = "<i>测试弹幕</i>".as_bytes();
+        assert!(decode_bilibili_xml_bytes(utf8).contains("测试弹幕"));
+
+        let (gbk, _, _) = encoding_rs::GB18030.encode("<i>中文弹幕</i>");
+        assert!(decode_bilibili_xml_bytes(&gbk).contains("中文弹幕"));
+    }
+}

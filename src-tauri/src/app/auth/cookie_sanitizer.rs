@@ -226,19 +226,28 @@ fn parse_netscape_cookie_line_for_yt_dlp(line: &str) -> Option<SanitizedCookieRo
             return None;
         }
     } else {
-        let parts = line.split_whitespace().collect::<Vec<_>>();
-        if parts.len() < 7 {
+        // 按顺序跳过前 6 个空白分隔字段的字节偏移，避免 line.find(parts[6]) 在值为 "1"/"0"/"/"/"TRUE" 时命中前序字段
+        let mut cursor = 0usize;
+        let mut fields = Vec::with_capacity(7);
+        for _ in 0..6 {
+            let rest = &line[cursor..];
+            let ws_len = rest.len() - rest.trim_start().len();
+            let field_start = cursor + ws_len;
+            let field_len = line[field_start..]
+                .find(char::is_whitespace)
+                .unwrap_or(line.len() - field_start);
+            if field_len == 0 {
+                return None;
+            }
+            fields.push(&line[field_start..field_start + field_len]);
+            cursor = field_start + field_len;
+        }
+        let value_rest = line[cursor..].trim_start();
+        if value_rest.is_empty() {
             return None;
         }
-        vec![
-            parts[0],
-            parts[1],
-            parts[2],
-            parts[3],
-            parts[4],
-            parts[5],
-            &line[line.find(parts[6])?..],
-        ]
+        fields.push(value_rest);
+        fields
     };
 
     let domain_has_http_only_prefix = raw_parts[0].trim_start().starts_with("#HttpOnly_");
@@ -548,5 +557,22 @@ mod tests {
             "# Netscape HTTP Cookie File\nsecond\n"
         );
         let _ = tokio_fs::remove_dir_all(&dir).await;
+    }
+
+    #[test]
+    fn parse_netscape_cookie_line_whitespace_preserves_value_matching_earlier_tokens() {
+        let row_one = parse_netscape_cookie_line_for_yt_dlp(
+            ".youtube.com TRUE / TRUE 1893456000 PREF 1",
+        )
+        .expect("should parse whitespace row with value '1'");
+        assert_eq!(row_one.name, "PREF");
+        assert_eq!(row_one.value, "1");
+
+        let row_slash = parse_netscape_cookie_line_for_yt_dlp(
+            ".youtube.com TRUE / TRUE 1893456000 PATH_TEST /",
+        )
+        .expect("should parse whitespace row with value '/'");
+        assert_eq!(row_slash.name, "PATH_TEST");
+        assert_eq!(row_slash.value, "/");
     }
 }

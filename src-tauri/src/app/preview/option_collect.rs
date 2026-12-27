@@ -587,7 +587,21 @@ pub(in crate::app) fn choose_larger_estimate(
 
 /// 从分辨率字符串中提取高度像素值（纯数字部分）。
 pub(in crate::app) fn parse_height_value(value: Option<&str>) -> Option<u64> {
-    let digits: String = value?.chars().filter(|ch| ch.is_ascii_digit()).collect();
+    let raw = value?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    // 处理 "1920x1080" / "1920×1080" 分辨率文本：取高度（右侧数值），避免拼接成 19201080。
+    let lower = raw.to_ascii_lowercase();
+    if let Some((_, rhs)) = lower.split_once('x').or_else(|| lower.split_once('×')) {
+        let digits: String = rhs.chars().take_while(|ch| ch.is_ascii_digit()).collect();
+        if let Ok(height) = digits.parse::<u64>() {
+            if height > 0 {
+                return Some(height);
+            }
+        }
+    }
+    let digits: String = raw.chars().filter(|ch| ch.is_ascii_digit()).collect();
     digits.parse::<u64>().ok().filter(|height| *height > 0)
 }
 
@@ -705,9 +719,13 @@ pub(in crate::app) fn collect_thumbnail_options(
 /// 从缩略图 URL 中检测文件格式扩展名。
 pub(in crate::app) fn detect_thumbnail_format(url: Option<&str>) -> Option<String> {
     let url = url?.trim();
-    let base = url.split('?').next().unwrap_or(url);
-    let ext = base.rsplit('.').next()?.trim();
-    normalize_container(Some(ext))
+    let without_query = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url);
+    let last_segment = without_query.rsplit('/').next()?;
+    let (_, ext) = last_segment.rsplit_once('.')?;
+    normalize_container(Some(ext.trim()))
 }
 
 /// 判断容器格式是否受当前媒体模式支持（音频模式仅允许音频容器，视频模式仅允许视频容器）。
@@ -1311,5 +1329,69 @@ mod tests {
         assert_eq!(map_video_codec_label("avc1.640032"), "H.264");
         assert_eq!(map_video_codec_label("vp9"), "VP9");
         assert_eq!(map_video_codec_label("vp09.00.41.08"), "VP9");
+    }
+
+    #[test]
+    fn option_normalizers_and_resolution_extraction() {
+        assert_eq!(normalize_resolution(Some("1080p"), None, None).as_deref(), Some("1080p"));
+        assert_eq!(normalize_resolution(None, Some(1920), Some(1080)).as_deref(), Some("1920x1080"));
+        assert_eq!(normalize_resolution(Some("  "), None, None), None);
+        assert_eq!(normalize_container(Some("MP4")).as_deref(), Some("mp4"));
+        assert_eq!(normalize_container(Some("none")), None);
+        assert_eq!(normalize_audio_quality(Some(192), None, None).as_deref(), Some("192K"));
+        assert_eq!(map_audio_codec_label("mp4a.40.2"), "AAC");
+        assert_eq!(map_audio_codec_label("opus"), "Opus");
+        assert_eq!(map_audio_codec_label("fLaC"), "FLAC");
+
+        assert_eq!(extract_resolution_value("1080P").as_deref(), Some("1080"));
+        assert_eq!(extract_resolution_value("audio only"), None);
+
+        let formats = vec![
+            FormatInfo {
+                format_id: Some("137".to_string()),
+                ext: Some("mp4".to_string()),
+                width: Some(1920),
+                height: Some(1080),
+                vcodec: Some("avc1.640028".to_string()),
+                acodec: Some("none".to_string()),
+                abr: None,
+                language: None,
+                format_note: None,
+                language_preference: None,
+                filesize: Some(50_000_000),
+                ..make_audio_format("137", "", None, None, 0, "https")
+            },
+            make_audio_format("140", "en", None, None, 128, "https"),
+        ];
+        let res_opts =
+            collect_resolution_options(Some(&formats), Some(120), "av", None, None, None, None);
+        assert!(!res_opts.is_empty());
+
+        let audio_req = DownloadRequest {
+            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".to_string(),
+            media_mode: "audio".to_string(),
+            ..Default::default()
+        };
+        let audio_containers = collect_container_options(Some(&formats), &audio_req);
+        assert!(audio_containers.iter().any(|opt| opt.value == "m4a" || opt.value == "mp3"));
+
+        let av_req = DownloadRequest {
+            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".to_string(),
+            media_mode: "av".to_string(),
+            ..Default::default()
+        };
+        let av_containers = collect_container_options(Some(&formats), &av_req);
+        assert_eq!(av_containers.first().map(|o| o.value.as_str()), Some("mp4"));
+        assert!(av_containers.iter().any(|o| o.value == "mkv"));
+    }
+
+    #[test]
+    fn parse_height_value_and_thumbnail_format_handle_dimensions_and_query_strings() {
+        assert_eq!(parse_height_value(Some("1920x1080")), Some(1080));
+        assert_eq!(parse_height_value(Some("1920×1080")), Some(1080));
+        assert_eq!(
+            detect_thumbnail_format(Some("https://i.ytimg.com/vi/abc/maxres.webp?format=jpg")),
+            Some("webp".to_string())
+        );
     }
 }

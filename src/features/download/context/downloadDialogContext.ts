@@ -34,6 +34,7 @@ export interface DownloadDialogHostActions {
   onSubtitleFormatChange: (dialogId: string, value: string) => void;
   onCollectionSelectAllChange: (dialogId: string, event: Event) => void;
   onCollectionEntryChange: (dialogId: string, event: Event, url: string) => void;
+  onCollectionEntriesChange?: (dialogId: string, checked: boolean, entryKeys: string[]) => void;
 }
 
 const DOWNLOAD_DIALOG_HOST_ACTIONS_KEY: InjectionKey<DownloadDialogHostActions> = Symbol(
@@ -105,6 +106,7 @@ export interface DownloadDialogViewProps {
   onSubtitleFormatChange: (value: string) => void;
   onCollectionSelectAllChange: (event: Event) => void;
   onCollectionEntryChange: (event: Event, url: string) => void;
+  onCollectionEntriesChange?: (checked: boolean, entryKeys: string[]) => void;
   windowMode?: boolean;
 }
 
@@ -139,7 +141,10 @@ export function createDownloadDialogPropsAdapter(
     onSubtitleChange: (value: string) => hostActions.onSubtitleChange(hostProps.dialog.id, value),
     onSubtitleFormatChange: (value: string) => hostActions.onSubtitleFormatChange(hostProps.dialog.id, value),
     onCollectionSelectAllChange: (event: Event) => hostActions.onCollectionSelectAllChange(hostProps.dialog.id, event),
-    onCollectionEntryChange: (event: Event, url: string) => hostActions.onCollectionEntryChange(hostProps.dialog.id, event, url)
+    onCollectionEntryChange: (event: Event, url: string) => hostActions.onCollectionEntryChange(hostProps.dialog.id, event, url),
+    onCollectionEntriesChange: hostActions.onCollectionEntriesChange
+      ? (checked: boolean, entryKeys: string[]) => hostActions.onCollectionEntriesChange?.(hostProps.dialog.id, checked, entryKeys)
+      : undefined
   };
 
   return new Proxy({} as DownloadDialogViewProps, {

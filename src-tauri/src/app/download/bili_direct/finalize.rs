@@ -309,6 +309,9 @@ pub(in crate::app::download) async fn finalize_direct_single_stream_with_progres
                 if action == "paused" {
                     return Err("任务已暂停".to_string());
                 }
+                if action == "restarting" {
+                    return Err("任务已重启".to_string());
+                }
                 if action == "cancelled" {
                     return Err("任务已取消".to_string());
                 }
@@ -442,4 +445,52 @@ pub(super) async fn merge_bilibili_direct_streams(
     let _ = tokio_fs::remove_file(video_path).await;
     let _ = tokio_fs::remove_file(audio_path).await;
     Ok(Some(actual_final_path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finalize_direct_single_stream_handles_noop_compatible_rename_and_overwrite() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let dir = std::env::temp_dir().join(format!(
+                "yb_finalize_test_{}_{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            let _ = tokio_fs::create_dir_all(&dir).await;
+
+            // source == final is a no-op
+            let same = dir.join("same.mp4");
+            tokio_fs::write(&same, b"data").await.expect("write");
+            finalize_direct_single_stream_async(&same, &same)
+                .await
+                .expect("noop");
+            assert_eq!(tokio_fs::read(&same).await.expect("read"), b"data");
+
+            // compatible rename .m4s -> .m4a creates missing parent dir and overwrites existing file
+            let src = dir.join("audio.m4s");
+            let dst = dir.join("nested").join("final.m4a");
+            tokio_fs::write(&src, b"new-audio").await.expect("write src");
+            tokio_fs::create_dir_all(dst.parent().unwrap())
+                .await
+                .expect("mkdir");
+            tokio_fs::write(&dst, b"old-audio").await.expect("write dst");
+            finalize_direct_single_stream_async(&src, &dst)
+                .await
+                .expect("rename");
+            assert!(!src.exists());
+            assert_eq!(tokio_fs::read(&dst).await.expect("read dst"), b"new-audio");
+
+            let _ = tokio_fs::remove_dir_all(&dir).await;
+        });
+    }
 }

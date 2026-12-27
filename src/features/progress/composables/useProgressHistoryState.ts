@@ -105,11 +105,25 @@ export function useProgressHistoryState(options: UseProgressHistoryStateOptions 
     };
   }
 
-  function mergeHistoryPageItemWithRuntimeSnapshot(snapshotTask: DownloadTask) {
-    const downloadingTask = ctx.downloadingTasks.find((item) => item.id === snapshotTask.id);
-    const completedTask = ctx.completedTasks.find((item) => item.id === snapshotTask.id);
-    const runtimeTask = ctx.historyTasks.find((item) => item.id === snapshotTask.id);
-    const currentTask = downloadingTask || completedTask || runtimeTask;
+  function buildRuntimeTaskMap() {
+    const map = new Map<string, DownloadTask>();
+    for (const item of ctx.historyTasks) {
+      map.set(item.id, item);
+    }
+    for (const item of ctx.completedTasks) {
+      map.set(item.id, item);
+    }
+    for (const item of ctx.downloadingTasks) {
+      map.set(item.id, item);
+    }
+    return map;
+  }
+
+  function mergeHistoryPageItemWithRuntimeSnapshot(
+    snapshotTask: DownloadTask,
+    runtimeMap: Map<string, DownloadTask>
+  ) {
+    const currentTask = runtimeMap.get(snapshotTask.id);
 
     if (!currentTask) {
       return snapshotTask;
@@ -143,7 +157,10 @@ export function useProgressHistoryState(options: UseProgressHistoryStateOptions 
       const result = await getHistoryPage(buildHistoryPageQuery());
       if (requestToken !== historyPageRequestToken) return;
 
-      historyPageItems.value = result.items.map(mergeHistoryPageItemWithRuntimeSnapshot);
+      const runtimeMap = buildRuntimeTaskMap();
+      historyPageItems.value = result.items.map((item) => (
+        mergeHistoryPageItemWithRuntimeSnapshot(item, runtimeMap)
+      ));
       historyPageTotal.value = result.total;
       historyDaySummaries.value = result.daySummaries ?? {};
       historyCleanupCounts.value = result.cleanupCounts ?? null;
@@ -383,12 +400,19 @@ export function useProgressHistoryState(options: UseProgressHistoryStateOptions 
   });
 
   watch(
-    [() => ctx.downloadingTasks, () => ctx.historyTasks, () => ctx.completedTasks],
+    [
+      () => (historyMode.value ? ctx.downloadingTasks : null),
+      () => (historyMode.value ? ctx.historyTasks : null),
+      () => (historyMode.value ? ctx.completedTasks : null)
+    ],
     () => {
       if (!historyMode.value || !historyPageItems.value.length) {
         return;
       }
-      historyPageItems.value = historyPageItems.value.map(mergeHistoryPageItemWithRuntimeSnapshot);
+      const runtimeMap = buildRuntimeTaskMap();
+      historyPageItems.value = historyPageItems.value.map((item) => (
+        mergeHistoryPageItemWithRuntimeSnapshot(item, runtimeMap)
+      ));
     },
     { deep: true }
   );
@@ -443,6 +467,22 @@ export function useProgressHistoryState(options: UseProgressHistoryStateOptions 
       if (removedCount === 0) {
         historyCleanupFeedback.value = "当前没有符合条件的历史记录";
         return;
+      }
+
+      if (strategy === "filteredRecords" && ids?.length) {
+        ctx.onMarkDeletedTaskIds?.(ids);
+      } else if (strategy === "completedRecords") {
+        ctx.onMarkDeletedTaskIds?.(ctx.completedTasks.map((task) => task.id));
+        ctx.onClearCompletedTasks?.();
+      } else if (strategy === "failedRecords") {
+        ctx.onMarkDeletedTaskIds?.(ctx.failedTasks.map((task) => task.id));
+      } else if (strategy === "allRecords") {
+        const allTerminalIds = [
+          ...ctx.completedTasks.map((task) => task.id),
+          ...ctx.failedTasks.map((task) => task.id)
+        ];
+        ctx.onMarkDeletedTaskIds?.(allTerminalIds);
+        ctx.onClearCompletedTasks?.();
       }
 
       await ctx.onRefreshHistory();

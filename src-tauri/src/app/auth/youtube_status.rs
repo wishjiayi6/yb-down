@@ -105,3 +105,44 @@ fn is_youtube_network_error(error: &str) -> bool {
         || normalized.contains("tls")
         || normalized.contains("certificate")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_from_youtube_response_classifies_logged_out_confirmed_and_identified() {
+        let logged_out = status_from_youtube_response("file", None, None, true);
+        assert!(!logged_out.logged_in);
+
+        let confirmed = status_from_youtube_response("webview", None, None, false);
+        assert!(confirmed.logged_in);
+        assert_eq!(confirmed.verification_level.as_deref(), Some("login_confirmed"));
+
+        let identified = status_from_youtube_response(
+            "webview",
+            Some("DemoYT".to_string()),
+            Some("https://yt.example/avatar.jpg".to_string()),
+            false,
+        );
+        assert!(identified.logged_in);
+        assert_eq!(identified.verification_level.as_deref(), Some("account_identified"));
+        assert!(identified.message.unwrap_or_default().contains("DemoYT"));
+    }
+
+    #[test]
+    fn status_from_youtube_fallback_handles_network_errors_and_local_hints() {
+        let net_only = status_from_youtube_fallback("file", "connection timed out".to_string(), None, None);
+        assert!(!net_only.logged_in);
+        assert_eq!(net_only.verification_level.as_deref(), Some("cookie_parsed"));
+
+        let with_hint = status_from_youtube_fallback(
+            "webview",
+            "dns error".to_string(),
+            Some("CachedYT".to_string()),
+            None,
+        );
+        assert!(with_hint.logged_in);
+        assert_eq!(with_hint.verification_level.as_deref(), Some("account_identified"));
+    }
+}

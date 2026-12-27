@@ -224,3 +224,26 @@ pub(in crate::app) async fn set_youtube_po_token_provider_enabled_command(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::build_po_token_diagnostic_excerpt;
+
+    #[test]
+    fn build_po_token_diagnostic_excerpt_filters_relevant_lines() {
+        let raw = "\
+unrelated line 1
+[debug] Plugin directories: ['/tmp/plugins']
+[debug] PO Token Providers: bgutil:http
+unrelated line 2
+[pot:bgutil:http] /ping ok
+WARNING: sample warning
+";
+        let excerpt = build_po_token_diagnostic_excerpt(raw);
+        assert!(excerpt.contains("Plugin directories:"));
+        assert!(excerpt.contains("PO Token Providers:"));
+        assert!(excerpt.contains("[pot:bgutil:http]"));
+        assert!(excerpt.contains("WARNING:"));
+        assert!(!excerpt.contains("unrelated line"));
+    }
+}

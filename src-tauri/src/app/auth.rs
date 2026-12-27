@@ -497,6 +497,7 @@ fn browser_cookie_export_file_name(browser: &str, profile: Option<&str>, site: &
 }
 
 /// 生成建议用于 YouTube Cookie 导出的 `cookies.txt` 文件名。
+#[allow(dead_code)]
 pub(super) fn suggested_youtube_cookie_export_file_name(
     browser: &str,
     profile: Option<&str>,
@@ -531,6 +532,7 @@ pub(super) fn youtube_webview_data_dir() -> PathBuf {
 }
 
 /// 返回后台页面探测专用隐藏 WebView 的独立数据目录（与登录态隔离，避免触发 YouTube Cookie 轮换）。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(super) fn youtube_probe_webview_data_dir() -> PathBuf {
     app_state_dir().join("youtube-probe-webview")
 }
@@ -614,13 +616,19 @@ async fn save_bili_cookie_file(raw_set_cookie_headers: &[String]) -> Result<(), 
     }
 
     let target_path = bili_cookie_path();
-    let temp_path = target_path.with_extension("txt.tmp");
+    let temp_path = target_path.with_extension(format!("txt.{}.tmp", uuid::Uuid::new_v4()));
     tokio_fs::write(&temp_path, content)
         .await
         .map_err(|err| format!("写入 B 站 Cookie 临时文件失败: {err}"))?;
-    tokio_fs::rename(&temp_path, &target_path)
-        .await
-        .map_err(|err| format!("替换 B 站 Cookie 文件失败: {err}"))
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&temp_path, std::fs::Permissions::from_mode(0o600));
+    }
+    tokio_fs::rename(&temp_path, &target_path).await.map_err(|err| {
+        let _ = std::fs::remove_file(&temp_path);
+        format!("替换 B 站 Cookie 文件失败: {err}")
+    })
 }
 /// 将 Cookie 域名规范化为适合 Netscape `cookies.txt` 输出的格式。
 fn normalize_cookie_domain_for_netscape(domain: &str) -> (String, &'static str) {
@@ -652,18 +660,30 @@ async fn build_bili_cookie_header_from_file_async(cookie_path: &Path) -> Result<
 fn build_bili_cookie_header(content: &str) -> Result<String, String> {
     let pairs = content
         .lines()
-        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
-        .filter_map(|line| {
-            let mut parts = line.split('\t');
+        .filter_map(|raw_line| {
+            let trimmed = raw_line.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            // 保留浏览器导出的 #HttpOnly_ Cookie（如 SESSDATA），其余注释行跳过。
+            let effective = if let Some(stripped) = trimmed.strip_prefix("#HttpOnly_") {
+                stripped
+            } else if trimmed.starts_with('#') {
+                return None;
+            } else {
+                raw_line
+            };
+            let mut parts = effective.split('\t');
             let domain = parts.next()?.trim().trim_start_matches('.');
             let _include_subdomains = parts.next()?;
             let _path = parts.next()?;
             let _secure = parts.next()?;
             let _expires = parts.next()?;
-            let name = parts.next()?;
-            let value = parts.next()?;
-            if !domain.eq_ignore_ascii_case("bilibili.com")
-                && !domain.to_ascii_lowercase().ends_with(".bilibili.com")
+            let name = parts.next()?.trim();
+            let value = parts.next()?.trim();
+            if name.is_empty()
+                || (!domain.eq_ignore_ascii_case("bilibili.com")
+                    && !domain.to_ascii_lowercase().ends_with(".bilibili.com"))
             {
                 return None;
             }
@@ -1284,5 +1304,17 @@ mod tests {
             status.avatar.is_some() || status.username.is_some(),
             "expected account hint from youtube status: {status:?}"
         );
+    }
+
+    #[test]
+    fn bili_cookie_header_preserves_httponly_sessdata_line() {
+        let content = concat!(
+            "# Netscape HTTP Cookie File\n",
+            "#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t1893456000\tSESSDATA\tsecret_sessdata\n",
+            ".bilibili.com\tTRUE\t/\tFALSE\t1893456000\tbili_jct\tcsrf_token\n",
+        );
+        let header = build_bili_cookie_header(content).expect("should parse #HttpOnly_ SESSDATA");
+        assert!(header.contains("SESSDATA=secret_sessdata"));
+        assert!(header.contains("bili_jct=csrf_token"));
     }
 }

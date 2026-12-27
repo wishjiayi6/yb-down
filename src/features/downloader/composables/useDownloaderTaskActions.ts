@@ -156,6 +156,8 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
 
     const frozenElapsedSeconds = computeDisplayedRunningElapsedSeconds(targetTask);
 
+    const previousActiveTasks = activeTasks.value;
+    const previousTask = task.value;
     const freezeTaskLocally = (item: DownloadTask): DownloadTask => (
       item.id === id
         ? {
@@ -181,6 +183,10 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
       await refreshHistory();
       actionMessage.value = "任务已暂停";
     } catch (error) {
+      activeTasks.value = previousActiveTasks;
+      if (previousTask && task.value?.id === id) {
+        task.value = previousTask;
+      }
       void refreshHistory();
       actionMessage.value = `暂停失败: ${String(error)}`;
       appendLog(`暂停失败: ${String(error)}`);
@@ -335,29 +341,37 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
   }
 
   async function cancelAllTasks() {
+    if (batchDownloadControlInFlight) return;
     const cancellableTasks = collectBatchDownloadTasks();
     if (!cancellableTasks.length) {
       actionMessage.value = "当前没有进行中的任务";
       return;
     }
 
-    const queuedTasks = cancellableTasks.filter((item) => item.status === "idle");
-    const activeItems = cancellableTasks.filter((item) => item.status !== "idle");
-    actionMessage.value = `正在发送 ${cancellableTasks.length} 个任务的取消请求...`;
-    // 先移出并取消排队中的 idle 任务，再取消正在运行的任务，防止释放槽位后排队任务被瞬间拉起
-    if (queuedTasks.length) {
-      await Promise.allSettled(queuedTasks.map((item) => cancelDownloadCommand(item.id)));
+    batchDownloadControlInFlight = true;
+    try {
+      const queuedTasks = cancellableTasks.filter((item) => item.status === "idle");
+      const activeItems = cancellableTasks.filter((item) => item.status !== "idle");
+      actionMessage.value = `正在发送 ${cancellableTasks.length} 个任务的取消请求...`;
+      // 先移出并取消排队中的 idle 任务，再取消正在运行的任务，防止释放槽位后排队任务被瞬间拉起
+      if (queuedTasks.length) {
+        await Promise.allSettled(queuedTasks.map((item) => cancelDownloadCommand(item.id)));
+      }
+      if (activeItems.length) {
+        await Promise.allSettled(activeItems.map((item) => cancelDownloadCommand(item.id)));
+      }
+      await refreshHistory();
+      actionMessage.value = `已发送 ${cancellableTasks.length} 个任务的取消请求`;
+    } finally {
+      batchDownloadControlInFlight = false;
     }
-    if (activeItems.length) {
-      await Promise.allSettled(activeItems.map((item) => cancelDownloadCommand(item.id)));
-    }
-    actionMessage.value = `已发送 ${cancellableTasks.length} 个任务的取消请求`;
   }
 
   const BATCH_RESUME_CONCURRENCY = 6;
   let batchDownloadControlInFlight = false;
   let batchClearCompletedInFlight = false;
   let batchDeleteCompletedInFlight = false;
+  let batchDeleteFailedInFlight = false;
 
   async function runSettledWithConcurrency<T>(
     items: T[],
@@ -449,6 +463,7 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
         selectedTaskId.value
         && !activeTasks.value.some((item) => item.id === selectedTaskId.value)
         && !history.value.some((item) => item.id === selectedTaskId.value)
+        && !completedHistory.value.some((item) => item.id === selectedTaskId.value)
       ) {
         selectedTaskId.value = null;
       }
@@ -460,6 +475,7 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
           || (
             !activeTasks.value.some((item) => item.id === currentTask.id)
             && !history.value.some((item) => item.id === currentTask.id)
+            && !completedHistory.value.some((item) => item.id === currentTask.id)
           )
         )
       ) {
@@ -647,12 +663,16 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
   }
 
   async function deleteFailedFilesAndRecords(): Promise<{ ok: boolean; message: string }> {
+    if (batchDeleteFailedInFlight) {
+      return { ok: false, message: "正在清理失败记录，请稍候" };
+    }
     if (!failedTasks.value.length) {
       const message = "当前没有可删除的失败记录";
       actionMessage.value = message;
       return { ok: false, message };
     }
 
+    batchDeleteFailedInFlight = true;
     const deletedTaskIds = failedTasks.value.map((item) => item.id);
     try {
       const deletedFilesCount = await deleteFailedFilesAndHistoryCommand();
@@ -663,6 +683,7 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
         selectedTaskId.value
         && !activeTasks.value.some((item) => item.id === selectedTaskId.value)
         && !history.value.some((item) => item.id === selectedTaskId.value)
+        && !completedHistory.value.some((item) => item.id === selectedTaskId.value)
       ) {
         selectedTaskId.value = null;
       }
@@ -671,6 +692,7 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
         currentTask?.id
         && !activeTasks.value.some((item) => item.id === currentTask.id)
         && !history.value.some((item) => item.id === currentTask.id)
+        && !completedHistory.value.some((item) => item.id === currentTask.id)
         && currentTask.status !== "running"
       ) {
         task.value = null;
@@ -690,6 +712,8 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
         : `删除失败视频本地文件失败: ${rawMessage}`;
       actionMessage.value = message;
       return { ok: false, message };
+    } finally {
+      batchDeleteFailedInFlight = false;
     }
   }
 

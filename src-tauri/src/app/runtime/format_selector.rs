@@ -440,18 +440,23 @@ pub(in crate::app) fn build_format_selector(request: &DownloadRequest) -> String
 
 pub(super) fn resolution_height_variants(resolution: &str) -> Vec<String> {
     let trimmed = resolution.trim();
-    if trimmed.is_empty() {
+    let normalized = trimmed
+        .strip_suffix('p')
+        .or_else(|| trimmed.strip_suffix('P'))
+        .unwrap_or(trimmed)
+        .trim();
+    if normalized.is_empty() {
         return Vec::new();
     }
 
-    let mut variants = vec![trimmed.to_string()];
-    if let Ok(height) = trimmed.parse::<u32>() {
+    let mut variants = vec![normalized.to_string()];
+    if let Ok(height) = normalized.parse::<u32>() {
         const COMMON_HEIGHTS: [u32; 8] = [240, 360, 480, 540, 720, 1080, 1440, 2160];
         if let Some(common) = COMMON_HEIGHTS
             .into_iter()
             .find(|candidate| (*candidate as i32 - height as i32).abs() <= 2)
         {
-            if common.to_string() != trimmed {
+            if common.to_string() != normalized {
                 variants.push(common.to_string());
             }
         }
@@ -823,13 +828,33 @@ pub(in crate::app) fn validate_url(url: &str) -> Result<(), String> {
         return Err("请输入视频链接".to_string());
     }
 
-    if normalized.contains("bilibili.com")
-        || normalized.contains("b23.tv")
-        || normalized.contains("youtube.com")
-        || normalized.contains("youtu.be")
-        || normalized.contains("m.youtube.com")
-        || normalized.contains("music.youtube.com")
-    {
+    let candidate = if normalized.contains("://") {
+        normalized.to_string()
+    } else {
+        format!("https://{normalized}")
+    };
+    let parsed = reqwest::Url::parse(&candidate)
+        .map_err(|_| "请输入有效的视频链接".to_string())?;
+    let host = parsed
+        .host_str()
+        .map(|h| h.to_ascii_lowercase())
+        .unwrap_or_default();
+    let is_supported = matches!(
+        host.as_str(),
+        "bilibili.com"
+            | "www.bilibili.com"
+            | "m.bilibili.com"
+            | "space.bilibili.com"
+            | "b23.tv"
+            | "youtube.com"
+            | "www.youtube.com"
+            | "m.youtube.com"
+            | "music.youtube.com"
+            | "youtu.be"
+    ) || host.ends_with(".bilibili.com")
+        || host.ends_with(".youtube.com");
+
+    if is_supported {
         Ok(())
     } else {
         Err("当前仅支持 B 站或 YouTube 链接".to_string())
@@ -978,5 +1003,12 @@ mod tests {
             mac_hw_args,
             vec!["--postprocessor-args", "ffmpeg_i1:-hwaccel videotoolbox"]
         );
+    }
+
+    #[test]
+    fn resolution_height_variants_and_validate_url_regressions() {
+        assert_eq!(resolution_height_variants("1080p"), vec!["1080"]);
+        assert!(validate_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ").is_ok());
+        assert!(validate_url("https://evil.com/?q=youtube.com").is_err());
     }
 }

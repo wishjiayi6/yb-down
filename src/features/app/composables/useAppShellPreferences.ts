@@ -75,6 +75,8 @@ export function useAppShellPreferences(options: UseAppShellPreferencesOptions) {
   let sidebarResizeActive = false;
   let settingsHydrated = false;
   let persistTimer: number | null = null;
+  let pendingPersistSnapshot: PersistedAppSettings | null = null;
+  let unmounted = false;
 
   function clampSidebarWidth(value: number) {
     return Math.min(360, Math.max(180, Math.round(value)));
@@ -196,17 +198,29 @@ export function useAppShellPreferences(options: UseAppShellPreferencesOptions) {
     }
   }
 
-  function schedulePersist(snapshot: PersistedAppSettings) {
+  function schedulePersist() {
     if (!settingsHydrated) {
       return;
     }
+
+    pendingPersistSnapshot = buildPersistedSettingsSnapshot(
+      searchForm,
+      settings,
+      logPrintingEnabled.value,
+      autoClipboardParsingEnabled.value,
+      runtimeDownloadPreferences
+    );
 
     if (persistTimer !== null) {
       window.clearTimeout(persistTimer);
     }
     persistTimer = window.setTimeout(() => {
       persistTimer = null;
-      void setAppSettings(snapshot as unknown as Record<string, unknown>).catch(() => {});
+      const snapshot = pendingPersistSnapshot;
+      pendingPersistSnapshot = null;
+      if (snapshot) {
+        void setAppSettings(snapshot as unknown as Record<string, unknown>).catch(() => {});
+      }
     }, 120);
   }
 
@@ -579,8 +593,10 @@ export function useAppShellPreferences(options: UseAppShellPreferencesOptions) {
       nextWriteHistoryEnabled
     );
 
-    colorSchemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
-    colorSchemeMedia.addEventListener?.("change", handleSystemThemeChange);
+    if (!unmounted) {
+      colorSchemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+      colorSchemeMedia.addEventListener?.("change", handleSystemThemeChange);
+    }
     applyThemeBackground(settings.themeBackground);
     applyCustomThemePreset(settings.customThemePreset);
     applyThemeBackgroundImage();
@@ -601,22 +617,22 @@ export function useAppShellPreferences(options: UseAppShellPreferencesOptions) {
     settingsHydrated = true;
 
     if (migratedFromLegacy) {
-      schedulePersist(buildPersistedSettingsSnapshot(
-        searchForm,
-        settings,
-        logPrintingEnabled.value,
-        autoClipboardParsingEnabled.value,
-        runtimeDownloadPreferences
-      ));
+      schedulePersist();
     }
   });
 
   onBeforeUnmount(() => {
+    unmounted = true;
     colorSchemeMedia?.removeEventListener?.("change", handleSystemThemeChange);
     stopSidebarResize();
     if (persistTimer !== null) {
       window.clearTimeout(persistTimer);
       persistTimer = null;
+      const snapshot = pendingPersistSnapshot;
+      pendingPersistSnapshot = null;
+      if (snapshot) {
+        void setAppSettings(snapshot as unknown as Record<string, unknown>).catch(() => {});
+      }
     }
   });
 
@@ -690,15 +706,15 @@ export function useAppShellPreferences(options: UseAppShellPreferencesOptions) {
   );
 
   watch(
-    () => buildPersistedSettingsSnapshot(
-      searchForm,
+    [
+      () => searchForm.outputDir,
       settings,
-      logPrintingEnabled.value,
-      autoClipboardParsingEnabled.value,
+      logPrintingEnabled,
+      autoClipboardParsingEnabled,
       runtimeDownloadPreferences
-    ),
-    (value) => {
-      schedulePersist(value);
+    ],
+    () => {
+      schedulePersist();
     },
     { deep: true }
   );

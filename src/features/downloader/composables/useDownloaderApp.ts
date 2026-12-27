@@ -1,4 +1,4 @@
-import { ref, watch } from "vue";
+import { onBeforeUnmount, ref, watch } from "vue";
 import bilibiliNotificationLogo from "../../../assets/settings/name/bilibili.png";
 import youtubeNotificationLogo from "../../../assets/settings/name/youtube.png";
 import {
@@ -264,6 +264,7 @@ export function useDownloaderApp() {
 
   const {
     refreshHistory,
+    stopTerminalStateRefresh,
     markDeletedTaskIds,
     clearTaskTerminalState,
     applyProgress,
@@ -326,6 +327,7 @@ export function useDownloaderApp() {
     updateDialogSubtitleValue,
     handleDialogCollectionSelectAllChange,
     handleDialogCollectionEntryChange,
+    handleDialogCollectionEntriesChange,
     onCollectionEntry,
     onCollectionProgress,
     onCollectionDone,
@@ -371,20 +373,9 @@ export function useDownloaderApp() {
     appendLog(message);
   });
 
-  watch(
-    [activeTasks, history, downloadingTasks, visibleTasks, progressSection],
-    ([nextActiveTasks, nextHistory, nextDownloadingTasks, nextVisibleTasks, nextProgressSection]) => {
-      if (nextProgressSection !== "downloading") {
-        return;
-      }
-
-      void nextActiveTasks;
-      void nextHistory;
-      void nextDownloadingTasks;
-      void nextVisibleTasks;
-    },
-    { deep: false }
-  );
+  onBeforeUnmount(() => {
+    clearAutoShutdownTimer();
+  });
 
   let historyInitialHydrated = false;
   let hasPendingAllCompletedBatch = false;
@@ -699,6 +690,7 @@ export function useDownloaderApp() {
   useDownloaderLifecycle({
     hideContextMenu,
     stopClipboardMonitoring,
+    stopTerminalStateRefresh,
     cleanupAuth,
     appendLog: (line) => appendLogImpl(line),
     refreshEnvironment,
@@ -784,6 +776,8 @@ export function useDownloaderApp() {
     syncRuntimeDownloadPreferences,
     setRuntimeDownloadPreferences,
     refreshHistory,
+    markDeletedTaskIds,
+    clearCompletedTasks,
     applyProgress,
     pickOutputDir,
     useDefaultOutputDir,
@@ -824,6 +818,7 @@ export function useDownloaderApp() {
     updateDialogSubtitleValue,
     handleDialogCollectionSelectAllChange,
     handleDialogCollectionEntryChange,
+    handleDialogCollectionEntriesChange,
     cancelTask,
     pauseTask,
     resumeTask,

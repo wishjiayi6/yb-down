@@ -746,4 +746,66 @@ mod tests {
         assert_eq!(normalize_bili_cdn_host(Some("   ")), None);
         assert_eq!(normalize_bili_cdn_host(None), None);
     }
+
+    #[test]
+    fn parse_bilibili_playurl_and_subtitle_data() {
+        let playurl = serde_json::json!({
+            "dash": {
+                "duration": 120,
+                "video": [
+                    {
+                        "id": 80,
+                        "baseUrl": "https://upos-sz-mirrorcos.bilivideo.com/v.m4s",
+                        "backupUrl": ["https://upos-sz-mirrorhw.bilivideo.com/v.m4s"],
+                        "bandwidth": 3000000,
+                        "mimeType": "video/mp4",
+                        "codecs": "avc1.640032",
+                        "width": 1920,
+                        "height": 1080
+                    }
+                ],
+                "audio": [
+                    {
+                        "id": 30280,
+                        "baseUrl": "https://upos-sz-mirrorcos.bilivideo.com/a.m4s",
+                        "bandwidth": 192000,
+                        "mimeType": "audio/mp4",
+                        "codecs": "mp4a.40.2"
+                    }
+                ]
+            }
+        });
+        let parsed: BiliPlayurlData = serde_json::from_value(playurl).expect("deserialize playurl");
+        let dash = parsed.dash.expect("dash");
+        assert_eq!(dash.video.as_ref().unwrap().len(), 1);
+        assert_eq!(dash.audio.as_ref().unwrap().len(), 1);
+        assert_eq!(dash.video.as_ref().unwrap()[0].height, Some(1080));
+
+        let sub_data = serde_json::json!({
+            "subtitles": [
+                {
+                    "lan": "zh-CN",
+                    "subtitle_url": "//aisubtitle.hdslb.com/zh.json"
+                },
+                {
+                    "lan": "ai-zh",
+                    "ai_type": 1,
+                    "subtitle_url": "https://aisubtitle.hdslb.com/ai-zh.json"
+                }
+            ]
+        });
+        let (manual, auto) = parse_bilibili_subtitle_data(&sub_data);
+        let manual = manual.unwrap_or_default();
+        let auto = auto.unwrap_or_default();
+        assert!(manual.contains_key("zh-CN") || auto.contains_key("zh-CN"));
+        assert!(auto.contains_key("ai-zh"));
+        assert_eq!(
+            manual
+                .get("zh-CN")
+                .or_else(|| auto.get("zh-CN"))
+                .and_then(|v| v.first())
+                .and_then(|t| t.url.as_deref()),
+            Some("https://aisubtitle.hdslb.com/zh.json")
+        );
+    }
 }

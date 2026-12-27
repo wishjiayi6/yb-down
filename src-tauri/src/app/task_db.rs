@@ -28,7 +28,10 @@ static INITIALIZED_TASK_DB_PATHS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::
 
 /// 打开任务状态数据库并确保所需表结构已初始化（每个路径每进程仅执行一次建表与 WAL 配置）。
 pub(in crate::app) fn open_task_state_db(path: &Path) -> Result<Connection, String> {
-    let file_existed = path.exists();
+    let file_existed = path
+        .metadata()
+        .map(|meta| meta.len() > 0)
+        .unwrap_or(false);
     let connection = Connection::open(path).map_err(|err| format!("打开任务数据库失败: {err}"))?;
     connection
         .busy_timeout(TASK_STATE_DB_BUSY_TIMEOUT)
@@ -575,6 +578,33 @@ mod tests {
             .expect("load should skip corrupted row");
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].id, "BV_OK");
+
+        let _ = std::fs::remove_file(&db_path);
+        let _ = std::fs::remove_file(db_path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(db_path.with_extension("sqlite-shm"));
+    }
+
+    #[test]
+    fn prepend_existing_id_moves_to_front_without_duplicates_and_empty_upsert_noop() {
+        let db_path = temp_db_path("prepend_conflict");
+        let t1 = sample_task("T1", "finished", "First");
+        let t2 = sample_task("T2", "finished", "Second");
+        save_task_records_to_db_sync(&db_path, TASK_SCOPE_COMPLETED, &[t1.clone(), t2.clone()])
+            .expect("save initial");
+
+        upsert_task_records_to_db_sync(&db_path, TASK_SCOPE_COMPLETED, &[]).expect("empty upsert");
+
+        let mut updated_t2 = t2.clone();
+        updated_t2.title = Some("Second Updated".to_string());
+        prepend_task_record_to_db_sync(&db_path, TASK_SCOPE_COMPLETED, &updated_t2)
+            .expect("prepend existing");
+
+        let loaded =
+            load_task_records_from_db_sync(&db_path, TASK_SCOPE_COMPLETED).expect("reload");
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0].id, "T2");
+        assert_eq!(loaded[0].title.as_deref(), Some("Second Updated"));
+        assert_eq!(loaded[1].id, "T1");
 
         let _ = std::fs::remove_file(&db_path);
         let _ = std::fs::remove_file(db_path.with_extension("sqlite-wal"));

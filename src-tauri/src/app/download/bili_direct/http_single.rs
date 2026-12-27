@@ -200,20 +200,32 @@ pub(super) async fn download_bilibili_direct_stage_via_http(
                                 retry_restarted,
                                 retry_total_bytes,
                                 retry_already_completed,
-                            ) = open_bilibili_direct_stage_response(
-                                app,
-                                store,
-                                task,
-                                client,
-                                stage_label,
-                                base_downloaded_bytes,
-                                progress_offset,
-                                progress_span,
-                                url,
-                                downloaded_bytes,
-                                cookie_header,
-                            )
-                            .await?;
+                            ) = tokio::select! {
+                                _ = cancellation_token.cancelled() => {
+                                    let _ = remove_process(store, &task.id).await;
+                                    let action = take_control_action(store, &task.id).await?;
+                                    if matches!(action.as_deref(), Some("paused")) {
+                                        return Err("任务已暂停".to_string());
+                                    }
+                                    if matches!(action.as_deref(), Some("restarting")) {
+                                        return Err("任务已重启".to_string());
+                                    }
+                                    return Err("任务已取消".to_string());
+                                }
+                                res = open_bilibili_direct_stage_response(
+                                    app,
+                                    store,
+                                    task,
+                                    client,
+                                    stage_label,
+                                    base_downloaded_bytes,
+                                    progress_offset,
+                                    progress_span,
+                                    url,
+                                    downloaded_bytes,
+                                    cookie_header,
+                                ) => res?,
+                            };
                             if retry_already_completed {
                                 return Ok((peak_speed_bytes > 0).then(|| {
                                     format!("{}/s", format_download_speed_bytes(peak_speed_bytes))
@@ -280,6 +292,9 @@ pub(super) async fn download_bilibili_direct_stage_via_http(
                 let _ = remove_process(store, &task.id).await;
                 if action == "paused" {
                     return Err("任务已暂停".to_string());
+                }
+                if action == "restarting" {
+                    return Err("任务已重启".to_string());
                 }
                 if action == "cancelled" {
                     return Err("任务已取消".to_string());
@@ -693,4 +708,60 @@ pub(super) fn parse_range_not_satisfiable_total(response: &reqwest::Response) ->
 pub(super) fn should_retry_bilibili_direct_read_error(error: &str) -> bool {
     let lower = error.to_ascii_lowercase();
     lower.contains("读取 b 站直连资源失败") && lower.contains("error decoding response body")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn should_retry_bilibili_direct_read_error_filters_matching_messages() {
+        assert!(should_retry_bilibili_direct_read_error(
+            "读取 B 站直连资源失败: error decoding response body"
+        ));
+        assert!(!should_retry_bilibili_direct_read_error(
+            "B 站直连资源响应异常: 403 Forbidden"
+        ));
+        assert!(!should_retry_bilibili_direct_read_error(
+            "任务已取消"
+        ));
+    }
+
+    #[test]
+    fn parse_range_headers_from_loopback_response() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let addr = listener.local_addr().expect("addr");
+            let server = tokio::spawn(async move {
+                let (mut sock, _) = listener.accept().await.expect("accept");
+                let mut buf = [0u8; 512];
+                let _ = sock.read(&mut buf).await;
+                sock.write_all(
+                    b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */2048\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .await
+                .expect("write");
+            });
+
+            let client = reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .expect("client");
+            let resp = client
+                .get(format!("http://{addr}/test"))
+                .send()
+                .await
+                .expect("resp");
+            assert_eq!(parse_range_not_satisfiable_total(&resp), Some(2048));
+            assert_eq!(parse_content_range_total(&resp), Some(2048));
+            server.await.expect("join");
+        });
+    }
 }

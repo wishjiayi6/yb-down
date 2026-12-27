@@ -181,15 +181,14 @@ pub(in crate::app) async fn check_app_update(app: AppHandle) -> Result<AppUpdate
 #[tauri::command]
 /// 使用系统默认浏览器打开指定的外部 HTTP/HTTPS 链接（如软件更新包下载地址）。
 pub(in crate::app) async fn open_external_url(url: String) -> Result<(), String> {
-    let trimmed = url.trim();
-    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
-        return Err("仅支持打开 http/https 链接".to_string());
-    }
+    let parsed = validate_external_http_url(&url)?;
+    let safe_url = parsed.as_str();
 
     #[cfg(target_os = "windows")]
     {
-        build_async_command("cmd")
-            .args(["/C", "start", "", trimmed])
+        // 使用 rundll32 url.dll,FileProtocolHandler 替代 cmd /C start，彻底避免命令注入并保留 & / % 查询参数。
+        build_async_command("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", safe_url])
             .spawn()
             .map_err(|err| format!("打开链接失败: {err}"))?;
     }
@@ -197,7 +196,7 @@ pub(in crate::app) async fn open_external_url(url: String) -> Result<(), String>
     #[cfg(target_os = "macos")]
     {
         build_async_command("open")
-            .arg(trimmed)
+            .arg(safe_url)
             .spawn()
             .map_err(|err| format!("打开链接失败: {err}"))?;
     }
@@ -205,12 +204,30 @@ pub(in crate::app) async fn open_external_url(url: String) -> Result<(), String>
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         build_async_command("xdg-open")
-            .arg(trimmed)
+            .arg(safe_url)
             .spawn()
             .map_err(|err| format!("打开链接失败: {err}"))?;
     }
 
     Ok(())
+}
+
+/// 校验外部链接必须是合法的 http/https URL，且不含控制字符。
+pub(super) fn validate_external_http_url(raw: &str) -> Result<reqwest::Url, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed
+            .chars()
+            .any(|ch| ch == '\r' || ch == '\n' || ch == '\0')
+    {
+        return Err("仅支持打开合法的 http/https 链接".to_string());
+    }
+    let parsed =
+        reqwest::Url::parse(trimmed).map_err(|_| "仅支持打开合法的 http/https 链接".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err("仅支持打开 http/https 链接".to_string());
+    }
+    Ok(parsed)
 }
 
 #[tauri::command]
@@ -238,4 +255,20 @@ pub(in crate::app) async fn get_system_proxy_endpoint(
         address: host.to_string(),
         port: port.to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_external_http_url_accepts_http_https_and_rejects_unsafe_inputs() {
+        assert!(validate_external_http_url("https://www.bilibili.com/video/BV1xx411c7mD").is_ok());
+        assert!(validate_external_http_url("http://127.0.0.1:8080/health").is_ok());
+        assert!(validate_external_http_url("file:///etc/passwd").is_err());
+        assert!(validate_external_http_url("javascript:alert(1)").is_err());
+        assert!(validate_external_http_url("https://example.com/\r\nInjected").is_err());
+        assert!(validate_external_http_url("https://").is_err());
+        assert!(validate_external_http_url("").is_err());
+    }
 }

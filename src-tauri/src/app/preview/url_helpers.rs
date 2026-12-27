@@ -2,19 +2,39 @@ use super::bili_collection::extract_bilibili_space_locator;
 use super::bili_types::BiliFavoriteLocator;
 use crate::app::models::CollectionProbeResult;
 
+fn extract_host_lower(url: &str) -> Option<String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let candidate = if trimmed.contains("://") {
+        trimmed.to_string()
+    } else {
+        format!("https://{trimmed}")
+    };
+    reqwest::Url::parse(&candidate)
+        .ok()
+        .and_then(|parsed| parsed.host_str().map(|host| host.to_ascii_lowercase()))
+}
+
+fn host_matches_domain(host: &str, domain: &str) -> bool {
+    host == domain || host.ends_with(&format!(".{domain}"))
+}
+
 /// 判断给定 URL 是否为 YouTube 相关链接（含 youtube.com、youtu.be、music.youtube.com 等）。
 pub(in crate::app) fn is_youtube_url(url: &str) -> bool {
-    let normalized = url.trim().to_ascii_lowercase();
-    normalized.contains("youtube.com")
-        || normalized.contains("youtu.be")
-        || normalized.contains("m.youtube.com")
-        || normalized.contains("music.youtube.com")
+    let Some(host) = extract_host_lower(url) else {
+        return false;
+    };
+    host_matches_domain(&host, "youtube.com") || host_matches_domain(&host, "youtu.be")
 }
 
 /// 判断给定 URL 是否为 B 站链接（含 bilibili.com、b23.tv 短链）。
 pub(in crate::app) fn is_bilibili_url(url: &str) -> bool {
-    let normalized = url.trim().to_ascii_lowercase();
-    normalized.contains("bilibili.com") || normalized.contains("b23.tv")
+    let Some(host) = extract_host_lower(url) else {
+        return false;
+    };
+    host_matches_domain(&host, "bilibili.com") || host_matches_domain(&host, "b23.tv")
 }
 
 /// 判断给定 URL 是否为 B 站番剧/影视剧/课程播放页链接。
@@ -472,9 +492,9 @@ fn extract_bilibili_media_id_from_text(text: &str) -> Option<u64> {
     let bytes = lower.as_bytes();
     let mut index = 0usize;
 
-    while index + 2 <= bytes.len() {
-        if bytes[index] == b'm' && bytes[index + 1] == b'l' {
-            let start = index + 2;
+    while index + 3 <= bytes.len() {
+        if bytes[index] == b'/' && bytes[index + 1] == b'm' && bytes[index + 2] == b'l' {
+            let start = index + 3;
             let mut end = start;
             while end < bytes.len() && bytes[end].is_ascii_digit() {
                 end += 1;
@@ -553,5 +573,38 @@ mod tests {
             normalize_youtube_collection_url("https://www.youtube.com/watch?v=demo1234567"),
             None
         );
+    }
+
+    #[test]
+    fn url_classifiers_and_param_extractors_handle_bili_and_youtube_variants() {
+        assert!(is_youtube_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        assert!(is_youtube_url("https://youtu.be/dQw4w9WgXcQ"));
+        assert!(!is_youtube_url("https://www.bilibili.com/video/BV1xx411c7mD"));
+
+        assert!(is_bilibili_url("https://www.bilibili.com/video/BV1xx411c7mD"));
+        assert!(is_bilibili_url("https://b23.tv/abc123"));
+        assert!(is_bilibili_bangumi_url("https://www.bilibili.com/bangumi/play/ep12345"));
+        assert!(is_bilibili_pugv_space_url("https://space.bilibili.com/123/pugv"));
+        assert!(is_bilibili_bangumi_space_url("https://space.bilibili.com/123/bangumi"));
+
+        assert!(is_probable_youtube_id("dQw4w9WgXcQ"));
+        assert!(!is_probable_youtube_id("short"));
+        assert!(is_probable_bilibili_av_id("av170001"));
+        assert_eq!(normalize_bilibili_av_id("AV170001"), "av170001");
+
+        assert_eq!(
+            extract_query_param("https://www.youtube.com/watch?v=abc&list=PL123", "list").as_deref(),
+            Some("PL123")
+        );
+        assert!(youtube_url_has_list_param("https://www.youtube.com/watch?v=abc&list=PL123"));
+        assert!(!youtube_url_has_list_param("https://www.youtube.com/watch?v=abc"));
+
+        let fav = extract_bilibili_favorite_locator("https://space.bilibili.com/42/favlist?fid=987654");
+        assert!(fav.is_some());
+
+        assert!(!is_youtube_url("https://evil.com/youtube.com"));
+        assert!(!is_youtube_url("https://evil.com/?next=https://www.youtube.com"));
+        assert!(!is_bilibili_url("https://evil.com/bilibili.com"));
+        assert!(!is_bilibili_url("https://notbilibili.com/video/BV1xx411c7mD"));
     }
 }

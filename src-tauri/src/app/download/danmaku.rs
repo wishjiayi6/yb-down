@@ -18,8 +18,9 @@ pub(super) async fn normalize_downloaded_danmaku_file_names_async(
     task: &DownloadTask,
 ) -> Result<(), String> {
     let stem = task
-        .title
+        .file_name
         .as_deref()
+        .or(task.title.as_deref())
         .map(sanitize_output_title)
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| format!("video [{}]", task.id));
@@ -261,5 +262,42 @@ mod tests {
         assert!(!formatted2.contains('\r'));
 
         assert_eq!(format_danmaku_xml("   \r\n  "), "");
+    }
+
+    #[test]
+    fn write_utf8_xml_and_detect_existing_danmaku_in_temp_dir() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let dir = std::env::temp_dir().join(format!(
+                "yb_danmaku_test_{}_{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            let _ = tokio_fs::create_dir_all(&dir).await;
+            let task = DownloadTask {
+                id: "dm-1".to_string(),
+                title: Some("DanmakuDemo".to_string()),
+                output_dir: dir.to_string_lossy().to_string(),
+                ..Default::default()
+            };
+            assert!(!has_existing_downloaded_danmaku_files_async(&task).await);
+
+            let xml_path = dir.join("DanmakuDemo.xml");
+            write_utf8_xml_file_async(&xml_path, "<i><d p=\"1\">hi</d></i>")
+                .await
+                .expect("write xml");
+            assert!(has_existing_downloaded_danmaku_files_async(&task).await);
+
+            let bytes = tokio_fs::read(&xml_path).await.expect("read xml");
+            assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
+
+            let _ = tokio_fs::remove_dir_all(&dir).await;
+        });
     }
 }

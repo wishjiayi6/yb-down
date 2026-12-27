@@ -514,6 +514,10 @@ pub(in crate::app) async fn ensure_bgutil_provider_started_with_proxy(
 
     for _ in 0..40 {
         if is_bgutil_provider_running().await {
+            // 后台回收子进程退出状态，避免 Unix 下成为僵尸进程。
+            tauri::async_runtime::spawn(async move {
+                let _ = child.wait().await;
+            });
             return Ok(());
         }
         if let Ok(Some(status)) = child.try_wait() {

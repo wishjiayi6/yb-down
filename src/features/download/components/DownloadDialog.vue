@@ -97,6 +97,7 @@ const {
   onSubtitleFormatChange,
   onCollectionSelectAllChange,
   onCollectionEntryChange,
+  onCollectionEntriesChange,
   windowMode
 } = pickDownloadDialogBindings(props, [
   "open",
@@ -151,6 +152,7 @@ const {
   "onSubtitleFormatChange",
   "onCollectionSelectAllChange",
   "onCollectionEntryChange",
+  "onCollectionEntriesChange",
   "windowMode"
 ] as const);
 
@@ -541,7 +543,10 @@ const {
   isBilibiliFavoriteRootSource,
   isBilibiliBangumiSpaceSource,
   isBilibiliPugvSpaceSource,
-  onCollectionEntryChange: (event, url) => props.onCollectionEntryChange(event, url)
+  onCollectionEntryChange: (event, url) => props.onCollectionEntryChange(event, url),
+  onCollectionEntriesChange: props.onCollectionEntriesChange
+    ? (checked, entryKeys) => props.onCollectionEntriesChange?.(checked, entryKeys)
+    : undefined
 });
 
 const startDownloadDisabled = computed(() => (

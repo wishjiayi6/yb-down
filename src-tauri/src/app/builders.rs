@@ -373,17 +373,27 @@ fn resolve_bili_collection_id(url: &str) -> Option<String> {
         .or_else(|| extract_bili_collection_id_from_path(trimmed, "space.bilibili.com/", "mid"))
 }
 
-/// 从查询参数中提取 B 站合集标识。
+/// 从查询参数中提取 B 站合集标识（要求参数名前存在 `?` 或 `&` 边界，避免 `my_fid=` 误命中 `fid=`）。
 fn extract_bili_collection_id_from_query(url: &str, key: &str) -> Option<String> {
     let marker = format!("{key}=");
-    let start = url.find(&marker)? + marker.len();
-    let value = &url[start..];
-    let digits = value
-        .split(['&', '#', '/', '?'])
-        .next()
-        .map(str::trim)
-        .filter(|item| !item.is_empty())?;
-    Some(digits.to_string())
+    let bytes = url.as_bytes();
+    let mut search_from = 0usize;
+    while let Some(rel) = url[search_from..].find(&marker) {
+        let idx = search_from + rel;
+        let has_boundary = idx > 0 && matches!(bytes[idx - 1], b'?' | b'&');
+        let start = idx + marker.len();
+        if has_boundary {
+            let value = &url[start..];
+            return value
+                .split(['&', '#', '/', '?'])
+                .next()
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(ToString::to_string);
+        }
+        search_from = start;
+    }
+    None
 }
 
 /// 从路径片段中提取 B 站合集标识。
@@ -980,6 +990,21 @@ mod tests {
     }
 
     #[test]
+    fn extract_bili_collection_id_from_query_requires_param_boundary() {
+        assert_eq!(
+            extract_bili_collection_id_from_query("https://space.bilibili.com/1/favlist?my_fid=999", "fid"),
+            None
+        );
+        assert_eq!(
+            extract_bili_collection_id_from_query(
+                "https://space.bilibili.com/1/favlist?my_fid=999&fid=123",
+                "fid"
+            ),
+            Some("123".to_string())
+        );
+    }
+
+    #[test]
     /// 为 YouTube 合集任务生成输出目录和文件名。
     fn apply_youtube_naming_builds_output_dir_and_file_name() {
         let mut request = base_request("https://www.youtube.com/playlist?list=PL1234567890ABCDE");
@@ -1443,6 +1468,17 @@ mod tests {
         assert!(per_item_req.download_subtitles);
         assert!(per_item_req.download_danmaku);
         assert_eq!(per_item_req.selected_container.as_deref(), Some("mp3"));
+    }
+
+    #[test]
+    fn format_published_at_and_resolve_bili_collection_id_variants() {
+        assert_eq!(format_published_at(Some("20261227")).as_deref(), Some("2026-12-27"));
+        assert!(format_published_at(Some("1700000000")).is_some());
+        assert_eq!(format_published_at(Some("   ")), None);
+
+        assert!(resolve_bili_collection_id("https://www.bilibili.com/bangumi/play/ss12345").is_some());
+        assert!(resolve_bili_collection_id("https://space.bilibili.com/42/favlist?fid=98765").is_some());
+        assert!(resolve_bili_collection_id("https://www.bilibili.com/cheese/play/ep999").is_some());
     }
 }
 

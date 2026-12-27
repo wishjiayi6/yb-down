@@ -498,7 +498,7 @@ export function createDownloaderState() {
   const completedTasks = computed(() => completedHistory.value);
   const failedTasks = computed(() => {
     const uniqueTasks = new Map<string, { item: DownloadTask; index: number }>();
-    displayTasks.value.forEach((item, index) => {
+    history.value.forEach((item, index) => {
       if (!uniqueTasks.has(item.id)) {
         uniqueTasks.set(item.id, { item, index });
       }

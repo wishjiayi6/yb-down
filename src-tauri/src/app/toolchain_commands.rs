@@ -34,6 +34,7 @@ pub(in crate::app) use system_commands::*;
 use version_probe::*;
 pub(super) use youtube_hint::*;
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 const YOUTUBE_WINDOW_ICON_SIZE: u32 = 64;
 
 #[derive(Debug, Deserialize)]

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::{YOUTUBE_WINDOW_HINT_PREFIX, YOUTUBE_WINDOW_ICON_SIZE};
 
 /// 生成用于 YouTube 登录窗口的应用图标。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(in crate::app) fn youtube_window_icon() -> tauri::image::Image<'static> {
     let size = YOUTUBE_WINDOW_ICON_SIZE;
     let mut rgba = vec![0_u8; (size * size * 4) as usize];

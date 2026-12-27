@@ -58,6 +58,12 @@ pub(super) async fn get_history_page(
     state: State<'_, DownloadStore>,
     request: HistoryPageRequest,
 ) -> Result<HistoryPageResponse, String> {
+    // 查询前先尝试刷盘脏记录（限时 2 秒），避免 250ms 防抖窗口内读到过期 SQLite 快照，同时防止阻塞历史页加载。
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        crate::app::runtime::flush_dirty_history_records(state.inner()),
+    )
+    .await;
     if let Some(response) = load_history_page_from_sqlite(&request).await? {
         return Ok(response);
     }
@@ -201,6 +207,7 @@ pub(super) async fn set_runtime_download_preferences(
         save_history_async(&state.tasks.history).await?;
     }
 
+    state.tasks.slot_notify.notify_waiters();
     pump_download_queue(&app, state.inner());
 
     if !speed_limit_changed {
@@ -816,6 +823,13 @@ pub(super) async fn delete_history_task_and_files(
     state: State<'_, DownloadStore>,
     id: String,
 ) -> Result<u64, String> {
+    let is_parsing = {
+        let parse_jobs = state.tasks.active_parse_jobs.lock().await;
+        parse_jobs.contains(&id)
+    };
+    if is_parsing {
+        return Err("任务正在解析中，不能删除本地文件和历史记录".to_string());
+    }
     let is_active_job = {
         let active_jobs = state.tasks.active_download_jobs.lock().await;
         active_jobs.contains(&id)
@@ -880,6 +894,9 @@ pub(super) async fn delete_history_task_and_files(
 #[tauri::command]
 /// 删除对应的数据记录或文件。
 pub(super) async fn delete_task_files(task: DownloadTask) -> Result<u64, String> {
+    if task.id.trim().is_empty() {
+        return Err("任务 ID 为空，已拒绝删除文件".to_string());
+    }
     delete_task_output_files(&task).await
 }
 
@@ -1443,9 +1460,14 @@ mod tests {
             url: "https://www.youtube.com/watch?v=abc".to_string(),
             ..Default::default()
         };
+        let other_req = DownloadRequest {
+            url: "https://example.com/video/123".to_string(),
+            ..Default::default()
+        };
 
         assert!(!should_restart_running_task_for_speed_limit(&bili_direct_req));
         assert!(should_restart_running_task_for_speed_limit(&bili_yt_dlp_req));
-        assert!(should_restart_running_task_for_speed_limit(&yt_req));
+        assert!(!should_restart_running_task_for_speed_limit(&yt_req));
+        assert!(should_restart_running_task_for_speed_limit(&other_req));
     }
 }

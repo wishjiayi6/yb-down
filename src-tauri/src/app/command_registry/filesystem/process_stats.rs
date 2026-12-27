@@ -1,9 +1,12 @@
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
 use std::collections::{HashMap, HashSet};
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::process::Stdio;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::time::Duration;
 
 use serde::Serialize;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use tokio::process::Command as TokioCommand;
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE};
@@ -24,6 +27,7 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
 };
 
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use super::build_async_command;
 #[cfg(target_os = "windows")]
 use super::{summarize_windows_process_kill_output, summarize_windows_process_output};

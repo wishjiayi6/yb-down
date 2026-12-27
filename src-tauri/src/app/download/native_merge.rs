@@ -582,4 +582,51 @@ mod tests {
         };
         assert!(runtime_native_merge_observation_to_plan(&partial_obs).is_none());
     }
+
+    #[test]
+    fn infer_native_merge_plan_and_resume_like_task() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let dir = std::env::temp_dir().join(format!(
+                "yb_native_merge_test_{}_{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            let _ = tokio_fs::create_dir_all(&dir).await;
+            let task = DownloadTask {
+                id: "nm-1".to_string(),
+                title: Some("MergeDemo".to_string()),
+                output_dir: dir.to_string_lossy().to_string(),
+                ..Default::default()
+            };
+            assert!(!is_resume_like_task(&task));
+            let mut resumed = task.clone();
+            resumed.progress = 12.0;
+            assert!(is_resume_like_task(&resumed));
+
+            let stem = build_merge_temp_stem(&task);
+            let v = dir.join(format!("{stem}.137.mp4.part"));
+            let a = dir.join(format!("{stem}.140.m4a"));
+            let m = dir.join(format!("{stem}.merged.mp4"));
+            tokio_fs::write(&v, b"v").await.expect("write v");
+            tokio_fs::write(&a, b"a").await.expect("write a");
+            tokio_fs::write(&m, b"m").await.expect("write m");
+
+            let inferred = infer_native_merge_plan_from_existing_files_async(&task)
+                .await
+                .expect("inferred plan");
+            assert_eq!(inferred.video_format_id, "137");
+            assert_eq!(inferred.audio_format_id, "140");
+            assert_eq!(inferred.video_ext, "mp4");
+            assert_eq!(inferred.audio_ext, "m4a");
+
+            let _ = tokio_fs::remove_dir_all(&dir).await;
+        });
+    }
 }

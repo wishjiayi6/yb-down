@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use tauri::{async_runtime, AppHandle, Emitter};
+use tauri::{AppHandle, Emitter};
 use tokio::process::Child;
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -287,6 +287,8 @@ pub(super) async fn append_yt_dlp_cookie_args(
                 prepare_error
             ),
         );
+        // B 站链接只使用 B 站 Cookie，避免继续追加 YouTube cookies_file 导致双 --cookies 参数冲突。
+        return used_cookie_paths;
     }
 
     if let Some(cookies_file) = request.cookies_file.as_deref().map(str::trim) {
@@ -454,24 +456,28 @@ pub(super) async fn run_preview_command_with_timeout_async(
         (stdout, stderr)
     };
 
-    let stdout_handle = async_runtime::spawn(async move {
+    let stdout_handle = tokio::spawn(async move {
         let mut bytes = Vec::new();
         stdout.read_to_end(&mut bytes).await.map(|_| bytes)
     });
-    let stderr_handle = async_runtime::spawn(async move {
+    let stderr_handle = tokio::spawn(async move {
         let mut bytes = Vec::new();
         stderr.read_to_end(&mut bytes).await.map(|_| bytes)
     });
 
     let wait_child = child.clone();
     let wait_error_message = wait_error.to_string();
-    let wait_handle = async_runtime::spawn(async move {
+    let wait_handle = tokio::spawn(async move {
         let mut child = wait_child.lock().await;
         child
             .wait()
             .await
             .map_err(|err| format!("{}: {err}", wait_error_message))
     });
+
+    let stdout_handle_abort = stdout_handle.abort_handle();
+    let stderr_handle_abort = stderr_handle.abort_handle();
+    let wait_handle_abort = wait_handle.abort_handle();
 
     let wait_result = tokio::time::timeout(timeout, async {
         let (stdout_res, stderr_res, status_res) =
@@ -491,11 +497,16 @@ pub(super) async fn run_preview_command_with_timeout_async(
     let (status, stdout_bytes, stderr_bytes) = match wait_result {
         Ok(inner) => inner?,
         Err(_) => {
+            wait_handle_abort.abort();
+            stdout_handle_abort.abort();
+            stderr_handle_abort.abort();
             if let Some(pid) = pid {
                 let _ = kill_process_by_pid(pid).await;
             }
+            tokio::task::yield_now().await;
             if let Ok(mut guard) = child.try_lock() {
                 let _ = guard.kill().await;
+                let _ = guard.wait().await;
             }
             let _ = remove_preview_process(store, session_id, &child).await;
             if let Some(action) = take_control_action(store, session_id).await? {
@@ -642,7 +653,7 @@ pub(super) async fn fetch_video_info_raw_async(request: &DownloadRequest) -> Res
     }
 
     command.arg(&request.url);
-    let debug_command = render_command_for_debug(&command);
+    let debug_command = sanitize_command_for_log(&render_command_for_debug(&command));
     let output = tokio::process::Command::from(command)
         .output()
         .await
@@ -710,7 +721,7 @@ pub(super) async fn fetch_video_info_for_session_raw(
     }
 
     command.arg(&request.url);
-    let debug_command = render_command_for_debug(&command);
+    let debug_command = sanitize_command_for_log(&render_command_for_debug(&command));
     emit_preview_debug_command(
         app,
         session_id,
@@ -994,5 +1005,41 @@ mod tests {
             summarize_preview_yt_dlp_error("ERROR: Video unavailable"),
             "ERROR: Video unavailable"
         );
+    }
+
+    #[test]
+    fn should_retry_youtube_without_cookies_and_metadata_extra_args_strip_format() {
+        let req = DownloadRequest {
+            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".to_string(),
+            cookies_file: Some("/tmp/cookies.txt".to_string()),
+            ..Default::default()
+        };
+        assert!(should_retry_youtube_without_cookies_after_error(
+            &req,
+            "Sign in to confirm you're not a bot"
+        ));
+        assert!(!should_retry_youtube_without_cookies_after_error(
+            &req,
+            "Join this channel to get access to members-only content"
+        ));
+        assert!(!should_retry_youtube_without_cookies_after_error(&req, "Private video"));
+        assert!(!should_retry_youtube_without_cookies_after_error(
+            &req,
+            "Sign in to confirm your age"
+        ));
+
+        let mut cmd = std::process::Command::new("yt-dlp");
+        append_metadata_extra_args(
+            &mut cmd,
+            "-f 137+140 --format=best --sleep-requests 1 --socket-timeout 10",
+        );
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert!(!args.contains(&"-f".to_string()));
+        assert!(!args.contains(&"137+140".to_string()));
+        assert!(!args.iter().any(|a| a.starts_with("--format=")));
+        assert!(args.contains(&"--sleep-requests".to_string()));
     }
 }

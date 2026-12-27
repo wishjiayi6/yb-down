@@ -1,4 +1,4 @@
-﻿import { computed, ref, watch, type Ref } from "vue";
+﻿import { computed, onBeforeUnmount, ref, watch, type Ref } from "vue";
 import type {
   BiliCdnMode,
   BiliCollectionParseMode,
@@ -685,6 +685,15 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     };
   }
 
+  const cancelledSessionTimers = new Map<string, number>();
+
+  onBeforeUnmount(() => {
+    for (const timer of cancelledSessionTimers.values()) {
+      window.clearTimeout(timer);
+    }
+    cancelledSessionTimers.clear();
+  });
+
   /** 取消指定预览会话及其关联的合集解析会话。 */
   async function cancelPreviewJob(sessionId: string, reason = "unknown") {
     const dialog = getDialogItem(sessionId);
@@ -704,9 +713,15 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
               actionMessage.value = message;
             }
           } finally {
-            window.setTimeout(() => {
+            const existingTimer = cancelledSessionTimers.get(id);
+            if (existingTimer !== undefined) {
+              window.clearTimeout(existingTimer);
+            }
+            const timer = window.setTimeout(() => {
+              cancelledSessionTimers.delete(id);
               clearCancelledPreviewSession(id);
             }, 60_000);
+            cancelledSessionTimers.set(id, timer);
           }
         })
     );
@@ -1314,7 +1329,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     const openAgeMs = typeof openedAt === "number" ? Date.now() - openedAt : null;
     if (
         dialog
-        && reason === "main-dialog.close"
+        && reason.startsWith("main-dialog.close")
         && typeof openAgeMs === "number"
         && openAgeMs >= 0
         && openAgeMs < DIALOG_CLOSE_GUARD_MS
@@ -1322,9 +1337,14 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
       return;
     }
     const parsingActive = dialog ? isDialogParsingActive(dialog) : false;
-    const shouldCancelPreview = Boolean(dialog);
-    if (dialog && shouldCancelPreview) {
+    if (dialog && parsingActive) {
       void cancelPreviewJob(dialog.previewSessionId, `close:${reason}`);
+    } else if (dialog) {
+      removeParseTask(dialog.previewSessionId);
+      if (dialog.collectionSessionId) {
+        removeParseTask(dialog.collectionSessionId);
+      }
+      releaseActivePreviewUrl(dialog.previewSessionId);
     }
     downloadDialogs.value = downloadDialogs.value.filter((item) => item.id !== id);
     clearDialogPreviewRefreshTimer(id);
@@ -1681,8 +1701,6 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
       }
       return;
     }
-
-    updateDialogItem(id, (current) => ({ ...current, submitting: false }));
   }
 
   /** 关闭当前合集选择弹窗并清理关联解析任务。 */
@@ -2075,6 +2093,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     updateDialogSubtitleValue,
     handleDialogCollectionSelectAllChange,
     handleDialogCollectionEntryChange,
+    handleDialogCollectionEntriesChange,
     updateDialogCollectionSelectAll,
     updateDialogCollectionEntrySelection,
     handleDownloadDialogWindowAction
@@ -2191,6 +2210,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     updateDialogSubtitleValue,
     handleDialogCollectionSelectAllChange,
     handleDialogCollectionEntryChange,
+    handleDialogCollectionEntriesChange,
     onCollectionEntry,
     onCollectionProgress,
     onCollectionDone,

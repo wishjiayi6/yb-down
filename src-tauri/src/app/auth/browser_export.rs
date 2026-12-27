@@ -10,9 +10,11 @@ use tokio::process::Command as TokioCommand;
 
 use crate::app::models::{BiliAuthStatus, DownloadRequest};
 use crate::app::runtime::{
-    app_settings_file_path_sync, configure_background_command, normalize_proxy_mode, now_seconds,
+    app_settings_file_path_sync, configure_background_command, normalize_proxy_mode,
     resolve_yt_dlp_command,
 };
+#[cfg(target_os = "windows")]
+use crate::app::runtime::now_seconds;
 use crate::app::{append_proxy_args, configure_yt_dlp_command, yb_root_dir};
 use super::{
     build_proxy_only_download_request, build_youtube_cookie_header_from_file_async, BiliCookieInfo,
@@ -326,7 +328,8 @@ pub(super) async fn export_browser_cookies_once(
             Err(err) => rookie_error = Some(err),
         }
     }
-    let proxy_request = load_persisted_proxy_request_for_cookie_export().await;
+    let mut proxy_request = load_persisted_proxy_request_for_cookie_export().await;
+    proxy_request.url = url.to_string();
     let mut command = Command::new(resolve_yt_dlp_command());
     configure_background_command(&mut command);
     configure_yt_dlp_command(&mut command);
@@ -446,6 +449,7 @@ pub(super) fn should_try_rookiepy_cookie_export(browser: &str, stderr: &str, std
 }
 
 #[cfg(not(target_os = "windows"))]
+#[allow(dead_code)]
 /// 判断是否应执行tryrookiepyCookieexport。
 pub(super) fn should_try_rookiepy_cookie_export(_browser: &str, _stderr: &str, _stdout: &str) -> bool {
     false
@@ -461,6 +465,7 @@ pub(super) fn should_force_rookie_cookie_export(browser: &str) -> bool {
 }
 
 #[cfg(not(target_os = "windows"))]
+#[allow(dead_code)]
 /// 判断是否应执行forcerookieCookieexport。
 pub(super) fn should_force_rookie_cookie_export(_browser: &str) -> bool {
     false
@@ -741,8 +746,7 @@ pub(super) fn extract_login_url_cookies(login_url: Option<&str>) -> Vec<String> 
         Err(_) => return Vec::new(),
     };
     let mut expires = default_cookie_expiry();
-    let mut cookies = Vec::new();
-
+    let mut parsed_pairs = Vec::new();
     for (key, value) in url.query_pairs() {
         let name = key.trim();
         let cookie_value = value.trim();
@@ -755,13 +759,15 @@ pub(super) fn extract_login_url_cookies(login_url: Option<&str>) -> Vec<String> 
         if !matches!(
             name,
             "DedeUserID" | "DedeUserID__ckMd5" | "SESSDATA" | "bili_jct" | "sid"
-        ) {
+        ) || cookie_value.is_empty()
+        {
             continue;
         }
-        if cookie_value.is_empty() {
-            continue;
-        }
+        parsed_pairs.push((name.to_string(), cookie_value.to_string()));
+    }
 
+    let mut cookies = Vec::with_capacity(parsed_pairs.len());
+    for (name, cookie_value) in parsed_pairs {
         let mut line =
             format!("{name}={cookie_value}; Domain=.bilibili.com; Path=/; Expires={expires}");
         if name == "SESSDATA" {
@@ -815,23 +821,51 @@ pub(super) struct StoredCookie {
 
 /// 把一行 `Set-Cookie` 文本解析为内部使用的结构化 Cookie。
 pub(super) fn parse_set_cookie_line(line: &str) -> Option<StoredCookie> {
-    let mut parts = line.split(';');
+    let cleaned = line.replace(['\r', '\n', '\t'], "");
+    let mut parts = cleaned.split(';');
     let first = parts.next()?.trim();
     let (name, value) = first.split_once('=')?;
+    let name = name.trim();
+    if name.is_empty() {
+        return None;
+    }
     let mut domain = String::from(".bilibili.com");
     let mut path = "/".to_string();
-    let mut secure = true;
+    let mut secure = false;
+    let mut expires = default_cookie_expiry();
 
     for part in parts {
         let trimmed = part.trim();
         let lower = trimmed.to_ascii_lowercase();
         if lower.starts_with("domain=") {
             if let Some((_, found_domain)) = trimmed.split_once('=') {
-                domain = found_domain.to_string();
+                let d = found_domain.trim();
+                if !d.is_empty() {
+                    domain = d.to_string();
+                }
             }
         } else if lower.starts_with("path=") {
             if let Some((_, found_path)) = trimmed.split_once('=') {
-                path = found_path.to_string();
+                let p = found_path.trim();
+                if !p.is_empty() {
+                    path = p.to_string();
+                }
+            }
+        } else if lower.starts_with("max-age=") {
+            if let Some((_, raw_age)) = trimmed.split_once('=') {
+                if let Ok(age) = raw_age.trim().parse::<i64>() {
+                    if age <= 0 {
+                        expires = 0;
+                    } else {
+                        expires = crate::app::runtime::now_seconds().saturating_add(age as u64);
+                    }
+                }
+            }
+        } else if lower.starts_with("expires=") {
+            if let Some((_, raw_exp)) = trimmed.split_once('=') {
+                if let Ok(dt) = chrono::DateTime::parse_from_rfc2822(raw_exp.trim()) {
+                    expires = dt.timestamp().max(0) as u64;
+                }
             }
         } else if lower == "secure" {
             secure = true;
@@ -842,9 +876,9 @@ pub(super) fn parse_set_cookie_line(line: &str) -> Option<StoredCookie> {
         domain,
         path,
         secure,
-        expires: default_cookie_expiry(),
+        expires,
         name: name.to_string(),
-        value: value.to_string(),
+        value: value.trim().to_string(),
     })
 }
 

@@ -328,8 +328,9 @@ pub(in crate::app::command_registry) async fn export_youtube_browser_cookies_com
 
     #[cfg(target_os = "macos")]
     {
-        let suggested_name =
-            suggested_youtube_cookie_export_file_name(browser, profile).replace('"', "\\\"");
+        let suggested_name = suggested_youtube_cookie_export_file_name(browser, profile)
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
         let script = format!(
             "POSIX path of (choose file name with prompt \"导出 YouTube cookies.txt\" default name \"{suggested_name}\")"
         );
@@ -409,17 +410,23 @@ pub(in crate::app::command_registry) async fn sync_youtube_webview_cookies_comma
 
 /// 判断给定的 URL 是否为 YouTube 登录相关的 URL。
 fn is_youtube_login_related_url(url: &str) -> bool {
-    let normalized = url.trim().to_ascii_lowercase();
-    normalized.starts_with("https://www.youtube.com/")
-        || normalized == "https://www.youtube.com"
-        || normalized.starts_with("https://m.youtube.com/")
-        || normalized == "https://m.youtube.com"
-        || normalized.starts_with("https://studio.youtube.com/")
-        || normalized == "https://studio.youtube.com"
-        || normalized.starts_with("https://accounts.google.com/")
-        || normalized == "https://accounts.google.com"
-        || normalized.starts_with("https://www.google.com/")
-        || normalized == "https://www.google.com"
+    let Ok(parsed) = reqwest::Url::parse(url.trim()) else {
+        return false;
+    };
+    if parsed.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = parsed.host_str().map(|value| value.to_ascii_lowercase()) else {
+        return false;
+    };
+    matches!(
+        host.as_str(),
+        "www.youtube.com"
+            | "m.youtube.com"
+            | "studio.youtube.com"
+            | "accounts.google.com"
+            | "www.google.com"
+    )
 }
 
 /// 打开 YouTube 登录页面。

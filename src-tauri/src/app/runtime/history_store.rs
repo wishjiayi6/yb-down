@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+#[cfg(target_os = "windows")]
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Instant;
@@ -7,6 +8,7 @@ use tauri::async_runtime;
 use tokio::process::Child;
 use tokio::sync::Mutex as AsyncMutex;
 
+#[cfg(target_os = "windows")]
 use super::output_parse::configure_background_command;
 use super::task_timing::{
     compute_task_average_speed, is_active_task_status, normalize_max_speed,
@@ -82,6 +84,7 @@ pub(in crate::app) async fn load_history_async() -> Vec<DownloadTask> {
             item.status = "failed".to_string();
             item.speed = None;
             item.eta = None;
+            item.started_at = None;
             item.finished_at = Some(now_string());
             item.last_message = Some(if normalized_message.is_empty() {
                 "Previous task was interrupted. Resume to continue downloading.".to_string()
@@ -177,6 +180,10 @@ pub(in crate::app) async fn save_history_async(
 pub(in crate::app) async fn save_completed_history_async(
     history: &Arc<AsyncMutex<Vec<DownloadTask>>>,
 ) -> Result<(), String> {
+    if !is_history_store_loaded() {
+        return Ok(());
+    }
+    let _write_guard = history_db_write_lock().lock().await;
     let snapshot = {
         let history = history.lock().await;
         history.clone()
@@ -191,6 +198,9 @@ pub(in crate::app) async fn save_completed_history_async(
 /// 如果当前没有待执行的保存任务，则延迟短时间后再统一落盘，
 /// 将多个近邻更新合并成一次历史文件写入。
 pub(in crate::app) async fn flush_dirty_history_records(store: &DownloadStore) -> Result<(), String> {
+    if store.tasks.history_dirty_ids.lock().await.is_empty() {
+        return Ok(());
+    }
     let _write_guard = history_db_write_lock().lock().await;
     let dirty_ids = {
         let mut dirty_ids = store.tasks.history_dirty_ids.lock().await;
@@ -227,19 +237,37 @@ pub(super) async fn has_pending_dirty_history(store: &DownloadStore) -> bool {
     !store.tasks.history_dirty_ids.lock().await.is_empty()
 }
 
-/// 启动对应的后台异步任务。
+/// 启动对应的后台异步任务（失败时使用有界指数退避，防止持久性 SQLite 错误造成 100% CPU 死循环）。
 pub(super) fn spawn_history_save_task(store: DownloadStore) {
     let history_save_scheduled = store.tasks.history_save_scheduled.clone();
     async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        let mut consecutive_failures = 0u32;
+        const MAX_CONSECUTIVE_FAILURES: u32 = 5;
         loop {
-            let _ = flush_dirty_history_records(&store).await;
+            match flush_dirty_history_records(&store).await {
+                Ok(()) => {
+                    consecutive_failures = 0;
+                }
+                Err(err) => {
+                    consecutive_failures = consecutive_failures.saturating_add(1);
+                    eprintln!(
+                        "[history_store] flush failed ({consecutive_failures}/{MAX_CONSECUTIVE_FAILURES}): {err}"
+                    );
+                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES {
+                        break;
+                    }
+                    let backoff_ms = 500u64.saturating_mul(1u64 << (consecutive_failures - 1)).min(8_000);
+                    tokio::time::sleep(std::time::Duration::from_millis(backoff_ms)).await;
+                }
+            }
             if !has_pending_dirty_history(&store).await {
                 break;
             }
         }
         history_save_scheduled.store(false, std::sync::atomic::Ordering::Release);
-        if has_pending_dirty_history(&store).await
+        if consecutive_failures < MAX_CONSECUTIVE_FAILURES
+            && has_pending_dirty_history(&store).await
             && !history_save_scheduled.swap(true, std::sync::atomic::Ordering::AcqRel)
         {
             spawn_history_save_task(store);
@@ -929,6 +957,18 @@ pub(in crate::app) fn update_history_progress(
     let Ok(mut active_tasks) = store.tasks.active_tasks.try_lock() else {
         async_runtime::spawn(async move {
             let mut history = store_for_retry.tasks.history.lock().await;
+            let skip_stale_update = history
+                .iter()
+                .find(|item| item.id == id_for_retry)
+                .is_some_and(|item| {
+                    matches!(
+                        item.status.as_str(),
+                        "paused" | "failed" | "cancelled" | "finished"
+                    )
+                });
+            if skip_stale_update {
+                return;
+            }
             update_history_task_progress_fields(
                 &mut history,
                 &id_for_retry,
@@ -1146,7 +1186,11 @@ pub(in crate::app) async fn update_history_status(
         {
             item.elapsed_seconds = current_elapsed_seconds;
         }
-        if status == "running" || status == "paused" || status == "failed" || status == "cancelled"
+        if status == "running"
+            || status == "paused"
+            || status == "failed"
+            || status == "cancelled"
+            || status == "finished"
         {
             item.speed = None;
             item.eta = None;
@@ -1264,7 +1308,11 @@ pub(in crate::app) async fn update_history_status_async(
         {
             item.elapsed_seconds = current_elapsed_seconds;
         }
-        if status == "running" || status == "paused" || status == "failed" || status == "cancelled"
+        if status == "running"
+            || status == "paused"
+            || status == "failed"
+            || status == "cancelled"
+            || status == "finished"
         {
             item.speed = None;
             item.eta = None;
@@ -1431,5 +1479,71 @@ pub(in crate::app) fn build_download_failure_message(
         (Some(message), None) => message,
         (None, Some(code)) => format!("下载失败，进程退出码 {code}"),
         (None, None) => "下载失败".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_emit_progress_throttles_updates_and_flushes_at_100() {
+        let store = DownloadStore::default();
+        assert!(should_emit_progress(&store, "t1", 10.0, Some("1MiB/s"), Some("00:10")).unwrap());
+        assert!(!should_emit_progress(&store, "t1", 11.0, Some("1MiB/s"), Some("00:09")).unwrap());
+        assert!(should_emit_progress(&store, "t1", 100.0, None, None).unwrap());
+        clear_progress_emit_state(&store, "t1").unwrap();
+        assert!(should_emit_progress(&store, "t1", 5.0, None, None).unwrap());
+    }
+
+    #[test]
+    fn build_download_failure_message_prioritizes_last_error_and_filters_benign() {
+        let store = DownloadStore::default();
+        store.tasks.history.blocking_lock().push(DownloadTask {
+            id: "f1".to_string(),
+            last_error_message: Some("ERROR: HTTP 403".to_string()),
+            last_message: Some("start download".to_string()),
+            ..Default::default()
+        });
+        assert_eq!(
+            build_download_failure_message(&store, "f1", Some(1)),
+            "ERROR: HTTP 403"
+        );
+
+        store.tasks.history.blocking_lock().push(DownloadTask {
+            id: "f2".to_string(),
+            last_error_message: None,
+            last_message: Some("start download".to_string()),
+            ..Default::default()
+        });
+        assert_eq!(
+            build_download_failure_message(&store, "f2", Some(2)),
+            "下载失败，进程退出码 2"
+        );
+        assert_eq!(
+            build_download_failure_message(&store, "missing", None),
+            "下载失败"
+        );
+    }
+
+    #[test]
+    fn control_actions_and_direct_cancellations_lifecycle() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let store = DownloadStore::default();
+            set_control_action(&store, "c1", "paused").await.unwrap();
+            assert_eq!(take_control_action(&store, "c1").await.unwrap().as_deref(), Some("paused"));
+            assert_eq!(take_control_action(&store, "c1").await.unwrap(), None);
+
+            let token = register_direct_download_cancellation(&store, "d1")
+                .await
+                .unwrap();
+            assert!(cancel_direct_download(&store, "d1").await.unwrap());
+            assert!(token.is_cancelled());
+            remove_direct_download_cancellation(&store, "d1").await.unwrap();
+        });
     }
 }

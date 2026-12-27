@@ -301,7 +301,9 @@ pub(super) async fn download_file(
     let mut downloaded = 0u64;
     let mut chunk_count = 0u64;
     let mut stall_count = 0u32;
-    let mut last_progress_emit = std::time::Instant::now() - Duration::from_millis(200);
+    let mut last_progress_emit = std::time::Instant::now()
+        .checked_sub(Duration::from_millis(200))
+        .unwrap_or_else(std::time::Instant::now);
 
     loop {
         let next_chunk = tokio::time::timeout(DOWNLOAD_CHUNK_WAIT_TIMEOUT, response.chunk()).await;

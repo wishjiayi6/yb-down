@@ -76,9 +76,13 @@ pub(super) struct TaskRepository {
     pub(super) completed_history: Arc<AsyncMutex<Vec<DownloadTask>>>,
     pub(super) pending_downloads: Arc<AsyncMutex<VecDeque<PendingDownloadJob>>>,
     pub(super) active_parse_jobs: Arc<AsyncMutex<HashSet<String>>>,
+    /// 已完成解析、正在等待网络下载槽位的任务集合（防止暂停/恢复竞态误判已停止）。
+    pub(super) waiting_download_jobs: Arc<AsyncMutex<HashSet<String>>>,
     pub(super) active_download_jobs: Arc<AsyncMutex<HashSet<String>>>,
     /// 正在占用网络下载并发槽位的任务集合（进入本地 FFmpeg 合并/后处理前提前释放，让排队任务立刻开始下载）。
     pub(super) active_network_transfer_jobs: Arc<AsyncMutex<HashSet<String>>>,
+    /// 槽位释放或并发上限变更时唤醒等待中的任务，替代高频轮询。
+    pub(super) slot_notify: Arc<tokio::sync::Notify>,
     /// 本地 FFmpeg 合并/转码并发信号量（上限 3），防止过多大文件同时合并打满磁盘 I/O。
     pub(super) merge_semaphore: Arc<tokio::sync::Semaphore>,
     pub(super) progress_emits: Arc<AsyncMutex<HashMap<String, ProgressEmitState>>>,
@@ -94,8 +98,10 @@ impl Default for TaskRepository {
             completed_history: Arc::new(AsyncMutex::new(Vec::new())),
             pending_downloads: Arc::new(AsyncMutex::new(VecDeque::new())),
             active_parse_jobs: Arc::new(AsyncMutex::new(HashSet::new())),
+            waiting_download_jobs: Arc::new(AsyncMutex::new(HashSet::new())),
             active_download_jobs: Arc::new(AsyncMutex::new(HashSet::new())),
             active_network_transfer_jobs: Arc::new(AsyncMutex::new(HashSet::new())),
+            slot_notify: Arc::new(tokio::sync::Notify::new()),
             merge_semaphore: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_MERGES)),
             progress_emits: Arc::new(AsyncMutex::new(HashMap::new())),
             history_save_scheduled: Arc::new(AtomicBool::new(false)),

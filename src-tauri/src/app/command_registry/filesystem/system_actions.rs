@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::process::Stdio;
 use std::time::Duration;
@@ -236,10 +236,7 @@ pub(in crate::app::command_registry) async fn restart_chrome_with_restore_comman
 /// 使用系统文件管理器打开指定的输出目录。
 #[tauri::command]
 pub(in crate::app::command_registry) async fn open_output_dir(path: String) -> Result<(), String> {
-    let output_dir = PathBuf::from(path.trim());
-    if !output_dir.exists() {
-        return Err("目录不存在".to_string());
-    }
+    let output_dir = validate_output_dir_path(&path)?;
 
     #[cfg(target_os = "windows")]
     {
@@ -268,9 +265,20 @@ pub(in crate::app::command_registry) async fn open_output_dir(path: String) -> R
     Ok(())
 }
 
-/// 使用系统默认程序打开指定日志文件。
-#[tauri::command]
-pub(in crate::app::command_registry) async fn open_log_file(path: String) -> Result<(), String> {
+/// 校验目标路径存在且确实为目录，避免通过 OS 打开器误执行文件。
+pub(super) fn validate_output_dir_path(path: &str) -> Result<PathBuf, String> {
+    let output_dir = PathBuf::from(path.trim());
+    if !output_dir.exists() {
+        return Err("目录不存在".to_string());
+    }
+    if !output_dir.is_dir() {
+        return Err("目标路径不是目录".to_string());
+    }
+    Ok(output_dir)
+}
+
+/// 校验目标日志文件位于应用日志目录内且后缀为 `.log`，防止通过 OS 打开器执行任意文件。
+pub(super) fn validate_log_file_path_within(path: &str, logs_dir: &Path) -> Result<PathBuf, String> {
     let file_path = PathBuf::from(path.trim());
     if !file_path.exists() {
         return Err("日志文件不存在".to_string());
@@ -278,11 +286,38 @@ pub(in crate::app::command_registry) async fn open_log_file(path: String) -> Res
     if !file_path.is_file() {
         return Err("目标不是日志文件".to_string());
     }
+    let is_log_ext = file_path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("log"));
+    if !is_log_ext {
+        return Err("仅允许打开 .log 日志文件".to_string());
+    }
+    let canonical_logs_dir = logs_dir
+        .canonicalize()
+        .map_err(|err| format!("解析日志目录失败: {err}"))?;
+    let canonical_target = file_path
+        .canonicalize()
+        .map_err(|err| format!("解析日志文件路径失败: {err}"))?;
+    if !canonical_target.starts_with(&canonical_logs_dir) {
+        return Err("仅允许打开应用日志目录内的日志文件".to_string());
+    }
+    Ok(canonical_target)
+}
+
+/// 使用系统默认程序打开指定日志文件。
+#[tauri::command]
+pub(in crate::app::command_registry) async fn open_log_file(path: String) -> Result<(), String> {
+    let logs_dir = crate::app::runtime::log_data_dir_async().await?;
+    let file_path = validate_log_file_path_within(&path, &logs_dir)?;
 
     #[cfg(target_os = "windows")]
     {
+        // Windows 下 canonicalize() 会返回 `\\?\C:\...` 扩展前缀，explorer.exe 不接受该前缀，需剥离后再打开。
+        let open_arg = file_path.to_string_lossy();
+        let open_arg = open_arg.strip_prefix(r"\\?\").unwrap_or(&open_arg);
         build_async_command("explorer")
-            .arg(file_path)
+            .arg(open_arg)
             .spawn()
             .map_err(|err| format!("打开日志文件失败: {err}"))?;
     }
@@ -446,6 +481,7 @@ fn score_completed_video_file(task: &DownloadTask, file_name: &str) -> u8 {
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
+        .map(|value| value.to_ascii_lowercase())
     {
         if file_name
             .to_ascii_lowercase()
@@ -715,4 +751,104 @@ pub(in crate::app::command_registry) async fn probe_bili_cdn_hosts(
     }
     indexed_results.sort_by_key(|(index, _)| *index);
     Ok(indexed_results.into_iter().map(|(_, item)| item).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn score_completed_video_file_prefers_matching_container_and_excludes_sidecars() {
+        let task = DownloadTask {
+            id: "v1".to_string(),
+            container: Some("mp4".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(score_completed_video_file(&task, "video.mp4"), 200);
+        assert!(score_completed_video_file(&task, "video.mkv") > 100);
+        assert_eq!(score_completed_video_file(&task, "video.srt"), 0);
+        assert_eq!(score_completed_video_file(&task, "video.jpg"), 0);
+        assert_eq!(score_completed_video_file(&task, "video.part"), 0);
+        assert_eq!(score_completed_video_file(&task, "video.unknown"), 1);
+    }
+
+    #[test]
+    fn resolve_completed_video_file_path_picks_matching_video_and_ignores_sidecars() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let dir = std::env::temp_dir().join(format!(
+                "yb_sys_actions_test_{}_{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            let _ = tokio::fs::create_dir_all(&dir).await;
+            let mp4 = dir.join("DemoVideo.mp4");
+            let srt = dir.join("DemoVideo.srt");
+            let jpg = dir.join("DemoVideo.jpg");
+            tokio::fs::write(&mp4, b"video").await.unwrap();
+            tokio::fs::write(&srt, b"sub").await.unwrap();
+            tokio::fs::write(&jpg, b"cover").await.unwrap();
+
+            let task = DownloadTask {
+                id: "vid-1".to_string(),
+                title: Some("DemoVideo".to_string()),
+                file_name: Some("DemoVideo".to_string()),
+                output_dir: dir.to_string_lossy().to_string(),
+                container: Some("mp4".to_string()),
+                status: "finished".to_string(),
+                ..Default::default()
+            };
+            let resolved = resolve_completed_video_file_path_async(&task)
+                .await
+                .expect("should resolve mp4");
+            assert_eq!(resolved, mp4);
+
+            let _ = tokio::fs::remove_dir_all(&dir).await;
+        });
+    }
+
+    #[test]
+    fn score_and_path_validators_handle_uppercase_container_and_boundary_checks() {
+        let dir = std::env::temp_dir().join(format!(
+            "yb_sys_actions_validate_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let logs_dir = dir.join("logs");
+        std::fs::create_dir_all(&logs_dir).unwrap();
+        let file_path = dir.join("demo.mp4");
+        let log_path = logs_dir.join("app.log");
+        let txt_in_logs = logs_dir.join("notes.txt");
+        let outside_log = dir.join("outside.log");
+        std::fs::write(&file_path, b"video").unwrap();
+        std::fs::write(&log_path, b"ok").unwrap();
+        std::fs::write(&txt_in_logs, b"no").unwrap();
+        std::fs::write(&outside_log, b"no").unwrap();
+
+        let task = DownloadTask {
+            id: "vid-upper".to_string(),
+            title: Some("demo".to_string()),
+            file_name: Some("demo".to_string()),
+            container: Some("MP4".to_string()),
+            ..Default::default()
+        };
+        assert!(score_completed_video_file(&task, "demo.mp4") > score_completed_video_file(&task, "demo.mkv"));
+
+        assert!(validate_output_dir_path(&dir.to_string_lossy()).is_ok());
+        assert!(validate_output_dir_path(&file_path.to_string_lossy()).is_err());
+
+        assert!(validate_log_file_path_within(&log_path.to_string_lossy(), &logs_dir).is_ok());
+        assert!(validate_log_file_path_within(&txt_in_logs.to_string_lossy(), &logs_dir).is_err());
+        assert!(validate_log_file_path_within(&outside_log.to_string_lossy(), &logs_dir).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

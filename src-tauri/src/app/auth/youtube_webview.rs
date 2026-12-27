@@ -1,4 +1,6 @@
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "windows")]
+use std::path::Path;
+use std::path::PathBuf;
 
 #[cfg(target_os = "windows")]
 use aes_gcm::{aead::Aead, KeyInit};
@@ -26,9 +28,10 @@ use super::{
     mark_youtube_webview_precheck_verified, normalize_cookie_domain_for_netscape,
     parse_browser_spec, sanitize_cookie_domain, sanitize_cookie_path, sanitize_cookie_token,
     sanitize_cookie_value, youtube_cookie_file_path, youtube_legacy_cookie_file_paths,
-    youtube_webview_cookie_file_path, youtube_webview_data_dir, YoutubeAuthSourceState,
-    YoutubeWebviewAccountHint,
+    youtube_webview_cookie_file_path, YoutubeAuthSourceState, YoutubeWebviewAccountHint,
 };
+#[cfg(target_os = "windows")]
+use super::youtube_webview_data_dir;
 
 /// 处理 `try_prepare_youtube_browser_cookie_file` 的相关逻辑。
 pub(super) async fn try_prepare_youtube_browser_cookie_file(

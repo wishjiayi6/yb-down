@@ -221,6 +221,8 @@ pub(super) fn should_retry_youtube_without_cookies_after_failure(
     combined.contains("the provided youtube account cookies are no longer valid")
         || combined.contains("rotated in the browser as a security measure")
         || combined.contains("the page needs to be reloaded")
+        || combined.contains("sign in to confirm you're not a bot")
+        || combined.contains("sign in to confirm you’re not a bot")
         || combined.contains("requested format is not available")
         || combined.contains("no video formats found")
         || combined.contains("only images are available for download")
@@ -304,5 +306,55 @@ mod tests {
             classify_youtube_failed_retry_error("", "ERROR: Sign in to confirm your age (403)"),
             None
         );
+    }
+
+    #[test]
+    fn retry_without_cookies_and_backoff_control_interruption() {
+        let yt_req = DownloadRequest {
+            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".to_string(),
+            cookies_file: Some("/tmp/cookies.txt".to_string()),
+            ..Default::default()
+        };
+        assert!(should_retry_youtube_without_cookies_after_failure(
+            &yt_req,
+            "Requested format is not available",
+            ""
+        ));
+        assert!(should_retry_youtube_without_cookies_after_failure(
+            &yt_req,
+            "The provided YouTube account cookies are no longer valid",
+            ""
+        ));
+        assert!(!should_retry_youtube_without_cookies_after_failure(
+            &yt_req,
+            "This video is members-only",
+            ""
+        ));
+        assert!(!should_retry_youtube_without_cookies_after_failure(
+            &DownloadRequest {
+                url: yt_req.url.clone(),
+                ..Default::default()
+            },
+            "Sign in to confirm you're not a bot",
+            ""
+        ));
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let store = DownloadStore::default();
+            store
+                .proc_registry
+                .control_actions
+                .lock()
+                .await
+                .insert("retry-1".to_string(), "paused".to_string());
+            let err = wait_failed_retry_backoff_or_control(&store, "retry-1", 60)
+                .await
+                .expect_err("must abort immediately on paused");
+            assert_eq!(err, "任务已暂停");
+        });
     }
 }

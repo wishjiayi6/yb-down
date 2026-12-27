@@ -58,25 +58,28 @@ pub(in crate::app) fn normalize_published_at_text(value: Option<&str>) -> Option
         ));
     }
     if let Some(rest) = trimmed.strip_prefix("Joined ") {
-        let mut parts = rest.split_whitespace();
-        let month = match parts.next()? {
-            "Jan" => "01",
-            "Feb" => "02",
-            "Mar" => "03",
-            "Apr" => "04",
-            "May" => "05",
-            "Jun" => "06",
-            "Jul" => "07",
-            "Aug" => "08",
-            "Sep" => "09",
-            "Oct" => "10",
-            "Nov" => "11",
-            "Dec" => "12",
-            _ => return Some(trimmed.to_string()),
-        };
-        let day = parts.next()?.trim_end_matches(',').parse::<u32>().ok()?;
-        let year = parts.next()?.parse::<u32>().ok()?;
-        return Some(format!("{year}年{month}月{day}日"));
+        let parsed = (|| -> Option<String> {
+            let mut parts = rest.split_whitespace();
+            let month = match parts.next()? {
+                "Jan" => "01",
+                "Feb" => "02",
+                "Mar" => "03",
+                "Apr" => "04",
+                "May" => "05",
+                "Jun" => "06",
+                "Jul" => "07",
+                "Aug" => "08",
+                "Sep" => "09",
+                "Oct" => "10",
+                "Nov" => "11",
+                "Dec" => "12",
+                _ => return None,
+            };
+            let day = parts.next()?.trim_end_matches(',').parse::<u32>().ok()?;
+            let year = parts.next()?.parse::<u32>().ok()?;
+            Some(format!("{year}年{month}月{day}日"))
+        })();
+        return Some(parsed.unwrap_or_else(|| trimmed.to_string()));
     }
     Some(trimmed.to_string())
 }

@@ -372,16 +372,33 @@ fn list_sorted_log_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn read_text_tail_capped(path: &Path, max_bytes: usize) -> Result<String, String> {
-    let bytes = std::fs::read(path)
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)
         .map_err(|err| format!("读取日志文件失败 [{}]: {err}", path.to_string_lossy()))?;
-    if bytes.len() <= max_bytes {
+    let total_len = file
+        .metadata()
+        .map_err(|err| format!("读取日志元数据失败 [{}]: {err}", path.to_string_lossy()))?
+        .len();
+    if total_len <= max_bytes as u64 {
+        let mut bytes = Vec::with_capacity(total_len as usize);
+        file.read_to_end(&mut bytes)
+            .map_err(|err| format!("读取日志文件失败 [{}]: {err}", path.to_string_lossy()))?;
         return Ok(String::from_utf8_lossy(&bytes).to_string());
     }
-    let slice = &bytes[bytes.len() - max_bytes..];
+    let truncated_bytes = total_len - max_bytes as u64;
+    file.seek(SeekFrom::End(-(max_bytes as i64)))
+        .map_err(|err| format!("定位日志文件尾部失败 [{}]: {err}", path.to_string_lossy()))?;
+    let mut slice = Vec::with_capacity(max_bytes);
+    file.read_to_end(&mut slice)
+        .map_err(|err| format!("读取日志文件尾部失败 [{}]: {err}", path.to_string_lossy()))?;
+    // 跳过起始的 UTF-8 续字节，避免截断在多字节字符中间导致乱码。
+    let mut start = 0usize;
+    while start < slice.len() && (slice[start] & 0xC0) == 0x80 {
+        start += 1;
+    }
     Ok(format!(
-        "...[已截断前 {} 字节]...\n{}",
-        bytes.len() - max_bytes,
-        String::from_utf8_lossy(slice)
+        "...[已截断前 {truncated_bytes} 字节]...\n{}",
+        String::from_utf8_lossy(&slice[start..])
     ))
 }
 
@@ -593,5 +610,23 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn read_text_tail_capped_handles_multibyte_utf8_boundaries() {
+        let dir = make_temp_dir("yb-down-tail-test");
+        let file = dir.join("sample.log");
+        let content = "头部中文内容".repeat(50);
+        std::fs::write(&file, content.as_bytes()).expect("write");
+
+        let tail = read_text_tail_capped(&file, 64).expect("read tail");
+        assert!(tail.len() < content.len());
+        assert!(tail.ends_with("头部中文内容"));
+        assert!(!tail.is_empty());
+
+        let exact = read_text_tail_capped(&file, 10_000).expect("read exact");
+        assert_eq!(exact, content);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

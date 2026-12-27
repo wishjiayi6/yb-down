@@ -94,8 +94,12 @@ pub(super) fn parse_speed_limit_bytes_per_second(value: &str) -> Option<u64> {
 
 /// 解析 yt-dlp 进度行中的总大小文本，例如 `198.00MiB`。
 pub(super) fn parse_progress_total_bytes(line: &str) -> Option<u64> {
-    let after_of = line.split_once(" of ")?.1;
-    let candidate = after_of.split_whitespace().next()?;
+    let after_of = line.split_once(" of ")?.1.trim_start();
+    let after_approx = after_of
+        .strip_prefix('~')
+        .unwrap_or(after_of)
+        .trim_start();
+    let candidate = after_approx.split_whitespace().next()?;
     let trimmed = candidate.trim().trim_end_matches(',');
     let split_at = trimmed
         .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
@@ -280,6 +284,10 @@ mod tests {
             parse_progress_total_bytes("[download] 10% of 1.50GiB at 5MiB/s"),
             Some((1.5 * 1024.0_f64.powi(3)).round() as u64)
         );
+        assert_eq!(
+            parse_progress_total_bytes("[download]  12.3% of ~10.00MiB at  1.00MiB/s ETA 00:08"),
+            Some(10 * 1024 * 1024)
+        );
         assert_eq!(parse_progress_total_bytes("[download] no size here"), None);
     }
 
@@ -296,5 +304,43 @@ mod tests {
 
         req.bili_parse_mode = Some("official".to_string());
         assert!(!should_fallback_bilibili_yt_dlp_to_direct(&req, "HTTP Error 412", ""));
+    }
+
+    #[test]
+    fn runtime_speed_limit_overrides_request_and_appends_limit_rate_args() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let store = DownloadStore::default();
+            let req = DownloadRequest {
+                url: "https://www.bilibili.com/video/BV1xx411c7mD".to_string(),
+                speed_limit: Some("limit_20mbps".to_string()),
+                ..Default::default()
+            };
+
+            // None runtime falls back to request (20Mbps = 2_500_000 bytes/s)
+            assert_eq!(
+                resolve_runtime_speed_limit_bytes_per_second(&store, &req).await,
+                Some(2_500_000)
+            );
+            // Runtime "unlimited" overrides request limit
+            *store.runtime_config.runtime_speed_limit.lock().await = Some("unlimited".to_string());
+            assert_eq!(
+                resolve_runtime_speed_limit_bytes_per_second(&store, &req).await,
+                None
+            );
+
+            let mut cmd = Command::new("yt-dlp");
+            append_speed_limit_bytes_args(&mut cmd, Some(1_250_000));
+            append_bilibili_network_stability_args(&mut cmd, &req.url);
+            let args: Vec<String> = cmd
+                .get_args()
+                .map(|a| a.to_string_lossy().to_string())
+                .collect();
+            assert!(args.contains(&"--limit-rate".to_string()));
+            assert!(args.contains(&"1250000".to_string()));
+        });
     }
 }

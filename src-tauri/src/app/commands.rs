@@ -170,11 +170,15 @@ async fn wait_for_download_stop(state: &DownloadStore, id: &str) -> Result<(), S
             let parse_jobs = state.tasks.active_parse_jobs.lock().await;
             parse_jobs.contains(id)
         };
+        let is_waiting = {
+            let waiting_jobs = state.tasks.waiting_download_jobs.lock().await;
+            waiting_jobs.contains(id)
+        };
         let is_active = {
             let active_jobs = state.tasks.active_download_jobs.lock().await;
             active_jobs.contains(id)
         };
-        if !has_process && !is_pending && !is_parsing && !is_active {
+        if !has_process && !is_pending && !is_parsing && !is_waiting && !is_active {
             return Ok(());
         }
         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
@@ -208,6 +212,7 @@ pub(super) async fn cancel_download(
         let pending_len = pending.len();
         pending.retain(|job| job.task.id != id);
         if pending.len() != pending_len {
+            let _ = clear_control_action(state.inner(), &id).await;
             let elapsed_seconds = current_history_elapsed_seconds(state.inner(), &id).await;
             update_history_status_async(
                 state.inner(),
@@ -785,7 +790,7 @@ pub(super) async fn cancel_download_and_delete(
     )
     .await
     {
-        Ok(_) => {
+        Ok(Ok(())) => {
             let _ = clear_control_action(state.inner(), &id).await;
             super::command_registry::history::delete_task_history_and_files_by_id(
                 state.inner(),
@@ -793,7 +798,7 @@ pub(super) async fn cancel_download_and_delete(
             )
             .await
         }
-        Err(_) => {
+        Ok(Err(_)) | Err(_) => {
             let store = state.inner().clone();
             schedule_delete_after_download_stop(store, id);
             Ok(0)

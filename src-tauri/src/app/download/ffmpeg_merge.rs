@@ -872,3 +872,142 @@ pub(super) fn build_ffmpeg_merge_failure_message(errors: &[String]) -> String {
 
     format!("音视频合并失败: {}", errors.join(" | "))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn parse_ffmpeg_progress_out_time_us_handles_raw_and_clock_formats() {
+        assert_eq!(parse_ffmpeg_progress_out_time_us("1250000"), Some(1_250_000));
+        assert_eq!(parse_ffmpeg_progress_out_time_us("0"), Some(0));
+        assert_eq!(
+            parse_ffmpeg_progress_out_time_us("01:02:03.5"),
+            Some(3_723_500_000)
+        );
+        assert_eq!(
+            parse_ffmpeg_progress_out_time_us("00:00:10.123456"),
+            Some(10_123_456)
+        );
+        assert_eq!(
+            parse_ffmpeg_progress_out_time_us("00:01:00.123456789"),
+            Some(60_123_456)
+        );
+        assert_eq!(parse_ffmpeg_progress_out_time_us("-500"), None);
+        assert_eq!(parse_ffmpeg_progress_out_time_us("N/A"), None);
+        assert_eq!(parse_ffmpeg_progress_out_time_us("01:02:03:04"), None);
+    }
+
+    #[test]
+    fn parse_ffmpeg_native_progress_line_tracks_time_speed_and_end_flag() {
+        let mut out_time_us = None;
+        let mut speed = None;
+
+        assert_eq!(
+            parse_ffmpeg_native_progress_line("out_time_us=2500000", &mut out_time_us, &mut speed),
+            None
+        );
+        assert_eq!(out_time_us, Some(2_500_000));
+
+        assert_eq!(
+            parse_ffmpeg_native_progress_line("speed= 4.2x", &mut out_time_us, &mut speed),
+            None
+        );
+        assert_eq!(speed.as_deref(), Some("4.2x"));
+
+        assert_eq!(
+            parse_ffmpeg_native_progress_line("speed=N/A", &mut out_time_us, &mut speed),
+            None
+        );
+        assert_eq!(speed, None);
+
+        assert_eq!(
+            parse_ffmpeg_native_progress_line("progress=continue", &mut out_time_us, &mut speed),
+            Some(false)
+        );
+        assert_eq!(
+            parse_ffmpeg_native_progress_line("progress=end", &mut out_time_us, &mut speed),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn faststart_and_merge_args_respect_container_size_and_transcode_options() {
+        assert!(should_enable_ffmpeg_faststart(Path::new("out.mp4"), None));
+        assert!(should_enable_ffmpeg_faststart(
+            Path::new("out.MOV"),
+            Some(FFMPEG_FASTSTART_MAX_INPUT_BYTES)
+        ));
+        assert!(!should_enable_ffmpeg_faststart(
+            Path::new("out.mp4"),
+            Some(FFMPEG_FASTSTART_MAX_INPUT_BYTES + 1)
+        ));
+        assert!(!should_enable_ffmpeg_faststart(
+            Path::new("out.mkv"),
+            Some(1024)
+        ));
+
+        let copy_args = build_ffmpeg_native_merge_args(
+            Path::new("v.mp4"),
+            Path::new("a.m4a"),
+            Path::new("out.mp4"),
+            false,
+            true,
+        );
+        assert!(copy_args.contains(&"copy".to_string()));
+        assert!(copy_args.contains(&"+faststart".to_string()));
+        assert!(!copy_args.contains(&"aac".to_string()));
+
+        let aac_args = build_ffmpeg_native_merge_args(
+            Path::new("v.mp4"),
+            Path::new("a.opus"),
+            Path::new("out.mp4"),
+            true,
+            false,
+        );
+        assert!(aac_args.contains(&"aac".to_string()));
+        assert!(aac_args.contains(&"256k".to_string()));
+        assert!(!aac_args.contains(&"+faststart".to_string()));
+    }
+
+    #[test]
+    fn container_fallback_eta_speed_and_error_formatting() {
+        assert!(!should_try_ffmpeg_container_fallback("No space left on device"));
+        assert!(!should_try_ffmpeg_container_fallback("Permission denied"));
+        assert!(!should_try_ffmpeg_container_fallback("Invalid data found when processing input"));
+        assert!(!should_try_ffmpeg_container_fallback("磁盘空间不足"));
+        assert!(should_try_ffmpeg_container_fallback("Could not find tag for codec opus in stream #1"));
+
+        assert_eq!(format_eta_seconds(59), "00:59");
+        assert_eq!(format_eta_seconds(3599), "59:59");
+        assert_eq!(format_eta_seconds(3600), "01:00:00");
+        assert_eq!(format_download_speed_bytes(512), "512 B");
+        assert_eq!(format_download_speed_bytes(2048), "2.0 KB");
+        assert_eq!(format_download_speed_bytes(150 * 1024 * 1024), "150 MB");
+
+        assert_eq!(build_ffmpeg_merge_failure_message(&[]), "音视频合并失败");
+        assert_eq!(
+            build_ffmpeg_merge_failure_message(&["err1".to_string(), "err2".to_string()]),
+            "音视频合并失败: err1 | err2"
+        );
+        assert_eq!(normalize_ffmpeg_merge_error_line("????"), None);
+        assert_eq!(normalize_ffmpeg_merge_error_line("frame=123 fps=30"), None);
+    }
+
+    #[test]
+    fn collect_ffmpeg_merge_errors_dedupes_and_caps_at_three() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let log = "info line\nError opening input\nError opening input\nPermission denied\nFailed to open output\nInvalid argument extra\n";
+            let errors = collect_ffmpeg_merge_errors_from_reader(Cursor::new(log.as_bytes())).await;
+            assert_eq!(errors.len(), 3);
+            assert_eq!(errors[0], "Error opening input");
+            assert_eq!(errors[1], "Permission denied");
+            assert_eq!(errors[2], "Failed to open output");
+        });
+    }
+}

@@ -92,9 +92,11 @@ pub(super) async fn build_yt_dlp_download_command(
         command.arg("--no-playlist");
     }
 
-    let has_custom_format = extra_args_tokens
-        .iter()
-        .any(|arg| matches!(arg.as_str(), "-f" | "--format"));
+    let has_custom_format = extra_args_tokens.iter().any(|arg| {
+        matches!(arg.as_str(), "-f" | "--format")
+            || arg.starts_with("--format=")
+            || (arg.starts_with("-f") && arg.len() > 2)
+    });
 
     let native_audio_convert_target = if request.media_mode == "audio" && !has_custom_format {
         let audio_format = normalize_audio_extract_format(request.selected_container.as_deref());
@@ -345,6 +347,49 @@ mod tests {
             let args = collect_args(&prepared.command);
             assert!(args.contains(&"after_move:FILE: %(filepath)s".to_string()));
             assert!(!args.contains(&"-x".to_string()));
+        });
+    }
+
+    #[test]
+    fn build_yt_dlp_download_command_native_merge_and_runtime_speed_limit() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let store = DownloadStore::default();
+            *store.runtime_config.runtime_speed_limit.lock().await = Some("limit_10mbps".to_string());
+            let url = "https://www.youtube.com/watch?v=abc12345678";
+            let task = make_task(url);
+            let request = DownloadRequest {
+                url: url.to_string(),
+                media_mode: "av".to_string(),
+                selected_container: Some("mp4".to_string()),
+                download_thumbnail: true,
+                speed_limit: Some("limit_100mbps".to_string()),
+                ..Default::default()
+            };
+
+            let prepared = build_yt_dlp_download_command(
+                &store,
+                &task,
+                &request,
+                "%(title)s.%(ext)s",
+                "bestvideo+bestaudio",
+                Some("137+140"),
+                true,
+                false,
+            )
+            .await;
+
+            assert_eq!(prepared.native_audio_convert_target, None);
+            let args = collect_args(&prepared.command);
+            // Native merge omits --merge-output-format and --write-thumbnail
+            assert!(!args.contains(&"--merge-output-format".to_string()));
+            assert!(!args.contains(&"--write-thumbnail".to_string()));
+            // Runtime speed limit (10Mbps -> 1_250_000 bytes/s) overrides request speed_limit
+            assert!(args.contains(&"--limit-rate".to_string()));
+            assert!(args.contains(&"1250000".to_string()));
         });
     }
 }

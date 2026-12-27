@@ -125,9 +125,9 @@ pub(in crate::app) fn clean_title(value: &str) -> String {
 ///
 /// 仅在 Windows 平台生效：为命令设置 `CREATE_NO_WINDOW` 创建标志，
 /// 防止子进程弹出一个可见的控制台窗口。其他平台无额外操作。
-pub(in crate::app) fn configure_background_command(command: &mut Command) {
+pub(in crate::app) fn configure_background_command(_command: &mut Command) {
     #[cfg(target_os = "windows")]
-    command.creation_flags(CREATE_NO_WINDOW);
+    _command.creation_flags(CREATE_NO_WINDOW);
 }
 
 /// 根据下载任务信息构建输出文件名模板。
@@ -308,9 +308,21 @@ pub(in crate::app) fn parse_progress(line: &str) -> Option<(f64, Option<String>,
     }
 
     if eta.is_none() {
-        if let Some(idx) = line.find("ETA") {
-            eta = normalize_progress_eta(&line[idx + 3..])
-                .or_else(|| Some(line[idx + 3..].trim().to_string()));
+        let bytes = line.as_bytes();
+        let mut search_from = 0;
+        while let Some(rel) = line[search_from..].find("ETA") {
+            let idx = search_from + rel;
+            let before_ok = idx == 0 || !bytes[idx - 1].is_ascii_alphanumeric();
+            let after_idx = idx + 3;
+            let after_ok = after_idx >= bytes.len()
+                || bytes[after_idx].is_ascii_whitespace()
+                || bytes[after_idx] == b':';
+            if before_ok && after_ok {
+                let tail = line[after_idx..].trim_start_matches([':', ' ', '\t']);
+                eta = normalize_progress_eta(tail).or_else(|| Some(tail.trim().to_string()));
+                break;
+            }
+            search_from = after_idx;
         }
     }
 
@@ -396,5 +408,11 @@ mod tests {
             split_shell_like("--proxy \"http://127.0.0.1:7890\" --user-agent 'My Agent' --no-part"),
             vec!["--proxy", "http://127.0.0.1:7890", "--user-agent", "My Agent", "--no-part"]
         );
+    }
+
+    #[test]
+    fn parse_progress_ignores_metadata_word_for_eta() {
+        let parsed = parse_progress("[download]  50.0% of 10.00MiB METADATA").expect("progress");
+        assert_eq!(parsed.2, None);
     }
 }

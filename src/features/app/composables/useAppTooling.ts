@@ -278,9 +278,10 @@ export function useAppTooling(options: UseAppToolingOptions) {
         Object.assign(target, info, {
           displayName: `yt-dlp ${channel}`,
           checking: false,
-          updating: false
+          updating: false,
+          progress: 100,
+          progressMessage: "更新完成"
         });
-        applyToolUpdateProgress(target, 100, "更新完成");
         actionMessage.value = `yt-dlp ${channel} 已更新`;
         appendLog?.(`yt-dlp ${channel} 已更新到 ${target.latestVersion || "最新版本"}`);
         await refreshYtDlpEnvironment();
@@ -690,6 +691,10 @@ export function useAppTooling(options: UseAppToolingOptions) {
   }
 
   onMounted(() => {
+    let unmounted = false;
+    appUnlisteners.push(() => {
+      unmounted = true;
+    });
     void restoreYoutubeCookieSource();
 
     void listen<ToolUpdateProgressEvent>("tool-update://progress", (event) => {
@@ -707,10 +712,13 @@ export function useAppTooling(options: UseAppToolingOptions) {
       const target = channel === "stable" ? ytDlpStableUpdate.value : ytDlpNightlyUpdate.value;
       applyToolUpdateProgress(target, event.payload.progress, event.payload.message);
     }).then((unlisten) => {
+      if (unmounted) {
+        unlisten();
+        return;
+      }
       appUnlisteners.push(unlisten);
     });
 
-    let unmounted = false;
     void (async () => {
       try {
         settings.updateMirror = await getToolUpdateMirror();
@@ -732,9 +740,6 @@ export function useAppTooling(options: UseAppToolingOptions) {
         ]);
       }, 1500);
     })();
-    appUnlisteners.push(() => {
-      unmounted = true;
-    });
   });
 
   onBeforeUnmount(() => {

@@ -213,6 +213,11 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
     updateDialogCollectionEntrySelection(id, checked, url);
   }
 
+  /** 批量更新多个合集条目的勾选状态（单次状态更新与 IPC 同步）。 */
+  function handleDialogCollectionEntriesChange(id: string, checked: boolean, entryKeys: string[]) {
+    updateDialogCollectionEntriesSelection(id, checked, entryKeys);
+  }
+
   /** 更新合集全选状态并同步选中列表。 */
   function updateDialogCollectionSelectAll(id: string, checked: boolean) {
     updateDialogItem(id, (current) => ({
@@ -227,23 +232,38 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
     }
   }
 
-  /** 更新单个合集条目的选中状态。 */
-  function updateDialogCollectionEntrySelection(id: string, checked: boolean, entryKey: string) {
+  /** 批量更新多个合集条目的选中状态（O(N) Set 运算 + 单次同步）。 */
+  function updateDialogCollectionEntriesSelection(id: string, checked: boolean, entryKeys: string[]) {
+    if (!entryKeys.length) {
+      return;
+    }
+    const targetKeys = new Set(entryKeys);
     updateDialogItem(id, (current) => {
-      const nextSelected = checked
-        ? current.selectedCollectionUrls.includes(entryKey)
-          ? current.selectedCollectionUrls
-          : [...current.selectedCollectionUrls, entryKey]
-        : current.selectedCollectionUrls.filter((item) => item !== entryKey);
+      const selectedSet = new Set(current.selectedCollectionUrls);
+      if (checked) {
+        for (const key of targetKeys) {
+          selectedSet.add(key);
+        }
+      } else {
+        for (const key of targetKeys) {
+          selectedSet.delete(key);
+        }
+      }
+      const nextSelected = [...selectedSet];
 
       return {
         ...current,
         selectedCollectionUrls: nextSelected,
         collectionSelectAll: current.collectionEntries.length > 0
-          && current.collectionEntries.every((entry) => nextSelected.includes(collectionEntrySelectionKey(entry)))
+          && current.collectionEntries.every((entry) => selectedSet.has(collectionEntrySelectionKey(entry)))
       };
     });
     scheduleCollectionSelectionPreviewSync(id);
+  }
+
+  /** 更新单个合集条目的选中状态。 */
+  function updateDialogCollectionEntrySelection(id: string, checked: boolean, entryKey: string) {
+    updateDialogCollectionEntriesSelection(id, checked, [entryKey]);
   }
 
   /** 处理独立下载窗口发回的用户操作事件。 */
@@ -332,8 +352,10 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
     updateDialogSubtitleValue,
     handleDialogCollectionSelectAllChange,
     handleDialogCollectionEntryChange,
+    handleDialogCollectionEntriesChange,
     updateDialogCollectionSelectAll,
     updateDialogCollectionEntrySelection,
+    updateDialogCollectionEntriesSelection,
     handleDownloadDialogWindowAction
   };
 }

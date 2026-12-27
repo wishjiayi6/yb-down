@@ -29,6 +29,7 @@ export interface UseDownloadDialogCollectionGroupingOptions {
   isBilibiliBangumiSpaceSource: ComputedRef<boolean>;
   isBilibiliPugvSpaceSource: ComputedRef<boolean>;
   onCollectionEntryChange: (event: Event, url: string) => void;
+  onCollectionEntriesChange?: (checked: boolean, entryKeys: string[]) => void;
 }
 
 export function formatCollectionProgressSummary(params: {
@@ -224,6 +225,9 @@ export function useDownloadDialogCollectionGrouping(
   });
 
   const bilibiliSpaceGroupedCollections = computed(() => {
+    if (!options.isBilibiliSpaceSource.value || options.isBilibiliFavoriteSource.value) {
+      return { normalGroup: null, allCollectionsGroup: null, allSeriesGroup: null };
+    }
     const normalEntries: VideoPreviewEntry[] = [];
     const collectionGroups = new Map<string, CollectionEntryGroup>();
     const seriesGroups = new Map<string, CollectionEntryGroup>();
@@ -285,6 +289,13 @@ export function useDownloadDialogCollectionGrouping(
   });
 
   const bilibiliFavoriteGroupedCollections = computed<BilibiliFavoriteFolderGroup[]>(() => {
+    if (
+      !options.isBilibiliFavoriteSource.value
+      && !options.isBilibiliPugvSpaceSource.value
+      && !options.isBilibiliBangumiSpaceSource.value
+    ) {
+      return [];
+    }
     const folderGroups = new Map<string, {
       key: string;
       title: string;
@@ -372,6 +383,9 @@ export function useDownloadDialogCollectionGrouping(
   });
 
   const youtubeChannelGroupedCollections = computed(() => {
+    if (!options.isYoutubeChannelSource.value) {
+      return { normalGroups: [], allPlaylistsGroup: null };
+    }
     const normalGroups = new Map<string, CollectionEntryGroup>();
     const playlistGroups = new Map<string, CollectionEntryGroup>();
 
@@ -575,19 +589,32 @@ export function useDownloadDialogCollectionGrouping(
     return group.groups.filter((item) => isCollectionGroupSelected(item)).length;
   }
 
-  function handleCollectionGroupSelectAll(group: CollectionEntryGroup, checked: boolean) {
-    for (const entry of group.entries) {
+  function applyBatchEntrySelection(entryKeys: string[], checked: boolean) {
+    if (!entryKeys.length) {
+      return;
+    }
+    if (options.onCollectionEntriesChange) {
+      options.onCollectionEntriesChange(checked, entryKeys);
+      return;
+    }
+    for (const entryKey of entryKeys) {
       options.onCollectionEntryChange(
         { target: { checked } } as unknown as Event,
-        collectionEntrySelectionKey(entry)
+        entryKey
       );
     }
   }
 
+  function handleCollectionGroupSelectAll(group: CollectionEntryGroup, checked: boolean) {
+    const entryKeys = group.entries.map((entry) => collectionEntrySelectionKey(entry));
+    applyBatchEntrySelection(entryKeys, checked);
+  }
+
   function handleCollectionParentGroupSelectAll(group: CollectionEntryParentGroup, checked: boolean) {
-    for (const childGroup of group.groups) {
-      handleCollectionGroupSelectAll(childGroup, checked);
-    }
+    const entryKeys = group.groups.flatMap((childGroup) => (
+      childGroup.entries.map((entry) => collectionEntrySelectionKey(entry))
+    ));
+    applyBatchEntrySelection(entryKeys, checked);
   }
 
   function isFavoriteFolderSelected(group: BilibiliFavoriteFolderGroup) {
@@ -603,15 +630,25 @@ export function useDownloadDialogCollectionGrouping(
   }
 
   function handleFavoriteFolderSelectAll(group: BilibiliFavoriteFolderGroup, checked: boolean) {
+    const entryKeys: string[] = [];
     if (group.normalGroup) {
-      handleCollectionGroupSelectAll(group.normalGroup, checked);
+      entryKeys.push(...group.normalGroup.entries.map((entry) => collectionEntrySelectionKey(entry)));
     }
     if (group.allCollectionsGroup) {
-      handleCollectionParentGroupSelectAll(group.allCollectionsGroup, checked);
+      entryKeys.push(
+        ...group.allCollectionsGroup.groups.flatMap((childGroup) => (
+          childGroup.entries.map((entry) => collectionEntrySelectionKey(entry))
+        ))
+      );
     }
     if (group.allSeriesGroup) {
-      handleCollectionParentGroupSelectAll(group.allSeriesGroup, checked);
+      entryKeys.push(
+        ...group.allSeriesGroup.groups.flatMap((childGroup) => (
+          childGroup.entries.map((entry) => collectionEntrySelectionKey(entry))
+        ))
+      );
     }
+    applyBatchEntrySelection(entryKeys, checked);
   }
 
   return {

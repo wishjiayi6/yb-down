@@ -188,6 +188,7 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
         profile: profile?.trim() || undefined
       });
       if (auth.loggedIn) {
+        invalidatePendingBiliAuthRefresh();
         biliAuthStatus.value = auth;
         settings.biliCookieMode = "browser";
         settings.biliCookiesFile = await getBiliCookieFilePath();
@@ -378,8 +379,15 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
           biliQrLogin.message = result.message;
 
           if (result.status === "confirmed" && result.auth) {
+            invalidatePendingBiliAuthRefresh();
             biliAuthStatus.value = result.auth;
             settings.biliCookiesFromBrowser = "";
+            settings.biliCookiesFromBrowserProfile = "";
+            try {
+              settings.biliCookiesFile = await getBiliCookieFilePath();
+            } catch {
+              // Ignore path lookup errors after successful QR login.
+            }
             stopBiliQrPolling();
           } else if (result.status === "expired") {
             stopBiliQrPolling();
@@ -477,6 +485,7 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
 
     biliSmsForm.sending = true;
     biliSmsForm.message = "";
+    const smsSendSeq = biliAuthRefreshSeq;
 
     try {
       const normalizedCountryCode = biliSmsForm.countryCode.trim().replace(/^\+/, "") || "86";
@@ -488,17 +497,26 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
         validate: biliSmsForm.validate,
         seccode: biliSmsForm.seccode
       });
+      if (smsSendSeq !== biliAuthRefreshSeq) {
+        return;
+      }
       biliSmsForm.captchaKey = result.captchaKey;
       biliSmsForm.validate = "";
       biliSmsForm.seccode = "";
       biliSmsForm.message = result.message;
       startBiliSmsCooldown(60);
     } catch (error) {
+      if (smsSendSeq !== biliAuthRefreshSeq) {
+        return;
+      }
       const errorMessage = String(error);
       // 极验凭证为一次性使用，失败后自动刷新极验参数，避免重复提交已失效凭证。
       biliSmsForm.validate = "";
       biliSmsForm.seccode = "";
       await prepareBiliSmsLogin();
+      if (smsSendSeq !== biliAuthRefreshSeq) {
+        return;
+      }
       biliSmsForm.message = errorMessage;
     } finally {
       biliSmsForm.sending = false;
@@ -530,12 +548,14 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
 
     try {
       const normalizedCountryCode = biliSmsForm.countryCode.trim().replace(/^\+/, "") || "86";
-      biliAuthStatus.value = await loginBiliWithSmsCommand({
+      const auth = await loginBiliWithSmsCommand({
         phone,
         countryCode: normalizedCountryCode,
         code,
         captchaKey: biliSmsForm.captchaKey
       });
+      invalidatePendingBiliAuthRefresh();
+      biliAuthStatus.value = auth;
       settings.biliCookiesFromBrowser = "";
       settings.biliCookiesFromBrowserProfile = "";
       try {

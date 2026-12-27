@@ -68,40 +68,56 @@ export function useDownloaderTaskStore(options: UseDownloaderTaskStoreOptions) {
   } = options;
 
   const deletedTaskIds = new Set<string>();
-  const finishedTaskIds = new Set<string>();
   const terminalTaskStatusById = new Map<string, TerminalTaskStatus>();
   let terminalRefreshQueued = false;
   let terminalRefreshLoopRunning = false;
+  let terminalRefreshTimerId: ReturnType<typeof setTimeout> | null = null;
+  let terminalRefreshDisposed = false;
 
   function markTerminalTaskStatus(id: string, status: TerminalTaskStatus) {
     terminalTaskStatusById.set(id, status);
-    if (status === "finished") {
-      finishedTaskIds.add(id);
-      return;
-    }
-    finishedTaskIds.delete(id);
   }
 
   function clearTerminalTaskStatus(id: string) {
     terminalTaskStatusById.delete(id);
-    finishedTaskIds.delete(id);
   }
 
   function clearTaskTerminalState(id: string) {
     clearTerminalTaskStatus(id);
   }
 
+  function stopTerminalStateRefresh() {
+    terminalRefreshDisposed = true;
+    terminalRefreshQueued = false;
+    if (terminalRefreshTimerId !== null) {
+      clearTimeout(terminalRefreshTimerId);
+      terminalRefreshTimerId = null;
+    }
+  }
+
   async function runTerminalStateRefreshLoop() {
-    if (terminalRefreshLoopRunning) {
+    if (terminalRefreshLoopRunning || terminalRefreshDisposed) {
       return;
     }
 
     terminalRefreshLoopRunning = true;
     try {
-      while (terminalRefreshQueued) {
+      while (terminalRefreshQueued && !terminalRefreshDisposed) {
         terminalRefreshQueued = false;
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        await refreshHistory();
+        await new Promise<void>((resolve) => {
+          terminalRefreshTimerId = setTimeout(() => {
+            terminalRefreshTimerId = null;
+            resolve();
+          }, 300);
+        });
+        if (terminalRefreshDisposed) {
+          break;
+        }
+        try {
+          await refreshHistory();
+        } catch {
+          // Ignore transient refresh errors during teardown or IPC failures.
+        }
       }
     } finally {
       terminalRefreshLoopRunning = false;
@@ -110,6 +126,9 @@ export function useDownloaderTaskStore(options: UseDownloaderTaskStoreOptions) {
 
   function scheduleTerminalStateRefresh(taskId: string, status: "finished" | "failed" | "cancelled") {
     const _ = { taskId, status };
+    if (terminalRefreshDisposed) {
+      return;
+    }
     terminalRefreshQueued = true;
     void runTerminalStateRefreshLoop();
   }
@@ -182,13 +201,6 @@ export function useDownloaderTaskStore(options: UseDownloaderTaskStoreOptions) {
           && !snapshotFinishedIds.has(item.id)
       )
       .map((item) => normalizeTaskElapsedSeconds(item));
-    finishedTaskIds.clear();
-    for (const item of snapshotItems) {
-      finishedTaskIds.add(item.id);
-    }
-    for (const item of localFinishedItems) {
-      finishedTaskIds.add(item.id);
-    }
     replaceCompletedHistory([...snapshotItems, ...localFinishedItems]);
   }
 
@@ -535,9 +547,6 @@ function hasTransferActuallyStarted(
   /** 从后端重新拉取任务历史并同步选中状态。 */
   async function refreshHistory() {
     const seq = ++refreshHistorySeq;
-    const previousActiveById = new Map(activeTasks.value.map((item) => [item.id, item]));
-    const previousHistoryById = new Map(history.value.map((item) => [item.id, item]));
-    const previousCompletedHistoryById = new Map(completedHistory.value.map((item) => [item.id, item]));
     const [activeSnapshot, historySnapshot, completedHistorySnapshot] = await Promise.all([
       getActiveDownloads(),
       getHistory(),
@@ -546,6 +555,10 @@ function hasTransferActuallyStarted(
     if (seq !== refreshHistorySeq) {
       return;
     }
+    // 在 await 返回之后再捕获当前内存快照，避免覆盖请求在途期间到达的进度或状态更新。
+    const previousActiveById = new Map(activeTasks.value.map((item) => [item.id, item]));
+    const previousHistoryById = new Map(history.value.map((item) => [item.id, item]));
+    const previousCompletedHistoryById = new Map(completedHistory.value.map((item) => [item.id, item]));
     const rawSnapshotIds = new Set<string>([
       ...activeSnapshot.map((item) => item.id),
       ...historySnapshot.map((item) => item.id),
@@ -587,6 +600,7 @@ function hasTransferActuallyStarted(
   function markDeletedTaskIds(ids: string[]) {
     for (const id of ids) {
       deletedTaskIds.add(id);
+      clearTerminalTaskStatus(id);
     }
   }
 
@@ -899,9 +913,7 @@ function hasTransferActuallyStarted(
           elapsedSecondsUpdatedAt: nextElapsedSecondsUpdatedAt,
           downloadElapsedSeconds: nextDownloadElapsedSeconds,
           videoDownloadElapsedSeconds: nextVideoDownloadElapsedSeconds,
-          finishedAt: nextStatus === "finished"
-            ? (payload.finishedAt ?? activeTasks.value[existingIndex].finishedAt)
-            : (payload.finishedAt ?? activeTasks.value[existingIndex].finishedAt),
+          finishedAt: payload.finishedAt ?? activeTasks.value[existingIndex].finishedAt,
           outputDir: payload.outputDir ?? activeTasks.value[existingIndex].outputDir,
           url: payload.url ?? activeTasks.value[existingIndex].url
         }
@@ -1016,6 +1028,7 @@ function hasTransferActuallyStarted(
 
   return {
     refreshHistory,
+    stopTerminalStateRefresh,
     markDeletedTaskIds,
     clearTaskTerminalState,
     applyProgress,

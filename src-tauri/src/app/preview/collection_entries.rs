@@ -889,3 +889,61 @@ pub(in crate::app) fn resolve_entry_url(entry: &PlaylistEntry) -> String {
         })
         .unwrap_or_default()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_entry(val: serde_json::Value) -> PlaylistEntry {
+        serde_json::from_value(val).expect("deserialize PlaylistEntry")
+    }
+
+    #[test]
+    fn resolve_entry_url_prioritizes_webpage_original_url_and_expands_ids() {
+        let full = make_entry(serde_json::json!({
+            "webpage_url": "https://www.bilibili.com/video/BV1full",
+            "original_url": "https://www.bilibili.com/video/BV1orig",
+            "url": "BV1url",
+            "id": "BV1id"
+        }));
+        assert_eq!(resolve_entry_url(&full), "https://www.bilibili.com/video/BV1full");
+
+        let bv_id = make_entry(serde_json::json!({ "id": "BV1xx411c7mD" }));
+        assert_eq!(
+            resolve_entry_url(&bv_id),
+            "https://www.bilibili.com/video/BV1xx411c7mD"
+        );
+
+        let av_id = make_entry(serde_json::json!({ "id": "av170001" }));
+        assert_eq!(
+            resolve_entry_url(&av_id),
+            "https://www.bilibili.com/video/av170001"
+        );
+
+        let yt_id = make_entry(serde_json::json!({ "id": "dQw4w9WgXcQ" }));
+        assert_eq!(
+            resolve_entry_url(&yt_id),
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        );
+    }
+
+    #[test]
+    fn parse_duration_value_and_page_marker_index() {
+        assert_eq!(parse_duration_value("1:02:30"), Some(3750));
+        assert_eq!(parse_duration_value("03:45"), Some(225));
+        assert_eq!(parse_duration_value("125.6"), Some(126));
+        assert_eq!(parse_duration_value("invalid"), None);
+        assert_eq!(parse_duration_value(""), None);
+
+        assert!(find_page_marker_index("P1 - Intro").is_some());
+        assert!(find_page_marker_index("p12_Chapter").is_some());
+        assert!(find_page_marker_index("Regular Title").is_none());
+    }
+
+    #[test]
+    fn normalize_collection_entry_title_and_placeholder_detection() {
+        let normalized = normalize_collection_entry_title("P1 - Demo Part").expect("normalized");
+        assert!(normalized.contains("Demo Part"));
+        assert!(is_placeholder_collection_title("BV1xx411c7mD"));
+    }
+}

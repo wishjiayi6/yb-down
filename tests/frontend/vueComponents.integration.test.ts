@@ -144,3 +144,161 @@ test("Vue SFC integration: SpeedSwitchToast renders status toast when message is
   assert.ok(toastHtml.includes('role="status"'));
   assert.ok(toastHtml.includes("已切换下载限速：100Mbps"));
 });
+
+test("Vue SFC integration: TaskContextMenu renders section-specific actions", async () => {
+  const Comp = compileSfcComponent("src/features/progress/components/TaskContextMenu.vue");
+  const noop = () => {};
+
+  const hiddenHtml = await renderToString(
+    Vue.createSSRApp({
+      render: () => Vue.h(Comp, {
+        visible: false,
+        x: 10,
+        y: 20,
+        section: "downloading",
+        showPlayVideo: false,
+        showPauseCurrentTask: true,
+        showResumeCurrentTask: false,
+        onCancel: noop,
+        onCancelAll: noop,
+        onPauseCurrentTask: noop,
+        onResumeCurrentTask: noop,
+        onDelete: noop,
+        onDeleteAll: noop,
+        onPlayVideo: noop,
+        onOpenOutputDir: noop
+      })
+    })
+  );
+  assert.ok(!hiddenHtml.includes("task-context-menu"));
+
+  const parsingHtml = await renderToString(
+    Vue.createSSRApp({
+      render: () => Vue.h(Comp, {
+        visible: true,
+        x: 10,
+        y: 20,
+        section: "parsing",
+        showPlayVideo: false,
+        showPauseCurrentTask: false,
+        showResumeCurrentTask: false,
+        onCancel: noop,
+        onCancelAll: noop,
+        onPauseCurrentTask: noop,
+        onResumeCurrentTask: noop,
+        onDelete: noop,
+        onDeleteAll: noop,
+        onPlayVideo: noop,
+        onOpenOutputDir: noop
+      })
+    })
+  );
+  assert.ok(parsingHtml.includes("取消当前解析"));
+  assert.ok(parsingHtml.includes("取消全部解析"));
+
+  const downloadingHtml = await renderToString(
+    Vue.createSSRApp({
+      render: () => Vue.h(Comp, {
+        visible: true,
+        x: 15,
+        y: 25,
+        section: "downloading",
+        showPlayVideo: false,
+        showPauseCurrentTask: true,
+        showResumeCurrentTask: false,
+        onCancel: noop,
+        onCancelAll: noop,
+        onPauseCurrentTask: noop,
+        onResumeCurrentTask: noop,
+        onDelete: noop,
+        onDeleteAll: noop,
+        onPlayVideo: noop,
+        onOpenOutputDir: noop
+      })
+    })
+  );
+  assert.ok(downloadingHtml.includes("暂停当前任务"));
+  assert.ok(downloadingHtml.includes("打开当前位置"));
+  assert.ok(!downloadingHtml.includes("继续当前任务"));
+});
+
+test("Vue SFC integration: CollectionGroupIcon renders platform-specific SVG variants", async () => {
+  const Comp = compileSfcComponent("src/features/download/components/CollectionGroupIcon.vue");
+  for (const kind of ["home", "video", "collection", "favorite", "bangumi", "course", "yt-home"]) {
+    const html = await renderToString(
+      Vue.createSSRApp({ render: () => Vue.h(Comp, { kind }) })
+    );
+    assert.ok(html.includes(`is-${kind}`), `Expected class is-${kind}`);
+    assert.ok(html.includes("<svg"), `Expected SVG icon for ${kind}`);
+  }
+});
+
+test("Vue SFC integration: ProgressDeleteAndCleanupDialogs renders active dialog states", async () => {
+  const fullPath = path.resolve(process.cwd(), "src/features/progress/components/ProgressDeleteAndCleanupDialogs.vue");
+  const source = fs.readFileSync(fullPath, "utf8");
+  const { descriptor, errors } = parse(source, { filename: fullPath });
+  assert.equal(errors.length, 0);
+  const script = compileScript(descriptor, { id: "ProgressDeleteAndCleanupDialogs.vue", inlineTemplate: false });
+  const template = compileTemplate({
+    source: descriptor.template?.content || "",
+    filename: fullPath,
+    id: "ProgressDeleteAndCleanupDialogs.vue",
+    compilerOptions: { bindingMetadata: script.bindings }
+  });
+  assert.equal(template.errors.length, 0);
+  const transpiled = ts.transpileModule(
+    `${script.content}\n${template.code}\nmodule.exports.default.render = render;`,
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }
+  );
+  const mod: { exports: { default?: Vue.Component } } = { exports: {} };
+  vm.runInNewContext(
+    transpiled.outputText,
+    {
+      module: mod,
+      exports: mod.exports,
+      require(id: string) {
+        if (id === "vue") return Vue;
+        if (id === "../context/progressPageContext") {
+          return {
+            useProgressPageContext: () => ({
+              onOpenCompletedVideo: () => {},
+              onOpenOutputDir: () => {}
+            })
+          };
+        }
+        throw new Error(`Unexpected import: ${id}`);
+      }
+    },
+    { filename: fullPath }
+  );
+  const Comp = mod.exports.default!;
+
+  const html = await renderToString(
+    Vue.createSSRApp({
+      render: () => Vue.h(Comp, {
+        showDeleteAllDownloadingDialog: true,
+        deleteDownloadingSubmitting: true,
+        deleteDownloadingProgress: { deleted: 2, processed: 2, total: 4 },
+        showClearCompletedDialog: false,
+        clearCompletedSubmitting: false,
+        clearCompletedProgress: null,
+        showDeleteFilesDialog: false,
+        deleteDialogTitleEmoji: "",
+        deleteDialogTitle: "",
+        deleteDialogDescription: "",
+        deleteFilesSubmitting: false,
+        deleteFilesProgress: null,
+        deleteFilesFeedback: "",
+        showHistoryCleanupDialog: false,
+        historyCleanupTitleEmoji: "",
+        historyCleanupDescription: "",
+        historyCleanupFeedback: "",
+        historyCleanupSubmitting: false,
+        historyContextMenu: { visible: false, x: 0, y: 0, task: null }
+      })
+    })
+  );
+  assert.ok(html.includes("删除全部下载任务？"));
+  assert.ok(html.includes("已删 2 / 共 4 个视频"));
+  assert.ok(html.includes("width:50%"));
+});

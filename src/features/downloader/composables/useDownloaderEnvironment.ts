@@ -68,42 +68,30 @@ export function useDownloaderEnvironment(options: UseDownloaderEnvironmentOption
    * `checkYtDlp` 被移出启动关键路径，改为界面显示后后台执行。
    */
   async function refreshEnvironment() {
-    try {
-      settings.ytDlpUpdateChannel = await getActiveYtDlpChannel();
-    } catch (_) {
-      settings.ytDlpUpdateChannel = "stable";
-    }
+    const [
+      channelResult,
+      mirrorResult,
+      biliModeResult,
+      biliCollectionModeResult,
+      hardwareAccelsResult,
+      gpuInfosResult
+    ] = await Promise.allSettled([
+      getActiveYtDlpChannel(),
+      getToolUpdateMirror(),
+      getBiliParseMode(),
+      getBiliCollectionParseMode(),
+      getHardwareAccels(),
+      getGpuInfos()
+    ]);
 
-    try {
-      settings.updateMirror = await getToolUpdateMirror();
-    } catch (_) {
-      settings.updateMirror = "cloudflare";
-    }
-
-    try {
-      settings.biliParseMode = await getBiliParseMode();
-    } catch (_) {
-      settings.biliParseMode = "official";
-    }
-
-    try {
-      settings.biliCollectionParseMode = await getBiliCollectionParseMode();
-    } catch (_) {
-      settings.biliCollectionParseMode = "detailed";
-    }
-
-    try {
-      const values = await getHardwareAccels();
-      hardwareAccelOptions.value = buildHardwareAccelOptions(values);
-    } catch (_) {
-      hardwareAccelOptions.value = buildHardwareAccelOptions([]);
-    }
-
-    try {
-      gpuInfos.value = await getGpuInfos();
-    } catch (_) {
-      gpuInfos.value = [];
-    }
+    settings.ytDlpUpdateChannel = channelResult.status === "fulfilled" ? channelResult.value : "stable";
+    settings.updateMirror = mirrorResult.status === "fulfilled" ? mirrorResult.value : "cloudflare";
+    settings.biliParseMode = biliModeResult.status === "fulfilled" ? biliModeResult.value : "official";
+    settings.biliCollectionParseMode = biliCollectionModeResult.status === "fulfilled" ? biliCollectionModeResult.value : "detailed";
+    hardwareAccelOptions.value = buildHardwareAccelOptions(
+      hardwareAccelsResult.status === "fulfilled" ? hardwareAccelsResult.value : []
+    );
+    gpuInfos.value = gpuInfosResult.status === "fulfilled" ? gpuInfosResult.value : [];
 
     if (!hardwareAccelOptions.value.some((item) => item.value === settings.hardwareAccel)) {
       settings.hardwareAccel = "disabled";

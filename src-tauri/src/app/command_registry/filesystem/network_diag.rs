@@ -139,18 +139,16 @@ pub(super) fn summarize_network_diagnostic_detail(value: &str) -> Option<String>
 
 pub(super) async fn probe_bilibili_download_api(
     bvid: &str,
-    request: &NetworkDiagnosticRequest,
+    _request: &NetworkDiagnosticRequest,
 ) -> Result<String, String> {
-    let probe_request = build_network_diagnostic_download_request(request);
-    let builder = reqwest::Client::builder()
+    // B 站下载始终直连，诊断探针同样绕过代理避免误报。
+    let client = reqwest::Client::builder()
+        .no_proxy()
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::limited(5))
         .user_agent(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36",
-        );
-    let client = configure_http_client_builder(builder, &probe_request)
-        .await
-        .map_err(|err| format!("应用代理配置失败: {err}"))?
+        )
         .build()
         .map_err(|err| format!("创建网络检测客户端失败: {err}"))?;
 
@@ -750,5 +748,25 @@ mod tests {
         assert!(err_403.contains("403"));
 
         assert!(classify_youtube_diagnostic_failure("some other error", false).is_none());
+    }
+
+    #[test]
+    fn summarize_detail_and_count_playable_formats() {
+        let long_utf8 = "中".repeat(300);
+        let summary = summarize_network_diagnostic_detail(&format!("line1\n  line2\n{long_utf8}"))
+            .expect("summary");
+        assert!(summary.chars().count() <= 225);
+        assert!(!summary.contains('\n'));
+        assert_eq!(summarize_network_diagnostic_detail("   \n  "), None);
+
+        let json: serde_json::Value = serde_json::json!({
+            "formats": [
+                {"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none"},
+                {"format_id": "137", "ext": "mp4", "vcodec": "avc1", "acodec": "none"},
+                {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a"}
+            ]
+        });
+        let count = count_playable_media_formats_in_yt_dlp_json(&json);
+        assert_eq!(count, 2);
     }
 }

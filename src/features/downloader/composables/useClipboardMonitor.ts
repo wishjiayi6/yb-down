@@ -71,6 +71,17 @@ export function useClipboardMonitor(options: UseClipboardMonitorOptions) {
       const url = extractSupportedClipboardUrl(text);
       if (!clipboardMonitoringActive || sessionId !== clipboardMonitorSession) return;
 
+      const isInternalCopy = Boolean(url && consumeInternalClipboardCopy(url))
+        || consumeInternalClipboardCopy(text);
+      if (isInternalCopy) {
+        if (url) {
+          lastAutoParsedClipboard = url;
+          lastRecordedClipboard = url;
+        }
+        lastClipboardReadError = "";
+        return;
+      }
+
       if (url && url !== lastRecordedClipboard && shouldRecordClipboardHistory(url, getClipboardRecordMode())) {
         recordClipboardHistory(url);
         lastRecordedClipboard = url;
@@ -85,11 +96,6 @@ export function useClipboardMonitor(options: UseClipboardMonitorOptions) {
       lastClipboardReadError = "";
 
       if (!url || url === lastAutoParsedClipboard) {
-        return;
-      }
-
-      if (consumeInternalClipboardCopy(url) || consumeInternalClipboardCopy(text)) {
-        lastAutoParsedClipboard = url;
         return;
       }
 
@@ -131,6 +137,10 @@ export function useClipboardMonitor(options: UseClipboardMonitorOptions) {
       return;
     }
 
+    if (clipboardMonitorTimer !== null) {
+      window.clearInterval(clipboardMonitorTimer);
+      clipboardMonitorTimer = null;
+    }
     void readAndProcessClipboard(sessionId);
     clipboardMonitorTimer = window.setInterval(() => {
       void readAndProcessClipboard(sessionId);

@@ -186,8 +186,10 @@ export function useSettingsThemeDialogs(ctx: UseSettingsThemeDialogsContext) {
   }
 
   function openThemeColorDialog() {
-    previousThemeBackgroundBeforePreview = document.documentElement.dataset.themeBackground;
-    previousThemePaletteBeforePreview = document.documentElement.dataset.themeCustomPalette;
+    if (!themeColorDialogOpen.value) {
+      previousThemeBackgroundBeforePreview = document.documentElement.dataset.themeBackground;
+      previousThemePaletteBeforePreview = document.documentElement.dataset.themeCustomPalette;
+    }
     if (themeColorPresetDraft.value !== props.customThemePreset) {
       suppressNextDraftPreview = true;
       themeColorPresetDraft.value = props.customThemePreset;
@@ -234,6 +236,7 @@ export function useSettingsThemeDialogs(ctx: UseSettingsThemeDialogsContext) {
     const randomIndex = Math.floor(Math.random() * options.length);
     const picked = options[randomIndex];
     if (!picked) return;
+    suppressNextDraftPreview = false;
     themeColorPresetDraft.value = picked.value;
   }
 

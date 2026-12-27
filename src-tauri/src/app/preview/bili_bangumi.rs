@@ -763,3 +763,61 @@ pub(super) async fn fetch_bilibili_bangumi_playurl_async(
     .ok_or_else(|| "B 站剧集播放信息接口未返回有效数据".to_string())?;
     Ok(parse_bilibili_playurl_data(result))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_bilibili_bangumi_locator_parses_ep_ss_and_cheese() {
+        let ep = extract_bilibili_bangumi_locator("https://www.bilibili.com/bangumi/play/ep12345")
+            .expect("ep locator");
+        assert!(matches!(ep.kind, BiliBangumiKind::Bangumi));
+        assert_eq!(ep.ep_id, Some(12345));
+
+        let ss = extract_bilibili_bangumi_locator("https://www.bilibili.com/bangumi/play/ss67890")
+            .expect("ss locator");
+        assert!(matches!(ss.kind, BiliBangumiKind::Bangumi));
+        assert_eq!(ss.season_id, Some(67890));
+
+        let cheese = extract_bilibili_bangumi_locator("https://www.bilibili.com/cheese/play/ep999")
+            .expect("cheese locator");
+        assert!(matches!(cheese.kind, BiliBangumiKind::Cheese));
+        assert_eq!(cheese.ep_id, Some(999));
+
+        assert!(extract_bilibili_bangumi_locator("https://www.bilibili.com/video/BV1xx411c7mD").is_none());
+    }
+
+    #[test]
+    fn normalize_bilibili_access_status_label_and_parse_pgc_season() {
+        assert_eq!(
+            normalize_bilibili_access_status_label("大会员"),
+            Some("会员专享".to_string())
+        );
+        assert_eq!(normalize_bilibili_access_status_label("  "), None);
+
+        let payload = serde_json::json!({
+            "season_id": 100,
+            "title": "Test Season",
+            "episodes": [
+                {
+                    "id": 200,
+                    "aid": 300,
+                    "cid": 400,
+                    "title": "1",
+                    "long_title": "First Ep",
+                    "duration": 180000
+                }
+            ]
+        });
+        let locator = BiliBangumiLocator {
+            kind: BiliBangumiKind::Bangumi,
+            ep_id: Some(200),
+            season_id: Some(100),
+        };
+        let season = parse_bilibili_pgc_season_data(&payload, &locator).expect("parse season");
+        assert_eq!(season.season_id, Some(100));
+        assert_eq!(season.episodes.len(), 1);
+        assert_eq!(season.episodes[0].ep_id, 200);
+    }
+}

@@ -162,12 +162,16 @@ pub(in crate::app) async fn release_network_download_slot(
     store: &DownloadStore,
     id: &str,
 ) -> bool {
-    store
+    let removed = store
         .tasks
         .active_network_transfer_jobs
         .lock()
         .await
-        .remove(id)
+        .remove(id);
+    if removed {
+        store.tasks.slot_notify.notify_waiters();
+    }
+    removed
 }
 
 /// 释放网络下载槽位并立刻触发一次队列调度，让下一个排队视频在前一个视频合并期间就开始下载。
@@ -203,10 +207,12 @@ fn reserve_active_download_job(store: &DownloadStore, id: &str) -> bool {
 
 /// 将指定任务从活跃下载任务集合中移除，确定性释放下载槽位，避免释放未完成前触发调度导致队列卡死。
 pub(in crate::app) async fn release_active_download_job(store: &DownloadStore, id: &str) {
+    store.tasks.waiting_download_jobs.lock().await.remove(id);
     store.tasks.active_network_transfer_jobs.lock().await.remove(id);
     store.tasks.active_download_jobs.lock().await.remove(id);
     store.tasks.progress_emits.lock().await.remove(id);
     store.proc_registry.control_actions.lock().await.remove(id);
+    store.tasks.slot_notify.notify_waiters();
 }
 
 /// 异步确定性重置指定任务的所有作业状态：从待下载队列、活跃解析集合和活跃下载集合中移除。
@@ -217,8 +223,10 @@ pub(super) async fn reset_download_job_state_async(store: &DownloadStore, id: &s
         .await
         .retain(|job| job.task.id != id);
     store.tasks.active_parse_jobs.lock().await.remove(id);
+    store.tasks.waiting_download_jobs.lock().await.remove(id);
     store.tasks.active_network_transfer_jobs.lock().await.remove(id);
     store.tasks.active_download_jobs.lock().await.remove(id);
+    store.tasks.slot_notify.notify_waiters();
 }
 
 /// 立即启动下载作业（跳过队列等待），预留下载槽位后直接启动下载进程。
@@ -361,6 +369,12 @@ fn spawn_download_job_pipeline(
         let _ = update_history_metadata(&store, &prepared_task).await;
         emit_download_progress(&app_handle, &prepared_task);
         let _waiting_slot_guard = WaitingDownloadSlotGuard::enter();
+        store
+            .tasks
+            .waiting_download_jobs
+            .lock()
+            .await
+            .insert(task_id.clone());
         release_active_parse_job(&store, &prepared_task.id).await;
         pump_download_queue(&app_handle, &store);
 
@@ -421,8 +435,17 @@ fn spawn_download_job_pipeline(
                 );
                 waiting_emitted = true;
             }
-            tokio::time::sleep(tokio::time::Duration::from_millis(120)).await;
+            tokio::select! {
+                _ = store.tasks.slot_notify.notified() => {}
+                _ = tokio::time::sleep(tokio::time::Duration::from_millis(250)) => {}
+            }
         }
+        store
+            .tasks
+            .waiting_download_jobs
+            .lock()
+            .await
+            .remove(&task_id);
         drop(_waiting_slot_guard);
 
         if has_paused_control_action(&store, &task_id).await {
@@ -1003,6 +1026,51 @@ mod tests {
             super::release_active_download_job(&store, "t1").await;
             assert!(!store.tasks.active_download_jobs.lock().await.contains("t1"));
             assert_eq!(store.tasks.active_download_jobs.lock().await.len(), 4);
+        });
+    }
+
+    #[test]
+    fn format_user_friendly_download_failure_maps_restricted_content_errors() {
+        let yt = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+        let bili = "https://www.bilibili.com/video/BV1xx411c7mD";
+        let cheese = "https://www.bilibili.com/cheese/play/ep12345";
+
+        assert!(super::format_user_friendly_download_failure("members-only content", yt)
+            .contains("会员专享"));
+        assert!(super::format_user_friendly_download_failure("This video requires payment", yt)
+            .contains("付费专享"));
+        assert!(super::format_user_friendly_download_failure("接口返回失败: 87007", bili)
+            .contains("充电专属"));
+        assert!(super::format_user_friendly_download_failure("访问权限不足 (-10403)", cheese)
+            .contains("付费课程"));
+        assert_eq!(super::format_user_friendly_download_failure("任务已暂停", bili), "任务已暂停");
+        assert_eq!(
+            super::format_user_friendly_download_failure("Network timeout", bili),
+            "Network timeout"
+        );
+    }
+
+    #[test]
+    fn restarting_guard_blocks_slot_reservation_and_reset_clears_all_collections() {
+        let rt = tokio::runtime::Runtime::new().expect("rt");
+        rt.block_on(async {
+            let store = super::DownloadStore::default();
+            *store.runtime_config.runtime_max_concurrent_downloads.lock().await = 1;
+            let req = super::DownloadRequest {
+                url: "https://www.bilibili.com/video/BV1xx411c7mD".to_string(),
+                ..Default::default()
+            };
+
+            let guard = super::RestartingDownloadSlotGuard::enter();
+            assert!(!super::try_reserve_download_slot(&store, "blocked", &req).await);
+            drop(guard);
+            assert!(super::try_reserve_download_slot(&store, "allowed", &req).await);
+
+            store.tasks.active_parse_jobs.lock().await.insert("allowed".to_string());
+            super::reset_download_job_state_async(&store, "allowed").await;
+            assert!(!store.tasks.active_parse_jobs.lock().await.contains("allowed"));
+            assert!(!store.tasks.active_network_transfer_jobs.lock().await.contains("allowed"));
+            assert!(!store.tasks.active_download_jobs.lock().await.contains("allowed"));
         });
     }
 }

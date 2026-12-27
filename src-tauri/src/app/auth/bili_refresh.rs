@@ -88,13 +88,21 @@ async fn save_bili_refresh_token_checked(
     let content = serde_json::to_string_pretty(&state)
         .map_err(|err| format!("序列化 B 站 refresh_token 失败: {err}"))?;
     let target_path = bili_refresh_token_path();
-    let temp_path = target_path.with_extension("json.tmp");
+    let temp_path = target_path.with_extension(format!("json.{}.tmp", uuid::Uuid::new_v4()));
     tokio_fs::write(&temp_path, content)
         .await
         .map_err(|err| format!("写入 B 站 refresh_token 临时文件失败: {err}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&temp_path, std::fs::Permissions::from_mode(0o600));
+    }
     tokio_fs::rename(&temp_path, &target_path)
         .await
-        .map_err(|err| format!("替换 B 站 refresh_token 文件失败: {err}"))?;
+        .map_err(|err| {
+            let _ = std::fs::remove_file(&temp_path);
+            format!("替换 B 站 refresh_token 文件失败: {err}")
+        })?;
     if reset_cooldown {
         LAST_BILI_REFRESH_CHECK_AT.store(0, Ordering::Relaxed);
     }
@@ -144,8 +152,15 @@ pub(super) fn extract_bili_csrf_from_cookie_header(cookie_header: &str) -> Optio
 
 /// 使用 B站官方固定 RSA 公钥对 `refresh_{timestamp_ms}` 做 RSA-OAEP(SHA-256) 加密并转为小写十六进制。
 pub(super) fn compute_bili_correspond_path(timestamp_ms: u64) -> Result<String, String> {
-    let public_key = RsaPublicKey::from_public_key_pem(BILI_CORRESPOND_RSA_PUBLIC_KEY_PEM)
-        .map_err(|err| format!("解析 B 站续期 RSA 公钥失败: {err}"))?;
+    static CACHED_KEY: std::sync::OnceLock<Result<RsaPublicKey, String>> =
+        std::sync::OnceLock::new();
+    let public_key = CACHED_KEY
+        .get_or_init(|| {
+            RsaPublicKey::from_public_key_pem(BILI_CORRESPOND_RSA_PUBLIC_KEY_PEM)
+                .map_err(|err| format!("解析 B 站续期 RSA 公钥失败: {err}"))
+        })
+        .as_ref()
+        .map_err(Clone::clone)?;
     let mut rng = rand::thread_rng();
     let padding = Oaep::new::<Sha256>();
     let plaintext = format!("refresh_{timestamp_ms}");

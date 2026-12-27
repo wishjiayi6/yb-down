@@ -87,6 +87,11 @@ async fn load_tool_version_from_manifest_cache(
 }
 
 async fn save_tool_version_to_cache(cache_key: &str, fingerprint: &str, version: &str) {
+    static MANIFEST_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    let _guard = MANIFEST_LOCK
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await;
     store_tool_version_in_memory_cache(cache_key, fingerprint, version);
     let (fp_key, val_key) = tool_version_cache_keys(cache_key);
     let mut manifest = load_tool_manifest_async().await;

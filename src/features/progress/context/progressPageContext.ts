@@ -108,6 +108,8 @@ export interface ProgressPageContext {
   onDeleteHistoryTaskFilesAndRecord: (id: string) => void | Promise<void>;
   onClearAllHistory: () => void | Promise<void>;
   onRefreshHistory: () => void | Promise<void>;
+  onMarkDeletedTaskIds?: (ids: string[]) => void;
+  onClearCompletedTasks?: () => void;
   onOpenOutputDir: (path?: string) => void;
   onOpenCompletedVideo: (task: DownloadTask) => void;
 }

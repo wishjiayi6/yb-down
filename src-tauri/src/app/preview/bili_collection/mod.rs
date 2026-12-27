@@ -22,6 +22,7 @@ mod space_series;
 mod favorite;
 mod space_stream;
 use followed::*;
+#[cfg(target_os = "windows")]
 use followed_webview::*;
 use followed::extract_bilibili_favorite_locator;
 pub(super) use followed::resolve_bilibili_followed_collection_yt_dlp_target_url_async;
@@ -931,10 +932,11 @@ pub(super) fn should_use_bilibili_favorite_yt_dlp(request: &DownloadRequest) -> 
     ) && matches!(request.bili_parse_mode.as_deref(), Some("yt-dlp"))
 }
 
-/// 判断是否应使用 B 站 UP 空间官方 API 解析。
+/// 判断是否应使用 B 站 UP 空间官方 API 解析（排除显式选择 yt-dlp 模式）。
 pub(super) fn should_use_bilibili_space_api(request: &DownloadRequest) -> bool {
     extract_bilibili_space_locator(&request.url).is_some()
         && !extract_bilibili_favorite_locator(&request.url).is_some()
+        && !matches!(request.bili_parse_mode.as_deref(), Some("yt-dlp"))
 }
 
 /// 判断是否应使用 `yt-dlp` 解析 B 站 UP 空间，要求 URL 为空间页且解析模式为 `yt-dlp`。
@@ -942,5 +944,34 @@ pub(super) fn should_use_bilibili_space_yt_dlp(request: &DownloadRequest) -> boo
     extract_bilibili_space_locator(&request.url).is_some()
         && !extract_bilibili_favorite_locator(&request.url).is_some()
         && matches!(request.bili_parse_mode.as_deref(), Some("yt-dlp"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_bilibili_space_and_favorite_routing() {
+        let loc = extract_bilibili_space_locator("https://space.bilibili.com/123456/video")
+            .expect("space locator");
+        assert_eq!(loc.mid, 123456);
+        assert!(extract_bilibili_space_locator("https://space.bilibili.com/123456/pugv").is_none());
+        assert!(extract_bilibili_space_locator("https://space.bilibili.com/123456/bangumi").is_none());
+
+        let fav_req = DownloadRequest {
+            url: "https://space.bilibili.com/123/favlist?fid=456".to_string(),
+            bili_parse_mode: Some("official".to_string()),
+            ..Default::default()
+        };
+        assert!(should_use_bilibili_favorite_api(&fav_req));
+        assert!(!should_use_bilibili_favorite_yt_dlp(&fav_req));
+
+        let space_yt_dlp_req = DownloadRequest {
+            url: "https://space.bilibili.com/123456/video".to_string(),
+            bili_parse_mode: Some("yt-dlp".to_string()),
+            ..Default::default()
+        };
+        assert!(!should_use_bilibili_space_api(&space_yt_dlp_req));
+    }
 }
 

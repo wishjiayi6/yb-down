@@ -24,6 +24,7 @@ function isEditableContextMenuTarget(target: EventTarget | null): boolean {
 interface UseDownloaderLifecycleOptions {
   hideContextMenu: () => void;
   stopClipboardMonitoring: () => void;
+  stopTerminalStateRefresh?: () => void;
   cleanupAuth: () => void;
   appendLog: (line: string) => void;
   refreshEnvironment: () => Promise<void>;
@@ -52,6 +53,7 @@ export function useDownloaderLifecycle(options: UseDownloaderLifecycleOptions) {
   const {
     hideContextMenu,
     stopClipboardMonitoring,
+    stopTerminalStateRefresh,
     cleanupAuth,
     appendLog,
     refreshEnvironment,
@@ -70,6 +72,15 @@ export function useDownloaderLifecycle(options: UseDownloaderLifecycleOptions) {
 
   const unlisteners: UnlistenFn[] = [];
   let startupYtDlpCheckTimer: number | null = null;
+  let unmounted = false;
+
+  function registerUnlistener(unlisten: UnlistenFn) {
+    if (unmounted) {
+      unlisten();
+      return;
+    }
+    unlisteners.push(unlisten);
+  }
 
   function handleGlobalContextMenu(event: MouseEvent) {
     if (event.defaultPrevented) {
@@ -85,59 +96,63 @@ export function useDownloaderLifecycle(options: UseDownloaderLifecycleOptions) {
     window.addEventListener("click", hideContextMenu);
     window.addEventListener("contextmenu", handleGlobalContextMenu);
 
-    unlisteners.push(
+    registerUnlistener(
       await listen(HISTORY_LOADED_EVENT, () => {
         void refreshHistory();
       })
     );
 
-    unlisteners.push(
+    registerUnlistener(
       await listen<ProgressPayload>("download://progress", (event) => {
         onDownloadProgress(event.payload);
       })
     );
 
-    unlisteners.push(
+    registerUnlistener(
       await listen<CollectionEntryEvent>("collection://entry", (event) => {
         onCollectionEntry(event.payload);
       })
     );
 
-    unlisteners.push(
+    registerUnlistener(
       await listen<CollectionProgressEvent>("collection://progress", (event) => {
         onCollectionProgress(event.payload);
       })
     );
 
-    unlisteners.push(
+    registerUnlistener(
       await listen<CollectionDoneEvent>("collection://done", (event) => {
         onCollectionDone(event.payload);
       })
     );
 
-    unlisteners.push(
+    registerUnlistener(
       await listen<CollectionErrorEvent>("collection://error", (event) => {
         onCollectionError(event.payload);
       })
     );
 
-    unlisteners.push(
+    registerUnlistener(
       await listen<PreviewProgressEvent>("preview://progress", (event) => {
         onPreviewProgress(event.payload);
       })
     );
 
-    unlisteners.push(
+    registerUnlistener(
       await listen<PreviewDoneEvent>("preview://done", (event) => {
         onPreviewDone(event.payload);
       })
     );
 
-    unlisteners.push(
+    registerUnlistener(
       await listen<PreviewErrorEvent>("preview://error", (event) => {
         onPreviewError(event.payload);
       })
     );
+
+    if (unmounted) {
+      return;
+    }
 
     await Promise.allSettled([
       refreshEnvironment(),
@@ -145,21 +160,31 @@ export function useDownloaderLifecycle(options: UseDownloaderLifecycleOptions) {
       refreshHistory()
     ]);
 
+    if (unmounted) {
+      return;
+    }
+
     startupYtDlpCheckTimer = window.setTimeout(() => {
       startupYtDlpCheckTimer = null;
+      if (unmounted) {
+        return;
+      }
       void refreshYtDlpEnvironment();
     }, 0);
   });
 
   onBeforeUnmount(() => {
+    unmounted = true;
     if (startupYtDlpCheckTimer !== null) {
       window.clearTimeout(startupYtDlpCheckTimer);
       startupYtDlpCheckTimer = null;
     }
+    stopTerminalStateRefresh?.();
     stopClipboardMonitoring();
     cleanupAuth();
     window.removeEventListener("click", hideContextMenu);
     window.removeEventListener("contextmenu", handleGlobalContextMenu);
     unlisteners.forEach((unlisten) => unlisten());
+    unlisteners.length = 0;
   });
 }

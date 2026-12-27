@@ -58,17 +58,9 @@ async fn try_lock_with_retry<'a, T>(
     mutex: &'a AsyncMutex<T>,
     busy_message: &str,
 ) -> Result<tokio::sync::MutexGuard<'a, T>, String> {
-    const MAX_ATTEMPTS: usize = 100;
-    const RETRY_DELAY_MS: u64 = 5;
-
-    for _ in 0..MAX_ATTEMPTS {
-        if let Ok(guard) = mutex.try_lock() {
-            return Ok(guard);
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(RETRY_DELAY_MS)).await;
-    }
-
-    Err(busy_message.to_string())
+    tokio::time::timeout(std::time::Duration::from_millis(500), mutex.lock())
+        .await
+        .map_err(|_| busy_message.to_string())
 }
 
 /// 规范化 yt-dlp 频道值，确保其为合法值。
@@ -531,9 +523,14 @@ pub(super) async fn save_tool_manifest_async(
     let path = tool_manifest_file_async().await?;
     let content = serde_json::to_string_pretty(manifest)
         .map_err(|err| format!("序列化工具版本记录失败: {err}"))?;
-    tokio::fs::write(path, content)
+    let temp_path = path.with_extension(format!("json.{}.tmp", uuid::Uuid::new_v4()));
+    tokio::fs::write(&temp_path, content)
         .await
-        .map_err(|err| format!("写入工具版本记录失败: {err}"))
+        .map_err(|err| format!("写入工具版本临时记录失败: {err}"))?;
+    tokio::fs::rename(&temp_path, &path).await.map_err(|err| {
+        let _ = std::fs::remove_file(&temp_path);
+        format!("替换工具版本记录失败: {err}")
+    })
 }
 
 /// 异步从本地工具版本清单中重新加载并更新 yt-dlp 激活频道缓存。

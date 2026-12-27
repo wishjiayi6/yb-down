@@ -528,7 +528,11 @@ pub(super) fn should_attempt_youtube_direct_fast_path(
     // 用户显式传了自定义 -f / --format 时交回原生 yt-dlp
     if let Some(extra) = request.extra_args.as_deref() {
         let tokens = split_shell_like(extra);
-        if tokens.iter().any(|arg| matches!(arg.as_str(), "-f" | "--format")) {
+        if tokens.iter().any(|arg| {
+            matches!(arg.as_str(), "-f" | "--format")
+                || arg.starts_with("--format=")
+                || (arg.starts_with("-f") && arg.len() > 2 && !arg.starts_with("--"))
+        }) {
             return false;
         }
     }
@@ -565,11 +569,12 @@ async fn fetch_youtube_direct_json(
 
     let output = tokio::time::timeout(
         YOUTUBE_DIRECT_PROBE_TIMEOUT,
-        tokio::task::spawn_blocking(move || command.output()),
+        tokio::process::Command::from(command)
+            .kill_on_drop(true)
+            .output(),
     )
     .await
     .map_err(|_| "yt-dlp -J 探测超时".to_string())?
-    .map_err(|err| format!("yt-dlp -J 任务异常: {err}"))?
     .map_err(|err| format!("启动 yt-dlp -J 失败: {err}"))?;
 
     if !output.status.success() {
@@ -1188,12 +1193,38 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                     return Ok(true);
                 }
                 Err(err) => {
-                    cleanup_chunked_temp_files(&video_path);
-                    cleanup_chunked_temp_files(&audio_path);
-                    cleanup_chunked_temp_files(&merged_temp_path);
+                    if should_cleanup_temp_files_on_error(&err) {
+                        cleanup_chunked_temp_files(&video_path);
+                        cleanup_chunked_temp_files(&audio_path);
+                        cleanup_chunked_temp_files(&merged_temp_path);
+                    }
                     Err(err)
                 }
             }
+        }
+    };
+
+    let actual_final_path = match result {
+        Ok(path) => path,
+        Err(err) if is_control_error(&err) => {
+            store
+                .tasks
+                .active_network_transfer_jobs
+                .lock()
+                .await
+                .remove(&task.id);
+            store.tasks.slot_notify.notify_waiters();
+            return Err(err);
+        }
+        Err(err) => {
+            append_bili_merge_debug_log(task, format!("[youtube_direct] fallback_error={err}"));
+            timing_debug_log(
+                "youtube_direct:fallback",
+                &format!("id={} error={err}", task.id),
+            );
+            circuit_breaker_record_failure();
+            // 回退到 yt-dlp 下载时保留网络并发槽位，避免并发数超限。
+            return Ok(false);
         }
     };
 
@@ -1203,21 +1234,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
         .lock()
         .await
         .remove(&task.id);
-    let _ = remove_direct_download_cancellation(store, &task.id).await;
-
-    let actual_final_path = match result {
-        Ok(path) => path,
-        Err(err) if is_control_error(&err) => return Err(err),
-        Err(err) => {
-            append_bili_merge_debug_log(task, format!("[youtube_direct] fallback_error={err}"));
-            timing_debug_log(
-                "youtube_direct:fallback",
-                &format!("id={} error={err}", task.id),
-            );
-            circuit_breaker_record_failure();
-            return Ok(false);
-        }
-    };
+    store.tasks.slot_notify.notify_waiters();
 
     circuit_breaker_record_success();
 
@@ -1231,7 +1248,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
         store,
         task,
         request,
-        false,
+        true,
         Some(post_elapsed_base),
         "youtube_direct:post_process",
     )

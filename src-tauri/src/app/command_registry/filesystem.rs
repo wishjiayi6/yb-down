@@ -115,9 +115,14 @@ pub(super) async fn set_app_settings(settings: JsonValue) -> Result<(), String> 
     let merged_value = JsonValue::Object(merged_settings);
     let serialized = serde_json::to_string_pretty(&merged_value)
         .map_err(|err| format!("序列化设置失败: {err}"))?;
-    tokio::fs::write(&path, serialized)
+    let temp_path = path.with_extension(format!("json.{}.tmp", uuid::Uuid::new_v4()));
+    tokio::fs::write(&temp_path, serialized)
         .await
-        .map(|_| ())
+        .map_err(|err| format!("写入临时设置文件失败: {err}"))?;
+    tokio::fs::rename(&temp_path, &path).await.map_err(|err| {
+        let _ = std::fs::remove_file(&temp_path);
+        format!("替换设置文件失败: {err}")
+    })
         .map_err(|err| format!("写入设置文件失败 [{}]: {err}", path.to_string_lossy()))?;
     crate::app::update_clipboard_monitoring_enabled_from_settings(&merged_value);
     Ok(())
@@ -234,14 +239,14 @@ pub(super) async fn run_network_diagnostic(
     request: Option<NetworkDiagnosticRequest>,
 ) -> Result<NetworkDiagnosticResult, String> {
     let request = request.unwrap_or_default();
-    let items = vec![
-        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::BilibiliAccess).await,
-        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::BilibiliDownload)
-            .await,
-        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::YoutubeAccess).await,
-        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::YoutubeDownload).await,
-        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::YoutubeBotCheck).await,
-    ];
+    let (bili_access, bili_download, yt_access, yt_download, yt_bot) = tokio::join!(
+        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::BilibiliAccess),
+        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::BilibiliDownload),
+        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::YoutubeAccess),
+        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::YoutubeDownload),
+        run_network_diagnostic_item_inner(&request, NetworkDiagnosticTarget::YoutubeBotCheck),
+    );
+    let items = vec![bili_access, bili_download, yt_access, yt_download, yt_bot];
 
     Ok(NetworkDiagnosticResult {
         items,

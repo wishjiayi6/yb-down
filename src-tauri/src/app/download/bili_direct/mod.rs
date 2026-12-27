@@ -470,6 +470,7 @@ async fn spawn_bilibili_direct_download_process_inner(
     let mut local_download_elapsed_seconds = None::<u64>;
     let mut local_max_speed = None::<String>;
     let mut actual_final_path = files.final_path.clone();
+    let mut restarting = false;
 
     let result: Result<(), String> = async {
         match (&plan.video_stream, &plan.audio_stream) {
@@ -571,8 +572,8 @@ async fn spawn_bilibili_direct_download_process_inner(
                     Ok(())
                 }
                 Ok(None) => {
-                    let _ = remove_direct_download_cancellation(store, &task.id).await;
-                    return Ok(());
+                    restarting = true;
+                    Ok(())
                 }
                 Err(err) => Err(err),
             }
@@ -692,6 +693,9 @@ async fn spawn_bilibili_direct_download_process_inner(
     let _ = remove_direct_download_cancellation(store, &task.id).await;
     if let Err(error) = result {
         return Err(error);
+    }
+    if restarting {
+        return Ok(());
     }
 
     remove_process(store, &task.id).await?;

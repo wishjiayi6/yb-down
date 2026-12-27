@@ -252,7 +252,7 @@ pub(in crate::app) async fn poll_bili_qr_login(qrcode_key: &str) -> Result<BiliQ
         }),
     }
 }
-/// 规范化 B 站短信接口的国家区号：去掉前导 `+` 与空白，缺失时默认 `"86"`。
+/// 规范化 B 站短信接口的国家区号：去掉前导 `+`、`00` 与空白，缺失时默认 `"86"`。
 pub(super) fn normalize_bili_sms_country_code(raw: &str) -> String {
     let digits = raw
         .trim()
@@ -260,10 +260,11 @@ pub(super) fn normalize_bili_sms_country_code(raw: &str) -> String {
         .chars()
         .filter(|ch| ch.is_ascii_digit())
         .collect::<String>();
-    if digits.is_empty() {
+    let normalized = digits.strip_prefix("00").unwrap_or(&digits);
+    if normalized.is_empty() {
         "86".to_string()
     } else {
-        digits
+        normalized.to_string()
     }
 }
 
@@ -553,13 +554,18 @@ pub(super) async fn fetch_bili_nav_status_from_cookie_file(
         Some("account_identified"),
     ))
 }
-/// 创建 B 站登录相关接口统一使用的 HTTP 客户端。
+/// 创建或复用 B 站登录相关接口统一使用的 HTTP 客户端连接池。
 pub(super) fn bili_client() -> Result<Client, String> {
-    Client::builder()
-        .user_agent(BILI_USER_AGENT)
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|err| format!("创建 B 站登录客户端失败: {err}"))
+    static SHARED_CLIENT: std::sync::OnceLock<Result<Client, String>> = std::sync::OnceLock::new();
+    SHARED_CLIENT
+        .get_or_init(|| {
+            Client::builder()
+                .user_agent(BILI_USER_AGENT)
+                .timeout(Duration::from_secs(20))
+                .build()
+                .map_err(|err| format!("创建 B 站登录客户端失败: {err}"))
+        })
+        .clone()
 }
 
 /// 解析 B 站接口统一响应包，并在出错时附带调用上下文信息。
@@ -582,4 +588,48 @@ pub(super) async fn parse_bili_response<T: for<'de> Deserialize<'de>>(
     payload
         .data
         .ok_or_else(|| format!("{context}: 缺少响应数据"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_bili_sms_country_code_handles_prefixes_and_defaults() {
+        assert_eq!(normalize_bili_sms_country_code("+86"), "86");
+        assert_eq!(normalize_bili_sms_country_code(" 001 "), "1");
+        assert_eq!(normalize_bili_sms_country_code(""), "86");
+        assert_eq!(normalize_bili_sms_country_code("   "), "86");
+    }
+
+    #[test]
+    fn merge_bili_auth_identity_fills_missing_fields_without_overwriting() {
+        let target = BiliAuthStatus {
+            logged_in: true,
+            source: "qr".to_string(),
+            username: Some("PrimaryName".to_string()),
+            avatar: None,
+            mid: None,
+            message: None,
+            account_identified: None,
+            verification_level: None,
+            last_login_at: None,
+        };
+        let fallback = BiliAuthStatus {
+            logged_in: true,
+            source: "cache".to_string(),
+            username: Some("FallbackName".to_string()),
+            avatar: Some("https://i0.hdslb.com/avatar.jpg".to_string()),
+            mid: Some(42),
+            message: None,
+            account_identified: None,
+            verification_level: None,
+            last_login_at: None,
+        };
+        let merged = merge_bili_auth_identity(target, Some(&fallback));
+        assert_eq!(merged.username.as_deref(), Some("PrimaryName"));
+        assert_eq!(merged.avatar.as_deref(), Some("https://i0.hdslb.com/avatar.jpg"));
+        assert_eq!(merged.mid, Some(42));
+        assert_eq!(merged.account_identified, Some(true));
+    }
 }
