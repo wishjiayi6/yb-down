@@ -226,6 +226,12 @@ export function useYoutubeVerificationBanner(options: UseYoutubeVerificationBann
     }
   });
 
+  watch(youtubeVerificationPrompt, (prompt) => {
+    if (prompt) {
+      youtubeVerificationBannerDismissed.value = false;
+    }
+  });
+
   watch(showYoutubeVerificationBanner, (visible) => {
     if (visible) {
       youtubeVerificationDialogPosition.value = null;

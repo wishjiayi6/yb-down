@@ -27,8 +27,10 @@ const cdnDialogCommercialDraft = ref("upos-sz-mirrorcos.bilivideo.com");
 const cdnDialogCustomDraft = ref("");
 const cdnDialogFeedback = ref("");
 const cdnDialogFeedbackTone = ref<"error" | "success">("error");
-const cdnProbing = ref(false);
 const cdnProbingCommercial = ref(false);
+const cdnProbingCustom = ref(false);
+let cdnCommercialProbeSeq = 0;
+let cdnCustomProbeSeq = 0;
 const cdnProbeResults = ref<Record<string, BiliCdnProbeResult>>({});
 const cdnDialogRef = ref<HTMLElement | null>(null);
 const cdnDialogPosition = ref({ x: 0, y: 0 });
@@ -215,38 +217,48 @@ function cdnLatencyLabel(result?: BiliCdnProbeResult) {
 }
 
 async function handleProbeCommercialCdns() {
-  if (cdnProbing.value) return;
-  cdnProbing.value = true;
+  if (cdnProbingCommercial.value) return;
+  const seq = ++cdnCommercialProbeSeq;
   cdnProbingCommercial.value = true;
-  cdnDialogFeedback.value = "";
+  if (cdnDialogMode.value === "commercial") {
+    cdnDialogFeedback.value = "";
+  }
   try {
     const results = await probeBiliCdnHosts(biliCommercialCdnOptions.map((item) => item.value));
+    if (seq !== cdnCommercialProbeSeq) return;
     const nextMap: Record<string, BiliCdnProbeResult> = { ...cdnProbeResults.value };
     for (const item of results) {
       nextMap[item.host] = item;
     }
     cdnProbeResults.value = nextMap;
   } catch (err) {
-    cdnDialogFeedbackTone.value = "error";
-    cdnDialogFeedback.value = err instanceof Error ? err.message : String(err);
+    if (seq === cdnCommercialProbeSeq && cdnDialogOpen.value && cdnDialogMode.value === "commercial") {
+      cdnDialogFeedbackTone.value = "error";
+      cdnDialogFeedback.value = err instanceof Error ? err.message : String(err);
+    }
   } finally {
-    cdnProbing.value = false;
-    cdnProbingCommercial.value = false;
+    if (seq === cdnCommercialProbeSeq) {
+      cdnProbingCommercial.value = false;
+    }
   }
 }
 
 async function handleProbeCustomCdn() {
-  if (cdnProbing.value) return;
+  if (cdnProbingCustom.value) return;
   const host = cdnDialogCustomDraft.value.trim();
   if (!host) {
     cdnDialogFeedbackTone.value = "error";
     cdnDialogFeedback.value = "请先输入自定义 CDN 域名";
     return;
   }
-  cdnProbing.value = true;
+  const seq = ++cdnCustomProbeSeq;
+  cdnProbingCustom.value = true;
   cdnDialogFeedback.value = "";
   try {
     const [result] = await probeBiliCdnHosts([host]);
+    if (seq !== cdnCustomProbeSeq || !cdnDialogOpen.value || cdnDialogMode.value !== "custom") {
+      return;
+    }
     if (result?.reachable && typeof result.latencyMs === "number") {
       cdnDialogFeedbackTone.value = "success";
       cdnDialogFeedback.value = `连通正常，延迟 ${result.latencyMs} ms`;
@@ -255,10 +267,14 @@ async function handleProbeCustomCdn() {
       cdnDialogFeedback.value = result?.error || "节点无法连接";
     }
   } catch (err) {
-    cdnDialogFeedbackTone.value = "error";
-    cdnDialogFeedback.value = err instanceof Error ? err.message : String(err);
+    if (seq === cdnCustomProbeSeq && cdnDialogOpen.value && cdnDialogMode.value === "custom") {
+      cdnDialogFeedbackTone.value = "error";
+      cdnDialogFeedback.value = err instanceof Error ? err.message : String(err);
+    }
   } finally {
-    cdnProbing.value = false;
+    if (seq === cdnCustomProbeSeq) {
+      cdnProbingCustom.value = false;
+    }
   }
 }
 
@@ -551,19 +567,19 @@ defineExpose({
                 v-if="cdnDialogMode === 'commercial'"
                 class="ghost-btn"
                 type="button"
-                :disabled="cdnProbing"
+                :disabled="cdnProbingCommercial"
                 @click="handleProbeCommercialCdns"
             >
-              {{ cdnProbing ? "⚡ 测速中..." : "⚡ 一键测速" }}
+              {{ cdnProbingCommercial ? "⚡ 测速中..." : "⚡ 一键测速" }}
             </button>
             <button
                 v-else
                 class="ghost-btn"
                 type="button"
-                :disabled="cdnProbing"
+                :disabled="cdnProbingCustom"
                 @click="handleProbeCustomCdn"
             >
-              {{ cdnProbing ? "测试中..." : "测试连通性" }}
+              {{ cdnProbingCustom ? "测试中..." : "测试连通性" }}
             </button>
           </div>
         </div>

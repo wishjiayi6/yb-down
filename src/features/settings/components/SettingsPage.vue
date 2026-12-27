@@ -18,7 +18,6 @@ import {
   audioQualityPresetOptions,
   videoContainerPresetOptions,
   audioContainerPresetOptions,
-  biliCommercialCdnOptions,
   thumbnailPresetOptions,
   subtitlePresetOptions,
   biliSubtitlePresetOptions,
@@ -495,17 +494,6 @@ function handleProxyModeSelect(value: ProxyMode) {
   closeProxyDialog();
 }
 
-const activeBiliCdnSummary = computed(() => {
-  if (props.biliCdnMode === "commercial") {
-    const matched = biliCommercialCdnOptions.find((item) => item.value === props.biliCommercialCdnHost);
-    return matched ? matched.label : props.biliCommercialCdnHost;
-  }
-  if (props.biliCdnMode === "custom") {
-    return props.biliCustomCdnHost.trim();
-  }
-  return "";
-});
-
 async function openCdnDialog(mode: "commercial" | "custom") {
   await proxyCdnDialogsRef.value?.openCdnDialog(mode);
 }
@@ -909,9 +897,6 @@ async function openNamingDialog(platform: "B站" | "YouTube", key: typeof naming
                 <div class="settings-theme-head">
                   <span class="settings-path-label">CDN设置</span>
                   <span class="settings-theme-head-description">设置B站CDN，提高下载速度</span>
-                  <span v-if="activeBiliCdnSummary" class="settings-cdn-active-pill" :title="activeBiliCdnSummary">
-                    当前：{{ activeBiliCdnSummary }}
-                  </span>
                 </div>
               </div>
             </div>

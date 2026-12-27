@@ -204,25 +204,37 @@ function handleWindowScroll(event: Event) {
   updateMenuPosition();
 }
 
-onMounted(() => {
+let globalListenersAttached = false;
+
+function attachGlobalListeners() {
+  if (globalListenersAttached) return;
+  globalListenersAttached = true;
   document.addEventListener("pointerdown", handleDocumentPointerDown);
   document.addEventListener("keydown", handleEscape);
   window.addEventListener("resize", updateMenuPosition);
   window.addEventListener("scroll", handleWindowScroll, true);
-});
+}
 
-onBeforeUnmount(() => {
+function detachGlobalListeners() {
+  if (!globalListenersAttached) return;
+  globalListenersAttached = false;
   document.removeEventListener("pointerdown", handleDocumentPointerDown);
   document.removeEventListener("keydown", handleEscape);
   window.removeEventListener("resize", updateMenuPosition);
   window.removeEventListener("scroll", handleWindowScroll, true);
+}
+
+onBeforeUnmount(() => {
+  detachGlobalListeners();
 });
 
 watch(open, async (isOpen) => {
   if (!isOpen) {
+    detachGlobalListeners();
     menuStyle.value = undefined;
     return;
   }
+  attachGlobalListeners();
 
   await nextTick();
   updateMenuPosition();

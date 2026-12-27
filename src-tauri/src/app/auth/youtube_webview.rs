@@ -21,8 +21,7 @@ use crate::app::toolchain_commands::{
 };
 use crate::app::{app_state_dir, is_youtube_url};
 use super::{
-    build_proxy_only_download_request, build_youtube_cookie_header_from_file_async,
-    ensure_app_state_dir, export_youtube_browser_cookies,
+    build_youtube_cookie_header, ensure_app_state_dir, export_youtube_browser_cookies,
     fetch_youtube_auth_status_from_cookie_file, invalidate_youtube_webview_precheck_cache,
     is_supported_youtube_cookie_domain, is_youtube_webview_precheck_fresh,
     mark_youtube_webview_precheck_verified, normalize_cookie_domain_for_netscape,
@@ -230,29 +229,6 @@ pub(in crate::app) async fn sync_youtube_webview_cookies_from_app(app: &AppHandl
                 "[youtube-webview-cookie-refresh][backend-success] cookie_path={}",
                 cookie_path.to_string_lossy()
             );
-            let proxy_request = build_proxy_only_download_request(
-                Some("system".to_string()),
-                None,
-                None,
-                None,
-                None,
-            );
-            match fetch_youtube_auth_status_from_cookie_file(&cookie_path, "file", Some(&proxy_request)).await {
-                Ok(status) => {
-                    eprintln!(
-                        "[youtube-webview-cookie-refresh][backend-post-check] logged_in={} source={} message={}",
-                        status.logged_in,
-                        status.source,
-                        status.message.as_deref().unwrap_or("-")
-                    );
-                }
-                Err(error) => {
-                    eprintln!(
-                        "[youtube-webview-cookie-refresh][backend-post-check-failed] error={}",
-                        error
-                    );
-                }
-            }
             Ok(cookie_path)
         }
         Err(window_err) => {
@@ -262,29 +238,6 @@ pub(in crate::app) async fn sync_youtube_webview_cookies_from_app(app: &AppHandl
                     "[youtube-webview-cookie-refresh][backend-success] cookie_path={} source=data_dir",
                     cookie_path.to_string_lossy()
                 );
-                let proxy_request = build_proxy_only_download_request(
-                    Some("system".to_string()),
-                    None,
-                    None,
-                    None,
-                    None,
-                );
-                match fetch_youtube_auth_status_from_cookie_file(&cookie_path, "file", Some(&proxy_request)).await {
-                    Ok(status) => {
-                        eprintln!(
-                            "[youtube-webview-cookie-refresh][backend-post-check] logged_in={} source={} message={}",
-                            status.logged_in,
-                            status.source,
-                            status.message.as_deref().unwrap_or("-")
-                        );
-                    }
-                    Err(error) => {
-                        eprintln!(
-                            "[youtube-webview-cookie-refresh][backend-post-check-failed] error={}",
-                            error
-                        );
-                    }
-                }
                 return Ok(cookie_path);
             }
             eprintln!(
@@ -419,11 +372,25 @@ pub(super) fn export_youtube_webview_cookies_from_data_dir_blocking(
     }
 
     let master_key = load_windows_chromium_master_key(&local_state_path)?;
-    let db_copy_path = app_state_dir().join("youtube-webview-cookies.sqlite");
-    let wal_copy_path = app_state_dir().join("youtube-webview-cookies.sqlite-wal");
-    let shm_copy_path = app_state_dir().join("youtube-webview-cookies.sqlite-shm");
-    let _ = std::fs::remove_file(&wal_copy_path);
-    let _ = std::fs::remove_file(&shm_copy_path);
+    let copy_id = uuid::Uuid::new_v4();
+    let db_copy_path = app_state_dir().join(format!("youtube-webview-cookies-{copy_id}.sqlite"));
+    let wal_copy_path =
+        app_state_dir().join(format!("youtube-webview-cookies-{copy_id}.sqlite-wal"));
+    let shm_copy_path =
+        app_state_dir().join(format!("youtube-webview-cookies-{copy_id}.sqlite-shm"));
+    struct TempSqliteGuard([PathBuf; 3]);
+    impl Drop for TempSqliteGuard {
+        fn drop(&mut self) {
+            for path in &self.0 {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    let _temp_guard = TempSqliteGuard([
+        db_copy_path.clone(),
+        wal_copy_path.clone(),
+        shm_copy_path.clone(),
+    ]);
     std::fs::copy(&cookies_db_path, &db_copy_path)
         .map_err(|err| format!("复制 WebView Cookie 数据库失败: {err}"))?;
     let cookies_wal_path = cookies_db_path.with_file_name("Cookies-wal");
@@ -502,13 +469,22 @@ pub(super) fn export_youtube_webview_cookies_from_data_dir_blocking(
         written += 1;
     }
 
+    drop(statement);
+    drop(connection);
+    drop(_temp_guard);
+
     if written == 0 {
         return Err("当前 WebView 数据目录中未解析到可用的 YouTube / Google Cookie".to_string());
     }
 
     let cookie_path = youtube_webview_cookie_file_path();
-    std::fs::write(&cookie_path, content)
+    let temp_path = cookie_path.with_extension(format!("txt.{}.tmp", uuid::Uuid::new_v4()));
+    std::fs::write(&temp_path, content)
         .map_err(|err| format!("写入 YouTube WebView Cookie 文件失败: {err}"))?;
+    if let Err(err) = std::fs::rename(&temp_path, &cookie_path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("替换 YouTube WebView Cookie 文件失败: {err}"));
+    }
     Ok(cookie_path)
 }
 
@@ -629,9 +605,15 @@ pub(super) fn decrypt_windows_dpapi(input: &[u8]) -> Result<Vec<u8>, String> {
     if ok == 0 {
         return Err("调用 Windows DPAPI 解密失败".to_string());
     }
-    let output =
+    if output_blob.pbData.is_null() {
+        return Ok(Vec::new());
+    }
+    let output = if output_blob.cbData == 0 {
+        Vec::new()
+    } else {
         unsafe { std::slice::from_raw_parts(output_blob.pbData, output_blob.cbData as usize) }
-            .to_vec();
+            .to_vec()
+    };
     unsafe {
         LocalFree(output_blob.pbData as _);
     }
@@ -742,10 +724,22 @@ pub(in crate::app) async fn save_youtube_webview_cookies(
         );
     }
 
-    tokio_fs::write(&cookie_path, content)
+    // 先在内存中校验有效登录 Cookie，避免把已有有效文件覆盖为无效内容后再报错。
+    build_youtube_cookie_header(&content)?;
+
+    let temp_path = cookie_path.with_extension(format!("txt.{}.tmp", uuid::Uuid::new_v4()));
+    tokio_fs::write(&temp_path, &content)
         .await
         .map_err(|err| format!("写入 YouTube WebView Cookie 文件失败: {err}"))?;
-    build_youtube_cookie_header_from_file_async(&cookie_path).await?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = tokio_fs::set_permissions(&temp_path, std::fs::Permissions::from_mode(0o600)).await;
+    }
+    if let Err(err) = tokio_fs::rename(&temp_path, &cookie_path).await {
+        let _ = tokio_fs::remove_file(&temp_path).await;
+        return Err(format!("替换 YouTube WebView Cookie 文件失败: {err}"));
+    }
     Ok(cookie_path)
 }
 

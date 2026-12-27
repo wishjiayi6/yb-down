@@ -121,6 +121,7 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
 
   let biliQrPollTimer: number | null = null;
   let biliAuthRefreshSeq = 0;
+  let biliSmsSendSeq = 0;
   let youtubeAuthRefreshSeq = 0;
 
   /** 使所有进行中的 B 站登录状态刷新请求失效，防止过期响应覆盖最新退出/切换状态。 */
@@ -485,7 +486,7 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
 
     biliSmsForm.sending = true;
     biliSmsForm.message = "";
-    const smsSendSeq = biliAuthRefreshSeq;
+    const smsSendSeq = biliSmsSendSeq;
 
     try {
       const normalizedCountryCode = biliSmsForm.countryCode.trim().replace(/^\+/, "") || "86";
@@ -497,7 +498,7 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
         validate: biliSmsForm.validate,
         seccode: biliSmsForm.seccode
       });
-      if (smsSendSeq !== biliAuthRefreshSeq) {
+      if (smsSendSeq !== biliSmsSendSeq) {
         return;
       }
       biliSmsForm.captchaKey = result.captchaKey;
@@ -575,6 +576,7 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
   /** 退出当前 B 站登录并清理前端状态。 */
   async function logoutBiliAuth() {
     invalidatePendingBiliAuthRefresh();
+    biliSmsSendSeq += 1;
     stopBiliSmsCooldown();
     settings.biliCookieMode = "browser";
     settings.biliCookiesFile = "";

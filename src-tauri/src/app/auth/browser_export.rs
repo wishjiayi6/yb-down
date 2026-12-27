@@ -321,7 +321,8 @@ pub(super) async fn export_browser_cookies_once(
     let _ = tokio_fs::remove_file(export_path).await;
 
     let mut rookie_error = None;
-    if !*rookie_attempted && should_prefer_rookie_cookie_export(browser) {
+    let has_explicit_profile = browser_spec.contains(':');
+    if !*rookie_attempted && !has_explicit_profile && should_prefer_rookie_cookie_export(browser) {
         *rookie_attempted = true;
         match try_export_browser_cookies_via_rookie(browser, export_path, url).await {
             Ok(()) => return Ok(BrowserCookieExportMethod::RookiePrimary),
@@ -561,11 +562,13 @@ pub(super) fn export_browser_cookies_via_rookie_blocking(
         std::fs::create_dir_all(parent)
             .map_err(|err| format!("创建 Cookie 导出目录失败: {err}"))?;
     }
-    let temp_path = export_path.with_extension("txt.tmp");
+    let temp_path = export_path.with_extension(format!("txt.{}.tmp", uuid::Uuid::new_v4()));
     std::fs::write(&temp_path, content)
         .map_err(|err| format!("写入 cookies.txt 临时文件失败: {err}"))?;
-    std::fs::rename(&temp_path, export_path)
-        .map_err(|err| format!("替换 cookies.txt 文件失败: {err}"))?;
+    if let Err(err) = std::fs::rename(&temp_path, export_path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("替换 cookies.txt 文件失败: {err}"));
+    }
 
     let file_len = std::fs::metadata(export_path)
         .map_err(|err| format!("检查 rookie 导出文件失败: {err}"))?

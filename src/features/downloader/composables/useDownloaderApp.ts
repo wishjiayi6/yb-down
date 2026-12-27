@@ -520,7 +520,10 @@ export function useDownloaderApp() {
 
   watch(
     failedTasks,
-    (tasks) => {
+    (tasks, prevTasks) => {
+      if (historyInitialHydrated && tasks.length > (prevTasks?.length ?? 0)) {
+        hasPendingAllCompletedBatch = false;
+      }
       const failedOnlyTasks = tasks.filter((item) => item.status === "failed");
       const currentTaskIds = new Set(failedOnlyTasks.map((item) => item.id));
       for (const id of [...notifiedFailedTaskIds]) {

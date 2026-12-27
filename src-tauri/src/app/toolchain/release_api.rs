@@ -13,10 +13,12 @@ use crate::app::runtime::{
 use super::{
     emit_tool_update_progress, GithubRelease, GithubReleaseAsset, ToolUpdateRequest,
     DOWNLOAD_CHUNK_WAIT_TIMEOUT, FFMPEG_GITHUB_REPO, FFMPEG_R2_LATEST_JSON_URL,
-    FFMPEG_R2_PLATFORM_KEY, FFMPEG_RELEASE_DOWNLOAD_URL_GYAN, FFMPEG_RELEASE_VERSION_URL,
+    FFMPEG_R2_PLATFORM_KEY, FFMPEG_RELEASE_VERSION_URL,
     GITHUB_API_USER_AGENT, YT_DLP_NIGHTLY_RELEASE_API, YT_DLP_NIGHTLY_REPO,
     YT_DLP_PLATFORM_ASSET_NAME, YT_DLP_STABLE_RELEASE_API, YT_DLP_STABLE_REPO,
 };
+#[cfg(any(target_os = "windows", test))]
+use super::FFMPEG_RELEASE_DOWNLOAD_URL_GYAN;
 
 #[derive(Debug, Deserialize)]
 struct FfmpegR2Manifest {
@@ -156,6 +158,7 @@ pub(super) fn format_download_waiting_message(tool: &str, total_bytes: Option<u6
     format!("已连接下载源，等待 {tool} 下载数据{total_hint}...")
 }
 
+#[cfg(any(target_os = "windows", test))]
 /// 根据版本号构建 ffmpeg GitHub 发布包下载地址。
 pub(super) fn build_ffmpeg_release_download_url(version: &str) -> String {
     let normalized = version.trim().trim_start_matches('v');
@@ -192,6 +195,7 @@ pub(super) fn apply_tool_update_mirror(url: &str, mirror: Option<&str>) -> Strin
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
 /// 按镜像优先级构建 ffmpeg 更新下载候选地址列表。
 pub(super) fn build_ffmpeg_download_candidates(version: &str, mirror: Option<&str>) -> Vec<(String, String)> {
     let github_url = apply_tool_update_mirror(&build_ffmpeg_release_download_url(version), mirror);

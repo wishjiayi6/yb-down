@@ -610,6 +610,14 @@ fn to_wide_null(value: &str) -> Vec<u16> {
 
 #[cfg(target_os = "windows")]
 fn emit_clipboard_changed_event() {
+    let enabled = clipboard_monitor_state()
+        .0
+        .lock()
+        .map(|guard| *guard)
+        .unwrap_or(false);
+    if !enabled {
+        return;
+    }
     let Some(app) = CLIPBOARD_LISTENER_APP.get() else {
         return;
     };

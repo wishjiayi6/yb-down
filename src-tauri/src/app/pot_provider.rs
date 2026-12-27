@@ -503,7 +503,8 @@ pub(in crate::app) async fn ensure_bgutil_provider_started_with_proxy(
         .spawn()
         .map_err(|err| format!("启动 bgutil provider 失败: {err}"))?;
 
-    if let Some(pid) = child.id() {
+    let spawned_pid = child.id();
+    if let Some(pid) = spawned_pid {
         if let Ok(mut cached) = bgutil_provider_pid_cache().lock() {
             *cached = Some(pid);
         }
@@ -514,9 +515,17 @@ pub(in crate::app) async fn ensure_bgutil_provider_started_with_proxy(
 
     for _ in 0..40 {
         if is_bgutil_provider_running().await {
-            // 后台回收子进程退出状态，避免 Unix 下成为僵尸进程。
+            // 后台回收子进程退出状态，避免 Unix 下成为僵尸进程，并在退出后清理 PID 缓存防止 PID 复用误杀。
             tauri::async_runtime::spawn(async move {
                 let _ = child.wait().await;
+                BGUTIL_LAST_HEALTHY_AT.store(0, Ordering::Relaxed);
+                if let Some(pid) = spawned_pid {
+                    if let Ok(mut cached) = bgutil_provider_pid_cache().lock() {
+                        if *cached == Some(pid) {
+                            *cached = None;
+                        }
+                    }
+                }
             });
             return Ok(());
         }

@@ -85,11 +85,48 @@ export function createPreviewFlowEventHandlers(ctx: PreviewFlowEventHandlersCont
     raiseYoutubeVerificationPrompt
   } = ctx;
 
-  /** 处理合集条目逐个到达时的状态更新。 */
-  function onCollectionEntry(payload: CollectionEntryEvent) {
-    if (isPreviewSessionCancelled(payload.sessionId)) return;
-    const dialog = getDialogByCollectionSessionId(payload.sessionId);
-    if (!dialog) return;
+  const COLLECTION_ENTRY_BATCH_DELAY_MS = 75;
+  const pendingCollectionEntryBuffers = new Map<string, VideoPreviewEntry[]>();
+  const pendingCollectionEntryTimers = new Map<string, number>();
+
+  function clearPendingCollectionEntryBuffer(sessionId: string) {
+    const timer = pendingCollectionEntryTimers.get(sessionId);
+    if (timer !== undefined && typeof window !== "undefined") {
+      window.clearTimeout(timer);
+    }
+    pendingCollectionEntryTimers.delete(sessionId);
+    pendingCollectionEntryBuffers.delete(sessionId);
+  }
+
+  function clearAllPendingCollectionEntryBuffers() {
+    if (typeof window !== "undefined") {
+      for (const timer of pendingCollectionEntryTimers.values()) {
+        window.clearTimeout(timer);
+      }
+    }
+    pendingCollectionEntryTimers.clear();
+    pendingCollectionEntryBuffers.clear();
+  }
+
+  function flushPendingCollectionEntries(sessionId: string) {
+    const timer = pendingCollectionEntryTimers.get(sessionId);
+    if (timer !== undefined && typeof window !== "undefined") {
+      window.clearTimeout(timer);
+    }
+    pendingCollectionEntryTimers.delete(sessionId);
+
+    const bufferedEntries = pendingCollectionEntryBuffers.get(sessionId);
+    pendingCollectionEntryBuffers.delete(sessionId);
+    if (!bufferedEntries || bufferedEntries.length === 0) {
+      return;
+    }
+    if (isPreviewSessionCancelled(sessionId)) {
+      return;
+    }
+    const dialog = getDialogByCollectionSessionId(sessionId);
+    if (!dialog) {
+      return;
+    }
 
     const isBilibiliSpaceDialog = isBilibiliSpaceSourceUrl(dialog.sourceUrl);
     const hasCollectionTitle = (entry: VideoPreviewEntry) => Boolean(entry.collectionTitle?.trim());
@@ -99,75 +136,83 @@ export function createPreviewFlowEventHandlers(ctx: PreviewFlowEventHandlersCont
       && (left.collectionKind?.trim() || "") === (right.collectionKind?.trim() || "")
       && (left.collectionTitle?.trim() || "") === (right.collectionTitle?.trim() || "")
     );
-    const mergeCollectionEntries = (
+    const mergeCollectionEntriesBatch = (
       currentEntries: VideoPreviewEntry[],
-      nextEntry: VideoPreviewEntry
+      incomingEntries: VideoPreviewEntry[]
     ) => {
-      const nextHasCollectionTitle = hasCollectionTitle(nextEntry);
-      let replaced = false;
-      const mergedEntries: VideoPreviewEntry[] = [];
+      let mergedEntries = [...currentEntries];
+      for (const nextEntry of incomingEntries) {
+        const nextHasCollectionTitle = hasCollectionTitle(nextEntry);
+        let replaced = false;
+        const nextList: VideoPreviewEntry[] = [];
 
-      for (const entry of currentEntries) {
-        if (entry.url !== nextEntry.url) {
-          mergedEntries.push(entry);
-          continue;
-        }
-
-        if (sameCollectionEntry(entry, nextEntry)) {
-          if (!replaced) {
-            mergedEntries.push(nextEntry);
-            replaced = true;
+        for (const entry of mergedEntries) {
+          if (entry.url !== nextEntry.url) {
+            nextList.push(entry);
+            continue;
           }
-          continue;
+
+          if (sameCollectionEntry(entry, nextEntry)) {
+            if (!replaced) {
+              nextList.push(nextEntry);
+              replaced = true;
+            }
+            continue;
+          }
+
+          if (isBilibiliSpaceDialog) {
+            nextList.push(entry);
+            continue;
+          }
+
+          const currentHasCollectionTitle = hasCollectionTitle(entry);
+          if (nextHasCollectionTitle && !currentHasCollectionTitle) {
+            continue;
+          }
+
+          if (!nextHasCollectionTitle && currentHasCollectionTitle) {
+            nextList.push(entry);
+            replaced = true;
+            continue;
+          }
+
+          nextList.push(entry);
         }
 
-        if (isBilibiliSpaceDialog) {
-          mergedEntries.push(entry);
-          continue;
+        if (!replaced) {
+          nextList.push(nextEntry);
         }
 
-        const currentHasCollectionTitle = hasCollectionTitle(entry);
-        if (nextHasCollectionTitle && !currentHasCollectionTitle) {
-          continue;
-        }
-
-        if (!nextHasCollectionTitle && currentHasCollectionTitle) {
-          mergedEntries.push(entry);
-          replaced = true;
-          continue;
-        }
-
-        mergedEntries.push(entry);
+        mergedEntries = nextList;
       }
-
-      if (!replaced) {
-        mergedEntries.push(nextEntry);
-      }
-
       return mergedEntries;
     };
-    const hasExactEntry = dialog.collectionEntries.some((entry) => sameCollectionEntry(entry, payload.entry));
-    const matchedSourceEntry = dialog.collectionSelectAll
-      && isMatchedBilibiliCollectionEntry(dialog.sourceUrl, payload.entry.url);
-    const shouldRefreshPreviewOptions = !hasExactEntry
-      && dialog.collectionEntries.length === 0
+
+    const firstEntry = bufferedEntries[0];
+    const shouldRefreshPreviewOptions = dialog.collectionEntries.length === 0
       && dialogPreviewNeedsOptionRefresh(dialog)
-      && Boolean(payload.entry.url.trim())
+      && Boolean(firstEntry?.url.trim())
       && !dialogPreviewRefreshVersions.has(dialog.id);
     let nextEntryCount = dialog.collectionEntries.length;
     let nextTotalCount = dialog.collectionTotalCount;
+
     updateDialogItem(dialog.id, (current) => {
-      const nextEntries = mergeCollectionEntries(current.collectionEntries, payload.entry);
+      const nextEntries = mergeCollectionEntriesBatch(current.collectionEntries, bufferedEntries);
       const validSelectionKeys = new Set(nextEntries.map((entry) => collectionEntrySelectionKey(entry)));
-      const nextEntryKey = collectionEntrySelectionKey(payload.entry);
-      const rawSelected = matchedSourceEntry
-        ? [nextEntryKey]
-        : current.collectionSelectAll
-          ? current.selectedCollectionUrls.includes(nextEntryKey)
-            ? current.selectedCollectionUrls
-            : [...current.selectedCollectionUrls, nextEntryKey]
-          : current.selectedCollectionUrls;
-      const prunedSelected = rawSelected.filter((key) => validSelectionKeys.has(key));
+      let selectAll = current.collectionSelectAll;
+      let selectedSet = new Set(current.selectedCollectionUrls);
+      for (const incoming of bufferedEntries) {
+        const nextEntryKey = collectionEntrySelectionKey(incoming);
+        const matchedSourceEntry = selectAll
+          && isMatchedBilibiliCollectionEntry(current.sourceUrl, incoming.url);
+        if (matchedSourceEntry) {
+          selectedSet = new Set([nextEntryKey]);
+          selectAll = false;
+        } else if (selectAll) {
+          selectedSet.add(nextEntryKey);
+        }
+      }
+      const prunedSelected = [...selectedSet].filter((key) => validSelectionKeys.has(key));
       nextEntryCount = nextEntries.length;
       nextTotalCount = current.collectionTotalCount || current.videoPreview?.entryCount || 0;
       const nextParsedCount = Math.max(current.collectionParsedCount, nextEntries.length);
@@ -176,14 +221,15 @@ export function createPreviewFlowEventHandlers(ctx: PreviewFlowEventHandlersCont
         collectionEntries: nextEntries,
         collectionParsedCount: nextParsedCount,
         selectedCollectionUrls: prunedSelected,
-        collectionSelectAll: matchedSourceEntry ? false : current.collectionSelectAll
+        collectionSelectAll: selectAll
       };
     });
+
     if (shouldShowParseTask(dialog.sourceUrl) && nextEntryCount > 0) {
       const streamingMessage = nextTotalCount > 0 && nextTotalCount >= nextEntryCount
         ? `正在加载合集列表：已获取 ${nextEntryCount}/${nextTotalCount} 个视频…`
         : `正在加载合集列表：已获取 ${nextEntryCount} 个视频…`;
-      updateCollectionParseTask(payload.sessionId, (current) => ({
+      updateCollectionParseTask(sessionId, (current) => ({
         sessionId: current.previewSessionId,
         url: current.sourceUrl,
         progress: nextTotalCount > 0
@@ -193,10 +239,36 @@ export function createPreviewFlowEventHandlers(ctx: PreviewFlowEventHandlersCont
         status: "running"
       }));
     }
-    if (shouldRefreshPreviewOptions) {
-      void refreshDialogPreviewEstimateForUrl(dialog.id, payload.entry.url);
+    if (shouldRefreshPreviewOptions && firstEntry) {
+      void refreshDialogPreviewEstimateForUrl(dialog.id, firstEntry.url);
     }
     revealCollectionDialogEarly(dialog.id);
+  }
+
+  /** 处理合集条目逐个到达时的状态更新（首条立即刷入，后续按 75ms 批量合并，避免大合集 O(N²) 卡顿）。 */
+  function onCollectionEntry(payload: CollectionEntryEvent) {
+    if (isPreviewSessionCancelled(payload.sessionId)) {
+      clearPendingCollectionEntryBuffer(payload.sessionId);
+      return;
+    }
+    const dialog = getDialogByCollectionSessionId(payload.sessionId);
+    if (!dialog) return;
+
+    const buffer = pendingCollectionEntryBuffers.get(payload.sessionId) ?? [];
+    buffer.push(payload.entry);
+    pendingCollectionEntryBuffers.set(payload.sessionId, buffer);
+
+    if (dialog.collectionEntries.length === 0 || typeof window === "undefined") {
+      flushPendingCollectionEntries(payload.sessionId);
+      return;
+    }
+
+    if (!pendingCollectionEntryTimers.has(payload.sessionId)) {
+      const timer = window.setTimeout(() => {
+        flushPendingCollectionEntries(payload.sessionId);
+      }, COLLECTION_ENTRY_BATCH_DELAY_MS);
+      pendingCollectionEntryTimers.set(payload.sessionId, timer);
+    }
   }
 
   /** 处理合集解析进度事件。 */
@@ -232,7 +304,11 @@ export function createPreviewFlowEventHandlers(ctx: PreviewFlowEventHandlersCont
 
   /** 处理合集解析完成事件。 */
   function onCollectionDone(payload: CollectionDoneEvent) {
-    if (isPreviewSessionCancelled(payload.sessionId)) return;
+    if (isPreviewSessionCancelled(payload.sessionId)) {
+      clearPendingCollectionEntryBuffer(payload.sessionId);
+      return;
+    }
+    flushPendingCollectionEntries(payload.sessionId);
     const currentDialog = getDialogByCollectionSessionId(payload.sessionId);
     const doneMessage = payload.total > 0
       ? `合集解析完成（共 ${payload.total} 个视频）`
@@ -304,6 +380,8 @@ export function createPreviewFlowEventHandlers(ctx: PreviewFlowEventHandlersCont
         clearCancelledPreviewSession(payload.sessionId);
         if (updatedDialog.open) {
           removeParseTask(dialog.id);
+        } else {
+          maybeOpenDialog(dialog.id);
         }
         return;
       }
@@ -341,7 +419,11 @@ export function createPreviewFlowEventHandlers(ctx: PreviewFlowEventHandlersCont
 
   /** 处理合集解析失败事件。 */
   function onCollectionError(payload: CollectionErrorEvent) {
-    if (isPreviewSessionCancelled(payload.sessionId)) return;
+    if (isPreviewSessionCancelled(payload.sessionId)) {
+      clearPendingCollectionEntryBuffer(payload.sessionId);
+      return;
+    }
+    flushPendingCollectionEntries(payload.sessionId);
     const dialog = getDialogByCollectionSessionId(payload.sessionId);
     if (!dialog) return;
 
@@ -586,6 +668,8 @@ export function createPreviewFlowEventHandlers(ctx: PreviewFlowEventHandlersCont
     onCollectionError,
     onPreviewProgress,
     onPreviewDone,
-    onPreviewError
+    onPreviewError,
+    clearPendingCollectionEntryBuffer,
+    clearAllPendingCollectionEntryBuffers
   };
 }

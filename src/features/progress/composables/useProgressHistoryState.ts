@@ -410,11 +410,13 @@ export function useProgressHistoryState(options: UseProgressHistoryStateOptions 
         return;
       }
       const runtimeMap = buildRuntimeTaskMap();
+      if (!historyPageItems.value.some((item) => runtimeMap.has(item.id))) {
+        return;
+      }
       historyPageItems.value = historyPageItems.value.map((item) => (
         mergeHistoryPageItemWithRuntimeSnapshot(item, runtimeMap)
       ));
-    },
-    { deep: true }
+    }
   );
 
   watch(historyTotalPages, (value) => {

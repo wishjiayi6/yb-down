@@ -164,8 +164,14 @@ fn sanitize_json_value(value: &mut JsonValue) {
             }
         }
         JsonValue::String(text) => {
-            if text.contains("://") {
-                *text = sanitize_command_for_log(text);
+            let lower = text.to_ascii_lowercase();
+            if text.contains("://")
+                || lower.contains("cookie:")
+                || lower.contains("authorization:")
+                || lower.contains("sessdata=")
+                || lower.contains("refresh_token")
+            {
+                *text = sanitize_log_text_for_diagnostics(text);
             }
         }
         _ => {}
@@ -213,6 +219,49 @@ fn mask_key_value_secret(line: &str, key_name: &str) -> String {
     output
 }
 
+fn mask_json_key_secret(line: &str, key_name: &str) -> String {
+    let lower = line.to_ascii_lowercase();
+    let needle = format!("\"{}\"", key_name.to_ascii_lowercase());
+    let mut output = String::with_capacity(line.len());
+    let mut cursor = 0usize;
+    while cursor < line.len() {
+        let Some(rel) = lower[cursor..].find(&needle) else {
+            output.push_str(&line[cursor..]);
+            break;
+        };
+        let after_key = cursor + rel + needle.len();
+        let rest_after_key = &line[after_key..];
+        let Some(colon_rel) = rest_after_key.find(':') else {
+            output.push_str(&line[cursor..after_key]);
+            cursor = after_key;
+            continue;
+        };
+        if !rest_after_key[..colon_rel].trim().is_empty() {
+            output.push_str(&line[cursor..after_key]);
+            cursor = after_key;
+            continue;
+        }
+        let after_colon = after_key + colon_rel + 1;
+        let ws_len = line[after_colon..]
+            .len()
+            .saturating_sub(line[after_colon..].trim_start().len());
+        let val_start = after_colon + ws_len;
+        if !line[val_start..].starts_with('"') {
+            output.push_str(&line[cursor..val_start]);
+            cursor = val_start;
+            continue;
+        }
+        let inner_start = val_start + 1;
+        let inner_len = line[inner_start..]
+            .find('"')
+            .unwrap_or(line.len() - inner_start);
+        output.push_str(&line[cursor..inner_start]);
+        output.push_str(REDACTED_PLACEHOLDER);
+        cursor = inner_start + inner_len;
+    }
+    output
+}
+
 /// 对日志文本脱敏，隐藏代理 URL 中的密码以及常见 Cookie / Authorization 字段。
 pub(super) fn sanitize_log_text_for_diagnostics(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
@@ -221,11 +270,25 @@ pub(super) fn sanitize_log_text_for_diagnostics(raw: &str) -> String {
             out.push('\n');
         }
         let mut sanitized = sanitize_command_for_log(line);
-        sanitized = mask_header_like_secret(&sanitized, "Authorization: ");
-        sanitized = mask_header_like_secret(&sanitized, "Cookie: ");
-        sanitized = mask_header_like_secret(&sanitized, "Set-Cookie: ");
+        sanitized = mask_header_like_secret(&sanitized, "Authorization:");
+        sanitized = mask_header_like_secret(&sanitized, "Cookie:");
+        sanitized = mask_header_like_secret(&sanitized, "Set-Cookie:");
         sanitized = mask_key_value_secret(&sanitized, "SESSDATA");
         sanitized = mask_key_value_secret(&sanitized, "bili_jct");
+        sanitized = mask_key_value_secret(&sanitized, "DedeUserID");
+        sanitized = mask_key_value_secret(&sanitized, "DedeUserID__ckMd5");
+        sanitized = mask_key_value_secret(&sanitized, "refresh_token");
+        sanitized = mask_key_value_secret(&sanitized, "SAPISID");
+        sanitized = mask_key_value_secret(&sanitized, "__Secure-1PSID");
+        sanitized = mask_key_value_secret(&sanitized, "__Secure-3PSID");
+        sanitized = mask_key_value_secret(&sanitized, "__Secure-1PSIDTS");
+        sanitized = mask_key_value_secret(&sanitized, "__Secure-3PSIDTS");
+        sanitized = mask_key_value_secret(&sanitized, "LOGIN_INFO");
+        sanitized = mask_key_value_secret(&sanitized, "HSID");
+        sanitized = mask_key_value_secret(&sanitized, "SSID");
+        sanitized = mask_key_value_secret(&sanitized, "APISID");
+        sanitized = mask_key_value_secret(&sanitized, "SID");
+        sanitized = mask_json_key_secret(&sanitized, "refresh_token");
         out.push_str(&sanitized);
     }
     out
@@ -628,5 +691,26 @@ mod tests {
         assert_eq!(exact, content);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sanitize_log_and_settings_redacts_extra_cookies_json_tokens_and_inline_headers() {
+        let log = concat!(
+            "Authorization:Bearer tok_no_space\n",
+            "SID=yt_sid_123; __Secure-1PSIDTS=ts_val_456; DedeUserID=998877; DedeUserID__ckMd5=md5val\n",
+            "{\"refresh_token\": \"rt_secret_789\", \"other\": \"ok\"}"
+        );
+        let sanitized_log = sanitize_log_text_for_diagnostics(log);
+        assert!(!sanitized_log.contains("tok_no_space"));
+        assert!(!sanitized_log.contains("yt_sid_123"));
+        assert!(!sanitized_log.contains("ts_val_456"));
+        assert!(!sanitized_log.contains("998877"));
+        assert!(!sanitized_log.contains("md5val"));
+        assert!(!sanitized_log.contains("rt_secret_789"));
+        assert!(sanitized_log.contains("\"other\": \"ok\""));
+
+        let settings = r#"{"extraArgs":"--add-header \"Cookie: SESSDATA=secret_inline\""}"#;
+        let sanitized_settings = sanitize_settings_json_for_diagnostics(settings);
+        assert!(!sanitized_settings.contains("secret_inline"));
     }
 }

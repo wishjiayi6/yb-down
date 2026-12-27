@@ -332,6 +332,9 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
       case "collectionEntryChange":
         updateDialogCollectionEntrySelection(payload.id, payload.checked, payload.entryKey);
         break;
+      case "collectionEntriesChange":
+        updateDialogCollectionEntriesSelection(payload.id, payload.checked, payload.entryKeys);
+        break;
     }
   }
 

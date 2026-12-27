@@ -2,7 +2,7 @@
 use std::collections::{HashMap, HashSet};
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::process::Stdio;
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(target_os = "windows")]
 use std::time::Duration;
 
 use serde::Serialize;
@@ -316,7 +316,7 @@ pub(super) async fn is_chrome_process_running_windows() -> Result<bool, String> 
     Ok(stdout.contains("chrome.exe"))
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 /// 解析 Unix `ps -o rss=,%cpu=` 的单行输出，返回 `(rss_bytes, cpu_percent)`。
 pub(super) fn parse_ps_rss_and_cpu_output(output: &str) -> (u64, Option<f64>) {
     let mut parts = output.split_whitespace();

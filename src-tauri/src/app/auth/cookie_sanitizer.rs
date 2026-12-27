@@ -55,14 +55,15 @@ async fn write_file_atomically(path: &std::path::Path, content: &str) -> Result<
         .file_name()
         .and_then(|v| v.to_str())
         .unwrap_or("yt-dlp-cookies.txt");
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let temp_path = parent.join(format!(".{file_name}.{}.tmp", unique));
+    let temp_path = parent.join(format!(".{file_name}.{}.tmp", uuid::Uuid::new_v4()));
     tokio_fs::write(&temp_path, content)
         .await
         .map_err(|err| format!("写入 yt-dlp 临时 cookies.txt 失败: {err}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&temp_path, std::fs::Permissions::from_mode(0o600));
+    }
     if let Err(_first_err) = tokio_fs::rename(&temp_path, path).await {
         // Windows 上目标文件可能被杀软或刚退出的 yt-dlp 短暂占用，短暂退避后重试一次，
         // 若仍失败则清理临时文件并降级直接覆盖写，避免偶发失败中断解析/下载。
@@ -72,6 +73,11 @@ async fn write_file_atomically(path: &std::path::Path, content: &str) -> Result<
             tokio_fs::write(path, content)
                 .await
                 .map_err(|err| format!("写入 yt-dlp 清洗 cookies.txt 失败: {err}"))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+            }
         }
     }
     Ok(())
@@ -574,5 +580,41 @@ mod tests {
         .expect("should parse whitespace row with value '/'");
         assert_eq!(row_slash.name, "PATH_TEST");
         assert_eq!(row_slash.value, "/");
+    }
+
+    #[tokio::test]
+    async fn write_file_atomically_handles_concurrent_writes_and_sets_unix_mode() {
+        let dir = std::env::temp_dir().join(format!(
+            "yb_cookie_atomic_concurrent_{}",
+            uuid::Uuid::new_v4()
+        ));
+        tokio_fs::create_dir_all(&dir).await.unwrap();
+        let target = dir.join("yt-dlp-cookies-concurrent.txt");
+
+        let mut handles = Vec::new();
+        for idx in 0..8usize {
+            let path = target.clone();
+            handles.push(tokio::spawn(async move {
+                write_file_atomically(
+                    &path,
+                    &format!("# Netscape HTTP Cookie File\nwriter-{idx}\n"),
+                )
+                .await
+            }));
+        }
+        for handle in handles {
+            handle.await.unwrap().unwrap();
+        }
+        let content = tokio_fs::read_to_string(&target).await.unwrap();
+        assert!(content.starts_with("# Netscape HTTP Cookie File\nwriter-"));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        let _ = tokio_fs::remove_dir_all(&dir).await;
     }
 }

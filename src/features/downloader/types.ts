@@ -547,7 +547,8 @@ export type DownloadDialogWindowAction =
   | "subtitleChange"
   | "subtitleFormatChange"
   | "collectionSelectAllChange"
-  | "collectionEntryChange";
+  | "collectionEntryChange"
+  | "collectionEntriesChange";
 
 export type DownloadDialogWindowPayload =
   | { id: string; action: "close"; source?: string }
@@ -567,7 +568,8 @@ export type DownloadDialogWindowPayload =
   | { id: string; action: "subtitleChange"; value: string }
   | { id: string; action: "subtitleFormatChange"; value: SubtitleFormat }
   | { id: string; action: "collectionSelectAllChange"; value: boolean }
-  | { id: string; action: "collectionEntryChange"; entryKey: string; checked: boolean };
+  | { id: string; action: "collectionEntryChange"; entryKey: string; checked: boolean }
+  | { id: string; action: "collectionEntriesChange"; entryKeys: string[]; checked: boolean };
 
 export interface DownloadDialogWindowState {
   dialog: DownloadDialogItem;

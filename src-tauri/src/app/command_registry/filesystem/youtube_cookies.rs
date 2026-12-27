@@ -24,7 +24,6 @@ use crate::app::{
 };
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use crate::app::{export_youtube_browser_cookies, suggested_youtube_cookie_export_file_name};
-#[cfg(not(all(target_os = "windows", target_os = "macos")))]
 use super::build_async_command;
 
 #[derive(Debug, Serialize)]

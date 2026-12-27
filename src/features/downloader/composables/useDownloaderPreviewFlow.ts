@@ -494,6 +494,27 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     };
   }
 
+  const detachedDialogSyncTimers = new Map<string, number>();
+
+  function clearDetachedDialogSyncTimer(id: string) {
+    const timer = detachedDialogSyncTimers.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      detachedDialogSyncTimers.delete(id);
+    }
+  }
+
+  function scheduleDetachedDialogSync(id: string, delayMs = 150) {
+    if (detachedDialogSyncTimers.has(id)) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      detachedDialogSyncTimers.delete(id);
+      void syncDownloadDialog(id);
+    }, delayMs);
+    detachedDialogSyncTimers.set(id, timer);
+  }
+
   /** 更新指定下载对话框并同步到独立窗口。 */
   function updateDialogItem(id: string, updater: (item: DownloadDialogItem) => DownloadDialogItem) {
     downloadDialogs.value = downloadDialogs.value.map((item) => {
@@ -509,7 +530,11 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     });
     const updated = getDialogItem(id);
     if (!updated) return;
-    if (updated.parsingCollection) return;
+    if (updated.parsingCollection) {
+      scheduleDetachedDialogSync(id, 150);
+      return;
+    }
+    clearDetachedDialogSyncTimer(id);
     void syncDownloadDialog(id);
   }
 
@@ -638,6 +663,8 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
   function cleanupCancelledPreviewSession(sessionId: string) {
     cancelledPreviewSessions.add(sessionId);
     clearDialogPreviewRefreshTimer(sessionId);
+    clearDetachedDialogSyncTimer(sessionId);
+    clearPendingCollectionEntryBuffer?.(sessionId);
     dialogPreviewRefreshVersions.delete(sessionId);
     dialogPreviewInflightUrls.delete(sessionId);
     dialogPreviewResolvedUrls.delete(sessionId);
@@ -692,6 +719,19 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
       window.clearTimeout(timer);
     }
     cancelledSessionTimers.clear();
+    for (const timer of dialogPreviewRefreshTimers.values()) {
+      window.clearTimeout(timer);
+    }
+    dialogPreviewRefreshTimers.clear();
+    for (const timer of dialogCollectionSelectionSyncTimers.values()) {
+      window.clearTimeout(timer);
+    }
+    dialogCollectionSelectionSyncTimers.clear();
+    for (const timer of detachedDialogSyncTimers.values()) {
+      window.clearTimeout(timer);
+    }
+    detachedDialogSyncTimers.clear();
+    clearAllPendingCollectionEntryBuffers?.();
   });
 
   /** 取消指定预览会话及其关联的合集解析会话。 */
@@ -1291,7 +1331,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
           updated
           && updated.downloadCollection
           && !updated.open
-          && !dialogPreviewNeedsOptionRefresh(updated)
+          && (!dialogPreviewNeedsOptionRefresh(updated) || previewIsRestricted)
       ) {
         if (isYoutubeChannelSourceUrl(updated.sourceUrl)) {
           if (!updated.videoPreview?.heroMetrics?.length) {
@@ -1348,6 +1388,8 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     }
     downloadDialogs.value = downloadDialogs.value.filter((item) => item.id !== id);
     clearDialogPreviewRefreshTimer(id);
+    clearDetachedDialogSyncTimer(id);
+    clearPendingCollectionEntryBuffer?.(dialog?.collectionSessionId ?? id);
     dialogPreviewRefreshVersions.delete(id);
     dialogPreviewInflightUrls.delete(id);
     dialogPreviewResolvedUrls.delete(id);
@@ -1610,13 +1652,15 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         youtubeCollectionRequestPacingMode: settings.youtubeCollectionRequestPacingMode,
         namingTemplates: buildEffectiveDownloadNamingTemplates(settings, settings.downloadNamingTemplates),
         selectedEntries: item.downloadCollection
-            ? Array.from(
-                new Map(
+            ? (() => {
+                const selectedKeySet = new Set(item.selectedCollectionUrls);
+                return Array.from(
+                  new Map(
                     item.collectionEntries
-                        .filter((entry) => item.selectedCollectionUrls.includes(collectionEntrySelectionKey(entry)))
-                        .map((entry) => [entry.url, entry] as const)
-                ).values()
-            ).map((entry) => ({
+                      .filter((entry) => selectedKeySet.has(collectionEntrySelectionKey(entry)))
+                      .map((entry) => [entry.url, entry] as const)
+                  ).values()
+                ).map((entry) => ({
                   ...entry,
                   collectionTitle: (item.downloadCollection && userEditedTitle)
                     ? userEditedTitle
@@ -1635,7 +1679,8 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
                     : (entry.codec || (previewCodecLabel !== "-" ? previewCodecLabel : undefined)),
                   audioCodec: entry.audioCodec || (previewAudioCodecLabel !== "-" ? previewAudioCodecLabel : undefined),
                   totalBytes: entry.totalBytes
-                }))
+                }));
+              })()
             : undefined,
         preview: {
           title: userEditedTitle || preview.title,
@@ -2142,7 +2187,9 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     onCollectionError,
     onPreviewProgress,
     onPreviewDone,
-    onPreviewError
+    onPreviewError,
+    clearPendingCollectionEntryBuffer,
+    clearAllPendingCollectionEntryBuffers
   } = createPreviewFlowEventHandlers({
     downloadDialogs,
     actionMessage,

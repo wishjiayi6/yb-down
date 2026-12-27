@@ -631,10 +631,15 @@ pub(super) async fn try_download_bilibili_danmaku_with_yt_dlp_async(
 
     command.arg(&task.url);
 
-    let output = tokio::process::Command::from(command)
-        .output()
-        .await
-        .map_err(|err| format!("启动弹幕补下载失败 {err}"))?;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(45),
+        tokio::process::Command::from(command)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "弹幕补下载超时（45秒）".to_string())?
+    .map_err(|err| format!("启动弹幕补下载失败 {err}"))?;
     if !output.status.success() {
         return Ok(false);
     }

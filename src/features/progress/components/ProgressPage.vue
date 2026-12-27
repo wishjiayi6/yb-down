@@ -281,13 +281,26 @@ const failedRetryDialogMeta = computed(() => {
 });
 
 let unlistenBatchDeleteProgress: UnlistenFn | null = null;
+let unmounted = false;
 
 onMounted(() => {
   etaTimer = setInterval(() => {
-    if (props.downloadingTasks.length > 0) {
+    if (etaDisplayState.size > props.downloadingTasks.length) {
+      const activeIds = new Set(props.downloadingTasks.map((item) => item.id));
+      for (const id of etaDisplayState.keys()) {
+        if (!activeIds.has(id)) {
+          etaDisplayState.delete(id);
+        }
+      }
+    }
+    if (
+      !historyMode.value
+      && props.progressSection === "downloading"
+      && props.downloadingTasks.some((item) => item.status === "running")
+    ) {
       etaNow.value = Date.now();
     }
-  }, 250);
+  }, 1000);
   void listen<{ scope: "completed" | "failed" | "completed-clear"; deleted: number; processed: number; total: number }>(
     "task-delete://progress",
     (event) => {
@@ -310,16 +323,22 @@ onMounted(() => {
       };
     }
   ).then((unlisten) => {
+    if (unmounted) {
+      unlisten();
+      return;
+    }
     unlistenBatchDeleteProgress = unlisten;
   });
 });
 
 onUnmounted(() => {
+  unmounted = true;
   unlistenBatchDeleteProgress?.();
   unlistenBatchDeleteProgress = null;
   if (etaTimer) {
     clearInterval(etaTimer);
   }
+  etaDisplayState.clear();
   networkDiagnosticRunId += 1;
   stopNetworkDiagnosticProgressTimer();
 });

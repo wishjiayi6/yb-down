@@ -104,29 +104,45 @@ provideDownloadDialogHostActions({
   onSubtitleChange: (_id, value) => emitCurrentDialogAction({ action: "subtitleChange", value }),
   onSubtitleFormatChange: (_id, value) => emitCurrentDialogAction({ action: "subtitleFormatChange", value }),
   onCollectionSelectAllChange: (_id, event) => handleCollectionSelectAllChange(event),
-  onCollectionEntryChange: (_id, event, url) => handleCollectionEntryChange(event, url)
+  onCollectionEntryChange: (_id, event, url) => handleCollectionEntryChange(event, url),
+  onCollectionEntriesChange: (_id, checked, entryKeys) => emitCurrentDialogAction({ action: "collectionEntriesChange", checked, entryKeys })
 });
 
+let unmounted = false;
+
+function registerUnlistener(unlisten: UnlistenFn) {
+  if (unmounted) {
+    unlisten();
+    return;
+  }
+  unlisteners.push(unlisten);
+}
+
 onMounted(async () => {
-  unlisteners.push(
+  registerUnlistener(
     await listen<DownloadDialogWindowState>(DOWNLOAD_DIALOG_STATE_EVENT, (event) => {
       state.value = event.payload;
       syncThemeBackground(event.payload);
     })
   );
 
-  unlisteners.push(
+  registerUnlistener(
     await currentWindow.onCloseRequested((event) => {
       event.preventDefault();
       void emitCurrentDialogAction({ action: "close", source: "window-close-requested" });
     })
   );
 
+  if (unmounted) {
+    return;
+  }
   await emitTo("main", DOWNLOAD_DIALOG_READY_EVENT, { id: dialogId });
 });
 
 onBeforeUnmount(() => {
+  unmounted = true;
   unlisteners.forEach((unlisten) => unlisten());
+  unlisteners.length = 0;
 });
 </script>
 

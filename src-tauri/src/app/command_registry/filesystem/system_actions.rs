@@ -313,11 +313,18 @@ pub(in crate::app::command_registry) async fn open_log_file(path: String) -> Res
 
     #[cfg(target_os = "windows")]
     {
-        // Windows 下 canonicalize() 会返回 `\\?\C:\...` 扩展前缀，explorer.exe 不接受该前缀，需剥离后再打开。
+        // Windows 下 canonicalize() 会返回 `\\?\C:\...` 或 `\\?\UNC\server\share\...` 扩展前缀，explorer.exe 不接受该前缀，需剥离后再打开。
         let open_arg = file_path.to_string_lossy();
-        let open_arg = open_arg.strip_prefix(r"\\?\").unwrap_or(&open_arg);
+        let normalized_arg = if let Some(unc_rest) = open_arg.strip_prefix(r"\\?\UNC\") {
+            format!(r"\\{unc_rest}")
+        } else {
+            open_arg
+                .strip_prefix(r"\\?\")
+                .unwrap_or(&open_arg)
+                .to_string()
+        };
         build_async_command("explorer")
-            .arg(open_arg)
+            .arg(normalized_arg)
             .spawn()
             .map_err(|err| format!("打开日志文件失败: {err}"))?;
     }
@@ -474,8 +481,9 @@ fn completed_video_extensions() -> &'static [&'static str] {
     ]
 }
 
-/// 为下载任务输出目录中的文件计算匹配分数，用于判断哪个文件是最佳的视频文件。
+/// 为下载任务输出目录中的文件计算匹配分数，严格限制在受支持的媒体扩展名白名单内，防止误启动非媒体可执行文件。
 fn score_completed_video_file(task: &DownloadTask, file_name: &str) -> u8 {
+    let lower = file_name.to_ascii_lowercase();
     if let Some(container) = task
         .container
         .as_deref()
@@ -483,48 +491,20 @@ fn score_completed_video_file(task: &DownloadTask, file_name: &str) -> u8 {
         .filter(|value| !value.is_empty())
         .map(|value| value.to_ascii_lowercase())
     {
-        if file_name
-            .to_ascii_lowercase()
-            .ends_with(&format!(".{container}"))
+        if completed_video_extensions().contains(&container.as_str())
+            && lower.ends_with(&format!(".{container}"))
         {
             return 200;
         }
     }
 
-    let lower = file_name.to_ascii_lowercase();
     for (index, ext) in completed_video_extensions().iter().enumerate() {
         if lower.ends_with(&format!(".{ext}")) {
             return 180u8.saturating_sub(index as u8);
         }
     }
 
-    if lower.ends_with(".part")
-        || lower.ends_with(".ytdl")
-        || lower.ends_with(".temp")
-        || lower.ends_with(".xml")
-        || lower.ends_with(".srt")
-        || lower.ends_with(".ass")
-        || lower.ends_with(".ssa")
-        || lower.ends_with(".vtt")
-        || lower.ends_with(".lrc")
-        || lower.ends_with(".json")
-        || lower.ends_with(".json3")
-        || lower.ends_with(".bcc")
-        || lower.ends_with(".srv1")
-        || lower.ends_with(".srv2")
-        || lower.ends_with(".srv3")
-        || lower.ends_with(".ttml")
-        || lower.ends_with(".jpg")
-        || lower.ends_with(".jpeg")
-        || lower.ends_with(".png")
-        || lower.ends_with(".webp")
-        || lower.ends_with(".bmp")
-        || lower.ends_with(".avif")
-    {
-        0
-    } else {
-        1
-    }
+    0
 }
 
 /// 异步解析下载任务对应的最佳视频文件路径。
@@ -769,7 +749,8 @@ mod tests {
         assert_eq!(score_completed_video_file(&task, "video.srt"), 0);
         assert_eq!(score_completed_video_file(&task, "video.jpg"), 0);
         assert_eq!(score_completed_video_file(&task, "video.part"), 0);
-        assert_eq!(score_completed_video_file(&task, "video.unknown"), 1);
+        assert_eq!(score_completed_video_file(&task, "video.unknown"), 0);
+        assert_eq!(score_completed_video_file(&task, "video.exe"), 0);
     }
 
     #[test]
@@ -841,6 +822,14 @@ mod tests {
             ..Default::default()
         };
         assert!(score_completed_video_file(&task, "demo.mp4") > score_completed_video_file(&task, "demo.mkv"));
+        // Non-media executable extensions must always score 0 even if container is forged
+        let forged_task = DownloadTask {
+            id: "vid-forged".to_string(),
+            container: Some("exe".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(score_completed_video_file(&forged_task, "demo.exe"), 0);
+        assert_eq!(score_completed_video_file(&task, "demo.bat"), 0);
 
         assert!(validate_output_dir_path(&dir.to_string_lossy()).is_ok());
         assert!(validate_output_dir_path(&file_path.to_string_lossy()).is_err());

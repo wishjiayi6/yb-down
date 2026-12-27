@@ -211,6 +211,9 @@ pub(in crate::app) async fn release_active_download_job(store: &DownloadStore, i
     store.tasks.active_network_transfer_jobs.lock().await.remove(id);
     store.tasks.active_download_jobs.lock().await.remove(id);
     store.tasks.progress_emits.lock().await.remove(id);
+    store.proc_registry.processes.lock().await.remove(id);
+    store.proc_registry.process_ids.lock().await.remove(id);
+    store.proc_registry.direct_download_cancellations.lock().await.remove(id);
     store.proc_registry.control_actions.lock().await.remove(id);
     store.tasks.slot_notify.notify_waiters();
 }
@@ -740,6 +743,9 @@ pub(super) fn emit_download_failure<S: EventSink + ?Sized>(
     } else {
         "failed"
     };
+    if error == "任务已重启" {
+        return;
+    }
     let finished_at = if status == "failed" || status == "cancelled" {
         Some(now_string())
     } else {
@@ -850,6 +856,15 @@ pub(super) fn spawn_download_job(
                 .iter()
                 .any(|job| job.task.id == task_id);
             if !still_queued {
+                return;
+            }
+            let already_active = store_for_status
+                .tasks
+                .active_download_jobs
+                .lock()
+                .await
+                .contains(&task_id);
+            if already_active {
                 return;
             }
             let _ = update_history_status(

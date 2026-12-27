@@ -689,6 +689,10 @@ pub(super) async fn run_ffmpeg_native_merge_with_progress(
     let merge_started_at_size = merge_started_at;
     let emitted_progress_ratio_size = emitted_progress_ratio.clone();
     let output_size_handle = async_runtime::spawn(async move {
+        // 已知视频时长时 FFmpeg -progress 已能提供精确 out_time_us 与 speed，避免 400ms stat 轮询和倍速闪烁。
+        if task_size.duration.filter(|value| *value > 0).is_some() {
+            return;
+        }
         let Some(output_path) = progress_output_path else {
             return;
         };
@@ -753,21 +757,19 @@ pub(super) async fn run_ffmpeg_native_merge_with_progress(
     let _ = stdout_handle.await;
     let _ = output_size_handle.await;
     let ffmpeg_errors = stderr_handle.await.unwrap_or_default();
+    let _ = remove_process(store, &task.id).await;
 
     if let Some(action) = take_control_action(store, &task.id).await? {
         if let Some(path) = cleanup_output_path.as_ref() {
             let _ = tokio_fs::remove_file(path).await;
         }
         if action == "restarting" {
-            remove_process(store, &task.id).await?;
             return Ok(FfmpegMergeRunOutcome::Restarting);
         }
         if action == "paused" {
-            remove_process(store, &task.id).await?;
             return Err("任务已暂停".to_string());
         }
         if action == "cancelled" {
-            remove_process(store, &task.id).await?;
             return Err("任务已取消".to_string());
         }
     }
@@ -780,7 +782,6 @@ pub(super) async fn run_ffmpeg_native_merge_with_progress(
             task,
             format!("run_ffmpeg_native_merge_with_progress failed status={status}"),
         );
-        remove_process(store, &task.id).await?;
         return Err(build_ffmpeg_merge_failure_message(&ffmpeg_errors));
     }
 

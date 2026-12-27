@@ -151,6 +151,7 @@ function createEventHarness(initialDialog: DownloadDialogItem) {
     handlers,
     downloadDialogs,
     actionMessage,
+    dialogPreviewRefreshVersions,
     cancelledSessions,
     parseTasks,
     logs,
@@ -343,7 +344,14 @@ test("createPreviewFlowDialogActions: media mode, codecs, thumbnail, subtitle, a
   assert.equal(dialogs.value[0].collectionSelectAll, true);
   assert.equal(scheduledSync.length, syncCountBeforeBatch + 2);
 
-  // Window action dispatch
+  // Window action dispatch (including collectionEntriesChange batch action)
+  actions.handleDownloadDialogWindowAction({
+    id: "dlg-1",
+    action: "collectionEntriesChange",
+    checked: false,
+    entryKeys: allKeys
+  });
+  assert.equal(dialogs.value[0].selectedCollectionUrls.length, 0);
   actions.handleDownloadDialogWindowAction({ id: "dlg-1", action: "startDownload" });
   actions.handleDownloadDialogWindowAction({ id: "dlg-1", action: "refreshPreview" });
   actions.handleDownloadDialogWindowAction({ id: "dlg-1", action: "close" });
@@ -351,5 +359,31 @@ test("createPreviewFlowDialogActions: media mode, codecs, thumbnail, subtitle, a
   assert.deepEqual(reparsed, ["dlg-1"]);
   assert.equal(closed.length, 1);
   assert.ok(scheduledEstimate.length >= 4);
-  assert.ok(scheduledSync.length >= 2);
+  assert.ok(scheduledSync.length >= 3);
+});
+
+test("createPreviewFlowEventHandlers: onCollectionDone opens dialog even when early refresh already ran", () => {
+  const entry1: VideoPreviewEntry = { url: "https://www.bilibili.com/video/BV1x", title: "Ep1" };
+  const h = createEventHarness(
+    makeDialog({
+      id: "dlg-stranded",
+      previewSessionId: "dlg-stranded",
+      collectionSessionId: "col-stranded",
+      sourceUrl: "https://www.bilibili.com/video/BV1x",
+      downloadCollection: true,
+      open: false,
+      videoPreview: makePreview({
+        isCollection: true,
+        resolutionOptions: [],
+        audioQualityOptions: []
+      }),
+      collectionEntries: [entry1]
+    })
+  );
+  // Simulate an earlier option refresh version already recorded
+  h.dialogPreviewRefreshVersions.set("dlg-stranded", 1);
+
+  h.handlers.onCollectionDone({ sessionId: "col-stranded", total: 1 });
+  assert.ok(h.openedDialogs.includes("dlg-stranded"));
+  h.handlers.clearAllPendingCollectionEntryBuffers();
 });

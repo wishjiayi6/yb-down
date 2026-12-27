@@ -421,15 +421,21 @@ pub(super) async fn ensure_bilibili_thumbnail_downloaded(
             .map_err(|err| format!("写入 B 站封面临时文件失败: {err}"))?;
         let mut std_cmd = Command::new(ffmpeg_path);
         configure_background_command(&mut std_cmd);
-        let convert_ok = tokio::process::Command::from(std_cmd)
-            .arg("-y")
-            .arg("-i")
-            .arg(&temp_source)
-            .arg(&final_path)
-            .output()
-            .await
-            .map(|out| out.status.success())
-            .unwrap_or(false);
+        let convert_ok = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            tokio::process::Command::from(std_cmd)
+                .kill_on_drop(true)
+                .arg("-y")
+                .arg("-i")
+                .arg(&temp_source)
+                .arg(&final_path)
+                .output(),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .map(|out| out.status.success())
+        .unwrap_or(false);
         let _ = tokio_fs::remove_file(&temp_source).await;
         if convert_ok {
             return Ok(());
@@ -545,10 +551,15 @@ pub(super) async fn ensure_thumbnail_downloaded_with_yt_dlp_async(
     let _used_cookie_paths = append_yt_dlp_cookie_args(&mut command, request).await;
     command.arg(&task.url);
 
-    let output = tokio::process::Command::from(command)
-        .output()
-        .await
-        .map_err(|err| format!("启动封面下载失败: {err}"))?;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(45),
+        tokio::process::Command::from(command)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "下载封面超时（45秒）".to_string())?
+    .map_err(|err| format!("启动封面下载失败: {err}"))?;
     if !output.status.success() && !has_existing_downloaded_thumbnail_files_async(task).await {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(if stderr.is_empty() {

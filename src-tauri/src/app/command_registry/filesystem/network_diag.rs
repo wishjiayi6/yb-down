@@ -11,7 +11,7 @@ use crate::app::runtime::{
 };
 use crate::app::{
     append_proxy_args, configure_yt_dlp_command,
-    configure_yt_dlp_command_with_plugins, is_youtube_url,
+    configure_yt_dlp_command_with_plugins, is_bilibili_url, is_youtube_url,
     prepare_bilibili_cookies_file_for_yt_dlp, prepare_youtube_cookies_file_for_yt_dlp,
     youtube_cookie_file_path,
 };
@@ -188,14 +188,20 @@ pub(super) async fn probe_site_access_via_yt_dlp(
     url: &str,
     request: &NetworkDiagnosticRequest,
 ) -> NetworkDiagnosticItem {
-    let probe_request = build_network_diagnostic_download_request(request);
+    let mut probe_request = build_network_diagnostic_download_request(request);
+    probe_request.url = url.to_string();
     let builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::limited(5))
         .user_agent(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36",
         );
-    let client = match configure_http_client_builder(builder, &probe_request).await {
+    let configured_builder = if is_bilibili_url(url) {
+        Ok(builder.no_proxy())
+    } else {
+        configure_http_client_builder(builder, &probe_request).await
+    };
+    let client = match configured_builder {
         Ok(builder) => match builder.build() {
             Ok(client) => client,
             Err(err) => {
@@ -303,7 +309,8 @@ pub(super) async fn probe_site_download(
 ) -> NetworkDiagnosticItem {
     let program = resolve_yt_dlp_command();
     let mut command = build_async_command(&program);
-    let probe_request = build_network_diagnostic_download_request(request);
+    let mut probe_request = build_network_diagnostic_download_request(request);
+    probe_request.url = url.to_string();
     if is_youtube_url(url) {
         let _ = ensure_youtube_po_token_provider_for_request(&probe_request, url).await;
     }
@@ -551,7 +558,8 @@ pub(super) async fn probe_youtube_bot_check(
     let label = "YouTube 人机验证检测";
     let program = resolve_yt_dlp_command();
     let mut command = build_async_command(&program);
-    let probe_request = build_network_diagnostic_download_request(request);
+    let mut probe_request = build_network_diagnostic_download_request(request);
+    probe_request.url = YOUTUBE_BOT_PROBE_URL.to_string();
 
     // 显式关闭 PO Token 插件，并锁定 web 客户端，避免 android_vr/tv/PO Token 掩盖代理 IP 的人机风控
     configure_yt_dlp_command_with_plugins(&mut command, false);

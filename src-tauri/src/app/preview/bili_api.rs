@@ -831,25 +831,30 @@ pub(in crate::app) async fn fetch_bilibili_player_v2_subtitles_with_client_async
         .unwrap_or_default())
 }
 
-/// 构建用于 B 站官方接口请求的 HTTP 客户端。
+/// 构建用于 B 站官方接口请求的 HTTP 客户端（复用进程级连接池）。
 pub(in crate::app) async fn build_bilibili_http_client_async(
     request: &DownloadRequest,
 ) -> Result<reqwest::Client, String> {
-    let mut default_headers = reqwest::header::HeaderMap::new();
-    default_headers.insert(
-        reqwest::header::ACCEPT_ENCODING,
-        reqwest::header::HeaderValue::from_static("identity"),
-    );
+    static BILI_API_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    BILI_API_CLIENT
+        .get_or_init(|| {
+            let mut default_headers = reqwest::header::HeaderMap::new();
+            default_headers.insert(
+                reqwest::header::ACCEPT_ENCODING,
+                reqwest::header::HeaderValue::from_static("identity"),
+            );
 
-    configure_bilibili_http_client_builder(
-        reqwest::Client::builder()
-            .default_headers(default_headers)
-            .user_agent(BILI_USER_AGENT)
-            .timeout(std::time::Duration::from_secs(10)),
-        request,
-    )?
-    .build()
-    .map_err(|err| format!("创建 B 站解析客户端失败: {err}"))
+            configure_bilibili_http_client_builder(
+                reqwest::Client::builder()
+                    .default_headers(default_headers)
+                    .user_agent(BILI_USER_AGENT)
+                    .timeout(std::time::Duration::from_secs(10)),
+                request,
+            )?
+            .build()
+            .map_err(|err| format!("创建 B 站解析客户端失败: {err}"))
+        })
+        .clone()
 }
 
 pub(in crate::app) static BILI_BUVID_COOKIE_CACHE: OnceLock<Mutex<Option<(String, u64)>>> = OnceLock::new();

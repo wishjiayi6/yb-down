@@ -196,6 +196,46 @@ test("useDownloaderAuth: Bili auth refresh guard, QR flow, SMS validation, and l
   });
 });
 
+test("useDownloaderAuth: sendBiliSmsCode preserves captchaKey across concurrent auth refresh", async () => {
+  await withMockWindow(async () => {
+    let resolveSms!: (value: { captchaKey: string }) => void;
+    mockIPC((cmd) => {
+      if (cmd === "send_bili_sms_code") {
+        return new Promise((resolve) => {
+          resolveSms = resolve as (value: { captchaKey: string }) => void;
+        });
+      }
+      if (cmd === "get_bili_auth_status") {
+        return { loggedIn: false, source: "none", message: "未登录" };
+      }
+      if (cmd === "logout_bili_auth") {
+        return null;
+      }
+      return null;
+    });
+
+    const h = createAuthHarness();
+    try {
+      h.biliSmsForm.phone = "13800138000";
+      h.biliSmsForm.token = "tok";
+      h.biliSmsForm.challenge = "chal";
+      h.biliSmsForm.validate = "val";
+      h.biliSmsForm.seccode = "sec";
+
+      const smsPromise = h.auth.sendBiliSmsCode();
+      // Background auth status refresh during in-flight SMS send must NOT discard captchaKey
+      await h.auth.refreshBiliAuthStatus();
+      resolveSms({ captchaKey: "cap-key-valid" });
+      await smsPromise;
+
+      assert.equal(h.biliSmsForm.captchaKey, "cap-key-valid");
+      assert.ok((h.biliSmsForm.cooldownSeconds ?? 0) > 0);
+    } finally {
+      h.auth.cleanupAuth();
+    }
+  });
+});
+
 test("useClipboardMonitor: event-driven detection, dedup, internal copy suppression, and cleanup", async () => {
   await withMockWindow(async () => {
     mockIPC(() => null, { shouldMockEvents: true });

@@ -456,11 +456,18 @@ onMounted(() => {
     }
     clipboardPreviewHistory.value = listClipboardHistory();
   }).then((unlisten) => {
+    if (searchPageUnmounted) {
+      unlisten();
+      return;
+    }
     clipboardChangedUnlisten = unlisten;
   }).catch(() => {});
 });
 
+let searchPageUnmounted = false;
+
 onBeforeUnmount(() => {
+  searchPageUnmounted = true;
   window.removeEventListener("click", hideSearchContextMenu);
   window.removeEventListener("contextmenu", hideSearchContextMenu);
   window.removeEventListener("scroll", hideSearchContextMenu, true);

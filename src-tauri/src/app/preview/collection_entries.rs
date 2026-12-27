@@ -72,10 +72,15 @@ pub(in crate::app) async fn fetch_collection_info_for_target_url_async(
     }
 
     command.arg(target_url);
-    let output = tokio::process::Command::from(command)
-        .output()
-        .await
-        .map_err(|err| format!("获取合集信息失败: {err}"))?;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(150),
+        tokio::process::Command::from(command)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "获取合集信息超时（150秒）".to_string())?
+    .map_err(|err| format!("获取合集信息失败: {err}"))?;
 
     if !output.status.success() {
         let error = String::from_utf8_lossy(&output.stderr).trim().to_string();

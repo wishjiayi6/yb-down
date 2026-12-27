@@ -106,6 +106,13 @@ export function useDownloadDialogWindowFrame(options: UseDownloadDialogWindowFra
   }
 
   function stopDragging() {
+    if (dragPointerId !== null) {
+      try {
+        dialogRef.value?.releasePointerCapture?.(dragPointerId);
+      } catch {
+        // Ignore if pointer capture was already released.
+      }
+    }
     dragging.value = false;
     dragPointerId = null;
   }
@@ -183,6 +190,7 @@ export function useDownloadDialogWindowFrame(options: UseDownloadDialogWindowFra
     if (!options.isWindowMode()) {
       window.addEventListener("pointermove", handlePointerMove);
       window.addEventListener("pointerup", handlePointerUp);
+      window.addEventListener("pointercancel", handlePointerUp);
       window.addEventListener("resize", handleWindowResize);
     }
     if (options.isOpen() && !options.isWindowMode()) {
@@ -195,6 +203,7 @@ export function useDownloadDialogWindowFrame(options: UseDownloadDialogWindowFra
     if (!options.isWindowMode()) {
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerUp);
       window.removeEventListener("resize", handleWindowResize);
     }
   });

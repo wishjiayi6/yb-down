@@ -318,6 +318,7 @@ pub(in crate::app) async fn upsert_completed_history_task(
     if should_recompute_average_speed(next_task.average_speed.as_deref()) {
         next_task.average_speed = compute_task_average_speed(&next_task);
     }
+    let _write_guard = history_db_write_lock().lock().await;
     let (inserted_at_front, sort_order) = {
         let mut history = store.tasks.completed_history.lock().await;
         if let Some(index) = history.iter().position(|item| item.id == next_task.id) {
@@ -341,6 +342,7 @@ pub(in crate::app) async fn delete_completed_history_task_by_id(
     store: &DownloadStore,
     id: &str,
 ) -> Result<(), String> {
+    let _write_guard = history_db_write_lock().lock().await;
     {
         let mut history = store.tasks.completed_history.lock().await;
         history.retain(|item| item.id != id);
@@ -535,21 +537,19 @@ pub(in crate::app) async fn kill_download_process(child: &mut Child) -> Result<(
 pub(in crate::app) async fn kill_process_by_pid(pid: u32) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        for args in [
-            vec!["/PID", &pid.to_string(), "/T"],
-            vec!["/PID", &pid.to_string(), "/T", "/F"],
-        ] {
-            let mut command = Command::new("taskkill");
-            configure_background_command(&mut command);
-            let status = tokio::process::Command::from(command)
-                .args(args)
-                .status()
-                .await
-                .map_err(|err| err.to_string())?;
+        let mut command = Command::new("taskkill");
+        configure_background_command(&mut command);
+        let status = tokio::process::Command::from(command)
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .await
+            .map_err(|err| err.to_string())?;
 
-            if status.success() {
-                return Ok(());
-            }
+        // 退出码 128 表示目标进程已提前退出（not found），视为终止成功，避免误报暂停/删除失败。
+        if status.success() || status.code() == Some(128) {
+            return Ok(());
         }
 
         return Err(format!("结束进程失败: {pid}"));
@@ -561,10 +561,14 @@ pub(in crate::app) async fn kill_process_by_pid(pid: u32) -> Result<(), String> 
         // 先向子进程与主进程发送 SIGTERM，避免 yt-dlp/ffmpeg 等子进程残留。
         let _ = tokio::process::Command::new("pkill")
             .args(["-TERM", "-P", &pid_str])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .status()
             .await;
         let term_status = tokio::process::Command::new("kill")
             .args(["-TERM", &pid_str])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .status()
             .await
             .map_err(|err| err.to_string())?;
@@ -573,6 +577,8 @@ pub(in crate::app) async fn kill_process_by_pid(pid: u32) -> Result<(), String> 
 
         let still_alive = tokio::process::Command::new("kill")
             .args(["-0", &pid_str])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .status()
             .await
             .map(|status| status.success())
@@ -584,10 +590,14 @@ pub(in crate::app) async fn kill_process_by_pid(pid: u32) -> Result<(), String> 
 
         let _ = tokio::process::Command::new("pkill")
             .args(["-KILL", "-P", &pid_str])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .status()
             .await;
         let kill_status = tokio::process::Command::new("kill")
             .args(["-KILL", &pid_str])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .status()
             .await
             .map_err(|err| err.to_string())?;
@@ -1248,7 +1258,31 @@ pub(in crate::app) async fn update_history_status(
         return Ok(());
     }
     if should_flush_history_immediately(status) {
-        save_history_async(&store.tasks.history).await?;
+        if is_history_store_loaded() {
+            let _write_guard = history_db_write_lock().lock().await;
+            let row = {
+                let history = store.tasks.history.lock().await;
+                history
+                    .iter()
+                    .enumerate()
+                    .find(|(_, item)| item.id == id)
+                    .map(|(index, item)| (index as i64, item.clone()))
+            };
+            if let Some(record) = row {
+                if let Err(err) =
+                    upsert_task_records_to_db_async(TASK_SCOPE_HISTORY, &[record]).await
+                {
+                    store
+                        .tasks
+                        .history_dirty_ids
+                        .lock()
+                        .await
+                        .insert(id.to_string());
+                    return Err(err);
+                }
+                store.tasks.history_dirty_ids.lock().await.remove(id);
+            }
+        }
     } else {
         schedule_history_save(store, id);
     }
@@ -1407,7 +1441,31 @@ pub(in crate::app) async fn update_history_status_async(
         return Ok(());
     }
     if should_flush_history_immediately(status) {
-        save_history_async(&store.tasks.history).await?;
+        if is_history_store_loaded() {
+            let _write_guard = history_db_write_lock().lock().await;
+            let row = {
+                let history = store.tasks.history.lock().await;
+                history
+                    .iter()
+                    .enumerate()
+                    .find(|(_, item)| item.id == id)
+                    .map(|(index, item)| (index as i64, item.clone()))
+            };
+            if let Some(record) = row {
+                if let Err(err) =
+                    upsert_task_records_to_db_async(TASK_SCOPE_HISTORY, &[record]).await
+                {
+                    store
+                        .tasks
+                        .history_dirty_ids
+                        .lock()
+                        .await
+                        .insert(id.to_string());
+                    return Err(err);
+                }
+                store.tasks.history_dirty_ids.lock().await.remove(id);
+            }
+        }
     } else {
         schedule_history_save(store, id);
     }

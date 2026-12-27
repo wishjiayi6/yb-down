@@ -87,6 +87,7 @@ const FFMPEG_R2_PLATFORM_KEY: &str = "macos-x64";
 const FFMPEG_R2_PLATFORM_KEY: &str = "linux-x64";
 const FFMPEG_RELEASE_VERSION_URL: &str =
     "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.ver";
+#[cfg(any(target_os = "windows", test))]
 const FFMPEG_RELEASE_DOWNLOAD_URL_GYAN: &str =
     "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
 const DOWNLOAD_CHUNK_WAIT_TIMEOUT: Duration = Duration::from_secs(6);
@@ -117,9 +118,11 @@ pub(super) async fn check_yt_dlp() -> Result<String, String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let output = TokioCommand::from(command)
-        .output()
+    let mut tokio_command = TokioCommand::from(command);
+    tokio_command.kill_on_drop(true);
+    let output = tokio::time::timeout(std::time::Duration::from_secs(15), tokio_command.output())
         .await
+        .map_err(|_| "检查 yt-dlp 版本超时（15秒）".to_string())?
         .map_err(|err| format!("启动 yt-dlp 失败: {err}"))?;
 
     if output.status.success() {

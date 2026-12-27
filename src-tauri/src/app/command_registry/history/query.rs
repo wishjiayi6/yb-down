@@ -385,14 +385,10 @@ pub(super) async fn load_history_page_from_sqlite(
     let (items, total, page, day_summaries, cleanup_counts) =
         tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
             let connection = open_task_state_db(&db_path)?;
-            let count_sql = format!("SELECT COUNT(*) FROM task_records WHERE {where_clause}");
             let count_params = values_for_thread
                 .iter()
                 .map(|value| value as &dyn ToSql)
                 .collect::<Vec<_>>();
-            let total = connection
-                .query_row(&count_sql, count_params.as_slice(), |row| row.get::<_, i64>(0))
-                .map_err(|err| format!("统计历史分页记录失败: {err}"))? as usize;
 
             let day_summary_sql = format!(
                 "SELECT \
@@ -436,6 +432,7 @@ pub(super) async fn load_history_page_from_sqlite(
                     day_summaries.insert(day_key, summary);
                 }
             }
+            let total: usize = day_summaries.values().map(|summary| summary.total).sum();
 
             let cleanup_counts = connection
                 .query_row(

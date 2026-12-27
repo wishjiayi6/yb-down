@@ -987,6 +987,7 @@ pub(super) async fn download_single_http_chunk(
         let mut attempt_failed = false;
         let mut throttle_window_start = std::time::Instant::now();
         let mut throttle_window_bytes = 0_u64;
+        let mut last_throttle_limit = 0_u64;
 
         loop {
             let chunk = tokio::select! {
@@ -1049,6 +1050,11 @@ pub(super) async fn download_single_http_chunk(
             }
 
             let total_limit = shared_limit_bytes_per_second.load(Ordering::Relaxed);
+            if total_limit != last_throttle_limit {
+                last_throttle_limit = total_limit;
+                throttle_window_start = std::time::Instant::now();
+                throttle_window_bytes = 0;
+            }
             if total_limit > 0 {
                 let workers = active_workers.load(Ordering::Relaxed).max(1);
                 let per_worker_limit = (total_limit / workers).max(1024);
@@ -1070,9 +1076,11 @@ pub(super) async fn download_single_http_chunk(
                         }
                     }
                 }
-                if window_elapsed >= 1.0 {
+                let updated_elapsed = throttle_window_start.elapsed().as_secs_f64();
+                if updated_elapsed >= 1.0 {
+                    let budget_used = (per_worker_limit as f64 * updated_elapsed) as u64;
+                    throttle_window_bytes = throttle_window_bytes.saturating_sub(budget_used);
                     throttle_window_start = std::time::Instant::now();
-                    throttle_window_bytes = 0;
                 }
             } else if throttle_window_bytes > 0 {
                 throttle_window_start = std::time::Instant::now();

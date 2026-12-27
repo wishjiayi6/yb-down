@@ -86,12 +86,13 @@ async fn load_tool_version_from_manifest_cache(
     Some(version.to_string())
 }
 
-async fn save_tool_version_to_cache(cache_key: &str, fingerprint: &str, version: &str) {
+fn tool_manifest_write_lock() -> &'static tokio::sync::Mutex<()> {
     static MANIFEST_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
-    let _guard = MANIFEST_LOCK
-        .get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await;
+    MANIFEST_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+async fn save_tool_version_to_cache(cache_key: &str, fingerprint: &str, version: &str) {
+    let _guard = tool_manifest_write_lock().lock().await;
     store_tool_version_in_memory_cache(cache_key, fingerprint, version);
     let (fp_key, val_key) = tool_version_cache_keys(cache_key);
     let mut manifest = load_tool_manifest_async().await;
@@ -297,6 +298,7 @@ pub(super) async fn load_manifest_value(key: &str, default: &str) -> String {
 
 /// 将指定键值写入工具清单并持久化保存。
 pub(super) async fn save_manifest_value(key: &str, value: &str) -> Result<(), String> {
+    let _guard = tool_manifest_write_lock().lock().await;
     let mut manifest = load_tool_manifest_async().await;
     manifest.insert(key.to_string(), value.to_string());
     save_tool_manifest_async(&manifest).await

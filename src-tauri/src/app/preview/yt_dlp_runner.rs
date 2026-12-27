@@ -426,6 +426,18 @@ pub(super) async fn run_preview_command_with_timeout_async(
 ) -> Result<std::process::Output, String> {
     use tokio::io::AsyncReadExt;
 
+    if store
+        .proc_registry
+        .control_actions
+        .lock()
+        .await
+        .get(session_id)
+        .map(String::as_str)
+        == Some("cancelled")
+    {
+        return Err("解析已取消".to_string());
+    }
+
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     let child = tokio::process::Command::from(command)
@@ -654,10 +666,15 @@ pub(super) async fn fetch_video_info_raw_async(request: &DownloadRequest) -> Res
 
     command.arg(&request.url);
     let debug_command = sanitize_command_for_log(&render_command_for_debug(&command));
-    let output = tokio::process::Command::from(command)
-        .output()
-        .await
-        .map_err(|err| format!("获取视频信息失败: {err}"))?;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(90),
+        tokio::process::Command::from(command)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "获取视频信息超时（90秒）".to_string())?
+    .map_err(|err| format!("获取视频信息失败: {err}"))?;
 
     if !output.status.success() {
         let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -1041,5 +1058,28 @@ mod tests {
         assert!(!args.contains(&"137+140".to_string()));
         assert!(!args.iter().any(|a| a.starts_with("--format=")));
         assert!(args.contains(&"--sleep-requests".to_string()));
+    }
+
+    #[tokio::test]
+    async fn run_preview_command_with_timeout_async_aborts_when_already_cancelled() {
+        let store = DownloadStore::default();
+        store
+            .proc_registry
+            .control_actions
+            .lock()
+            .await
+            .insert("sess-cancelled".to_string(), "cancelled".to_string());
+
+        let cmd = std::process::Command::new("nonexistent-binary-should-never-spawn");
+        let result = run_preview_command_with_timeout_async(
+            &store,
+            "sess-cancelled",
+            cmd,
+            "spawn failed",
+            "wait failed",
+            std::time::Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), "解析已取消");
     }
 }

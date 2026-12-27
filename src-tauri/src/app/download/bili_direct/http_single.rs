@@ -164,6 +164,9 @@ pub(super) async fn download_bilibili_direct_stage_via_http(
     let mut slow_since_elapsed = None::<f64>;
     let mut cached_limit_bytes_per_second =
         resolve_runtime_speed_limit_bytes_per_second(store, request).await;
+    let mut throttle_window_start = std::time::Instant::now();
+    let mut throttle_window_bytes = 0_u64;
+    let mut last_throttle_limit = cached_limit_bytes_per_second;
     loop {
         let chunk = tokio::select! {
             _ = cancellation_token.cancelled() => {
@@ -303,12 +306,16 @@ pub(super) async fn download_bilibili_direct_stage_via_http(
         }
 
         if let Some(limit_bytes_per_second) = cached_limit_bytes_per_second {
-            let resume_base_bytes = if resumed { existing_bytes } else { 0 };
-            let downloaded_since_start = downloaded_bytes.saturating_sub(resume_base_bytes) as f64;
-            let allowed_bytes = limit_bytes_per_second as f64 * elapsed;
-            if downloaded_since_start > allowed_bytes {
-                let excess_bytes = downloaded_since_start - allowed_bytes;
-                let sleep_seconds = (excess_bytes / limit_bytes_per_second as f64).min(1.0);
+            if last_throttle_limit != Some(limit_bytes_per_second) {
+                last_throttle_limit = Some(limit_bytes_per_second);
+                throttle_window_start = std::time::Instant::now();
+                throttle_window_bytes = 0;
+            }
+            throttle_window_bytes = throttle_window_bytes.saturating_add(chunk.len() as u64);
+            let window_elapsed = throttle_window_start.elapsed().as_secs_f64();
+            let expected_seconds = throttle_window_bytes as f64 / limit_bytes_per_second as f64;
+            if expected_seconds > window_elapsed {
+                let sleep_seconds = (expected_seconds - window_elapsed).min(1.0);
                 if sleep_seconds.is_finite() && sleep_seconds > 0.005 {
                     tokio::select! {
                         _ = cancellation_token.cancelled() => {
@@ -318,12 +325,25 @@ pub(super) async fn download_bilibili_direct_stage_via_http(
                             if matches!(action.as_deref(), Some("paused")) {
                                 return Err("任务已暂停".to_string());
                             }
+                            if matches!(action.as_deref(), Some("restarting")) {
+                                return Err("任务已重启".to_string());
+                            }
                             return Err("任务已取消".to_string());
                         }
                         _ = tokio::time::sleep(std::time::Duration::from_secs_f64(sleep_seconds)) => {}
                     }
                 }
             }
+            let updated_elapsed = throttle_window_start.elapsed().as_secs_f64();
+            if updated_elapsed >= 1.0 {
+                let budget_used = (limit_bytes_per_second as f64 * updated_elapsed) as u64;
+                throttle_window_bytes = throttle_window_bytes.saturating_sub(budget_used);
+                throttle_window_start = std::time::Instant::now();
+            }
+        } else {
+            last_throttle_limit = None;
+            throttle_window_bytes = 0;
+            throttle_window_start = std::time::Instant::now();
         }
 
         if !should_run_housekeeping {

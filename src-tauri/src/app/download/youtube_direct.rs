@@ -1018,14 +1018,14 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         cleanup_chunked_temp_files(&video_path);
                         cleanup_chunked_temp_files(&audio_path);
                     }
-                    store
-                        .tasks
-                        .active_network_transfer_jobs
-                        .lock()
-                        .await
-                        .remove(&task.id);
                     let _ = remove_direct_download_cancellation(store, &task.id).await;
                     if is_control_error(&err) {
+                        store
+                            .tasks
+                            .active_network_transfer_jobs
+                            .lock()
+                            .await
+                            .remove(&task.id);
                         return Err(err);
                     }
                     append_bili_merge_debug_log(
@@ -1080,14 +1080,14 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         cleanup_chunked_temp_files(&video_path);
                         cleanup_chunked_temp_files(&audio_path);
                     }
-                    store
-                        .tasks
-                        .active_network_transfer_jobs
-                        .lock()
-                        .await
-                        .remove(&task.id);
                     let _ = remove_direct_download_cancellation(store, &task.id).await;
                     if is_control_error(&err) {
+                        store
+                            .tasks
+                            .active_network_transfer_jobs
+                            .lock()
+                            .await
+                            .remove(&task.id);
                         return Err(err);
                     }
                     append_bili_merge_debug_log(
@@ -1180,7 +1180,12 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                     if let Err(err) =
                         finalize_direct_single_stream_async(&actual_merged, &actual_final).await
                     {
-                        cleanup_chunked_temp_files(&merged_temp_path);
+                        cleanup_chunked_temp_files(&actual_merged);
+                        if actual_merged != merged_temp_path {
+                            cleanup_chunked_temp_files(&merged_temp_path);
+                        }
+                        cleanup_chunked_temp_files(&video_path);
+                        cleanup_chunked_temp_files(&audio_path);
                         Err(err)
                     } else {
                         let _ = tokio_fs::remove_file(&video_path).await;
@@ -1205,8 +1210,12 @@ pub(super) async fn try_download_youtube_direct_fast_path(
     };
 
     let actual_final_path = match result {
-        Ok(path) => path,
+        Ok(path) => {
+            let _ = remove_direct_download_cancellation(store, &task.id).await;
+            path
+        }
         Err(err) if is_control_error(&err) => {
+            let _ = remove_direct_download_cancellation(store, &task.id).await;
             store
                 .tasks
                 .active_network_transfer_jobs
@@ -1217,13 +1226,20 @@ pub(super) async fn try_download_youtube_direct_fast_path(
             return Err(err);
         }
         Err(err) => {
+            let _ = remove_direct_download_cancellation(store, &task.id).await;
             append_bili_merge_debug_log(task, format!("[youtube_direct] fallback_error={err}"));
             timing_debug_log(
                 "youtube_direct:fallback",
                 &format!("id={} error={err}", task.id),
             );
             circuit_breaker_record_failure();
-            // 回退到 yt-dlp 下载时保留网络并发槽位，避免并发数超限。
+            // 回退到 yt-dlp 下载时确保任务仍占用网络并发槽位，避免并发数超限。
+            store
+                .tasks
+                .active_network_transfer_jobs
+                .lock()
+                .await
+                .insert(task.id.clone());
             return Ok(false);
         }
     };
