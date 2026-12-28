@@ -66,6 +66,7 @@ const BILI_SPACE_BANGUMI_FOLLOW_LIST_API: &str =
     "https://api.bilibili.com/x/space/bangumi/follow/list";
 const BILI_NAV_API: &str = "https://api.bilibili.com/x/web-interface/nav";
 const BILI_PLAYURL_API: &str = "https://api.bilibili.com/x/player/wbi/playurl";
+const BILI_GUEST_PLAYURL_API: &str = "https://api.bilibili.com/x/player/playurl";
 const BILI_PGC_PLAYURL_API: &str = "https://api.bilibili.com/pgc/player/web/playurl";
 const BILI_PUGV_PLAYURL_API: &str = "https://api.bilibili.com/pugv/player/web/playurl";
 const BILI_PLAYER_V2_API: &str = "https://api.bilibili.com/x/player/wbi/v2";

@@ -188,27 +188,78 @@ function formatDeleteProgressPercent(progress: { processed: number; total: numbe
         class="context-menu-item context-menu-play"
         @click="onOpenCompletedVideo(historyContextMenu.task); emit('close-history-context-menu')"
     >
+      <span class="context-menu-icon" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none">
+          <path
+              d="M6.5 4.8c0-.9.98-1.45 1.75-.98l7.6 4.7a1.15 1.15 0 0 1 0 1.96l-7.6 4.7A1.15 1.15 0 0 1 6.5 14.2V4.8Z"
+              fill="currentColor"
+          />
+        </svg>
+      </span>
       <span class="context-menu-label">播放当前视频</span>
     </button>
     <button
         type="button"
-        class="context-menu-item"
+        class="context-menu-item context-menu-redownload"
         @click="emit('trigger-history-redownload', historyContextMenu.task)"
     >
-      <span class="context-menu-label">重新下载</span>
+      <span class="context-menu-icon" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none">
+          <path d="M10 3.6v8.2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+          <path d="M6.8 8.8L10 12l3.2-3.2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
+          <path
+              d="M4.2 12.8v1.9a1.5 1.5 0 0 0 1.5 1.5h8.6a1.5 1.5 0 0 0 1.5-1.5v-1.9"
+              fill="currentColor"
+              fill-opacity="0.14"
+              stroke="currentColor"
+              stroke-width="1.55"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+          />
+        </svg>
+      </span>
+      <span class="context-menu-label">重新下载视频</span>
     </button>
     <button
         type="button"
-        class="context-menu-item context-menu-folder"
+        class="context-menu-item context-menu-open"
         @click="onOpenOutputDir(historyContextMenu.task.outputDir); emit('close-history-context-menu')"
     >
+      <span class="context-menu-icon" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none">
+          <path
+              d="M2.8 5.8A1.8 1.8 0 0 1 4.6 4h3.2c.54 0 1.05.24 1.39.66l.72.9c.23.28.57.44.93.44h4.56a1.8 1.8 0 0 1 1.8 1.8v6.4a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8V5.8Z"
+              fill="currentColor"
+              fill-opacity="0.16"
+              stroke="currentColor"
+              stroke-width="1.55"
+              stroke-linejoin="round"
+          />
+        </svg>
+      </span>
       <span class="context-menu-label">打开下载位置</span>
     </button>
+    <div class="context-menu-divider" role="separator" />
     <button
         type="button"
         class="context-menu-item context-menu-delete danger"
         @click="emit('delete-history-record', historyContextMenu.task.id); emit('close-history-context-menu')"
     >
+      <span class="context-menu-icon" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none">
+          <path d="M4.2 6h11.6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />
+          <path d="M7.6 6V4.6a1.1 1.1 0 0 1 1.1-1.1h2.6a1.1 1.1 0 0 1 1.1 1.1V6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />
+          <path
+              d="M5.6 6l.7 9.2a1.6 1.6 0 0 0 1.6 1.5h4.2a1.6 1.6 0 0 0 1.6-1.5L14.4 6"
+              fill="currentColor"
+              fill-opacity="0.14"
+              stroke="currentColor"
+              stroke-width="1.55"
+              stroke-linejoin="round"
+          />
+          <path d="M8.5 9.3v4.4m3-4.4v4.4" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+        </svg>
+      </span>
       <span class="context-menu-label">删除当前记录</span>
     </button>
   </div>

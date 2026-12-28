@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="百度智能云">
+  <defs>
+    <linearGradient id="bd-top" x1="14" y1="18" x2="50" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0DF178"/>
+      <stop offset="100%" stop-color="#25D979"/>
+    </linearGradient>
+    <linearGradient id="bd-left" x1="12" y1="22" x2="30" y2="53" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0D5EFF"/>
+      <stop offset="100%" stop-color="#9C62FF"/>
+    </linearGradient>
+    <linearGradient id="bd-right" x1="52" y1="22" x2="34" y2="53" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF336B"/>
+      <stop offset="100%" stop-color="#FF9C4B"/>
+    </linearGradient>
+  </defs>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="13" fill="#F8FAFC" stroke="#CBD5E1" stroke-opacity="0.7" stroke-width="2.5"/>
+  <!-- 顶面：亮绿渐变 -->
+  <path
+    d="M32 9.4L49.2 19.3L32 29.2L14.8 19.3Z"
+    fill="url(#bd-top)"
+    stroke="url(#bd-top)"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+  <!-- 左侧面：蓝紫渐变 -->
+  <path
+    d="M12.6 23.1L29.6 32.9V52.4L12.6 42.6Z"
+    fill="url(#bd-left)"
+    stroke="url(#bd-left)"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+  <!-- 右侧面：粉橙红渐变 -->
+  <path
+    d="M51.4 23.1L34.4 32.9V52.4L51.4 42.6Z"
+    fill="url(#bd-right)"
+    stroke="url(#bd-right)"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+</svg>

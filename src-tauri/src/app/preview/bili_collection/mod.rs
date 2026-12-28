@@ -347,8 +347,11 @@ async fn fetch_bilibili_space_arc_search_page_once_async(
             .filter(|value| !value.is_empty())
             .unwrap_or("未知错误");
         return match code {
-            -352 => Err(
-                "B 站 UP 空间接口触发风控校验 (-352)，请先登录 B 站账号或导入浏览器 Cookie 后重试"
+            -352 | -412 => Err(format!(
+                "B 站 UP 空间接口触发风控校验 ({code})，请先登录 B 站账号或导入浏览器 Cookie 后重试"
+            )),
+            -101 => Err(
+                "B 站 UP 空间解析需要先登录 B 站账号或导入浏览器 Cookie 后重试 (-101)"
                     .to_string(),
             ),
             -799 => Err("B 站 UP 空间接口请求过于频繁 (-799)，请稍后重试".to_string()),

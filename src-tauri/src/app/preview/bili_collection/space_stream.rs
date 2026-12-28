@@ -46,22 +46,36 @@ pub(in crate::app::preview) async fn fetch_bilibili_space_preview_seed_async(
     let Some(locator) = extract_bilibili_space_locator(&request.url) else {
         return Ok(None);
     };
-    let Some(data) =
-        fetch_bilibili_space_arc_search_page_async(request, locator.mid, 1, BILI_SPACE_PAGE_SIZE)
-            .await?
-    else {
-        return Ok(None);
-    };
+    let data = fetch_bilibili_space_arc_search_page_async(
+        request,
+        locator.mid,
+        1,
+        BILI_SPACE_PAGE_SIZE,
+    )
+    .await
+    .ok()
+    .flatten();
     let first_video = data
-        .list
         .as_ref()
+        .and_then(|item| item.list.as_ref())
         .and_then(|list| list.vlist.as_ref())
         .and_then(|videos| videos.first());
 
-    let title = Some(build_bilibili_space_title(first_video, locator.mid));
     let profile_summary = fetch_bilibili_profile_summary_async(request, locator.mid)
         .await
         .ok();
+    let title = Some(if first_video.is_some() {
+        build_bilibili_space_title(first_video, locator.mid)
+    } else if let Some(name) = profile_summary
+        .as_ref()
+        .and_then(|summary| summary.name.as_deref())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        format!("{name} 的投稿视频")
+    } else {
+        build_bilibili_space_title(None, locator.mid)
+    });
     let thumbnail = profile_summary
         .as_ref()
         .and_then(|summary| summary.avatar.clone())

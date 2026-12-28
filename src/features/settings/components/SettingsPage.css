@@ -1700,7 +1700,7 @@
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   padding: 10px 14px;
   border-radius: 12px;
   border: 1px solid var(--panel-border-soft);
@@ -1746,16 +1746,10 @@
   white-space: nowrap;
 }
 
-.settings-cdn-node-card-head .settings-cdn-latency-badge {
-  margin-left: auto;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
 .settings-cdn-node-host {
-  align-self: flex-start;
-  margin-left: 22px;
-  max-width: calc(100% - 22px);
+  margin-left: -2px;
+  flex-shrink: 0;
+  max-width: 55%;
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 11.5px;
@@ -1767,12 +1761,38 @@
   color: var(--muted-text, #64748b);
 }
 
+.settings-cdn-node-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-left: 24px;
+  min-width: 0;
+}
+
+.settings-cdn-node-logo {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  margin-left: auto;
+  border-radius: 3.5px;
+  display: block;
+  object-fit: contain;
+}
+
 .settings-cdn-node-desc {
   margin: 0;
-  padding-left: 22px;
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 12px;
   line-height: 1.45;
   color: var(--muted-text, #64748b);
+}
+
+.settings-cdn-node-card-foot .settings-cdn-latency-badge {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .settings-cdn-custom-body {

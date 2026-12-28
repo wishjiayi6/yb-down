@@ -69,61 +69,79 @@ export const audioContainerPresetOptions = [
   { value: "mp3", label: "MP3" }
 ] satisfies Array<{ value: DefaultContainerPreset; label: string }>;
 
-export const biliCommercialCdnOptions = [
+export type BiliCommercialCdnProvider = "tencent" | "aliyun" | "huawei" | "baidu" | "bilibili" | "akamai";
+
+export const biliCommercialCdnOptions: Array<{
+  value: string;
+  label: string;
+  description: string;
+  provider: BiliCommercialCdnProvider;
+}> = [
   {
     value: "upos-sz-mirrorcos.bilivideo.com",
     label: "腾讯云 CDN（mirrorcos）",
-    description: "综合首选：国内电信/联通/移动三网表现最稳，多线程下载极易跑满宽带"
+    description: "综合首选：国内电信/联通/移动三网表现最稳，多线程下载极易跑满宽带",
+    provider: "tencent"
   },
   {
     value: "upos-sz-mirrorcosb.bilivideo.com",
     label: "腾讯云 CDN 备用（mirrorcosb）",
-    description: "腾讯云备用分支：三网表现稳健，主节点拥堵时可切换"
+    description: "腾讯云备用分支：三网表现稳健，主节点拥堵时可切换",
+    provider: "tencent"
   },
   {
     value: "upos-sz-mirrorali.bilivideo.com",
     label: "阿里云 CDN（mirrorali）",
-    description: "一线主力：节点覆盖最密，长三角、珠三角及国内主流运营商响应极快"
+    description: "一线主力：节点覆盖最密，长三角、珠三角及国内主流运营商响应极快",
+    provider: "aliyun"
   },
   {
     value: "upos-sz-mirrorhw.bilivideo.com",
     label: "华为云 CDN（mirrorhw）",
-    description: "稳定备选：负载通常比阿里/腾讯略轻，晚高峰时段表现更丝滑"
+    description: "稳定备选：负载通常比阿里/腾讯略轻，晚高峰时段表现更丝滑",
+    provider: "huawei"
   },
   {
     value: "upos-sz-mirrorhwb.bilivideo.com",
     label: "华为云 CDN 备用（mirrorhwb）",
-    description: "华为云备用分支：负载较轻，适合晚高峰切换"
+    description: "华为云备用分支：负载较轻，适合晚高峰切换",
+    provider: "huawei"
   },
   {
     value: "upos-sz-mirrorbd.bilivideo.com",
     label: "百度智能云 CDN（mirrorbd）",
-    description: "区域黑马：北方联通和部分移动宽带直连体验不错"
+    description: "区域黑马：北方联通和部分移动宽带直连体验不错",
+    provider: "baidu"
   },
   {
     value: "upos-sz-mirrorbos.bilivideo.com",
     label: "百度智能云 CDN 备用（mirrorbos）",
-    description: "百度智能云备用节点：适合作为常规大厂节点拥堵时的切流备选"
+    description: "百度智能云备用节点：适合作为常规大厂节点拥堵时的切流备选",
+    provider: "baidu"
   },
   {
     value: "upos-sz-mirror08c.bilivideo.com",
     label: "B站高频优化融合节点（mirror08c）",
-    description: "近年热门：常用于下载器默认推荐的稳态节点之一，抗卡顿能力强"
+    description: "近年热门：常用于下载器默认推荐的稳态节点之一，抗卡顿能力强",
+    provider: "bilibili"
   },
   {
     value: "upos-sz-mirroraliov.bilivideo.com",
     label: "阿里云海外加速 OV（mirroraliov）",
-    description: "港澳台及海外首选：专门面向中国大陆以外地区做跨境与海外边缘分发"
+    description: "港澳台及海外首选：专门面向中国大陆以外地区做跨境与海外边缘分发",
+    provider: "aliyun"
   },
   {
     value: "upos-sz-mirrorcosov.bilivideo.com",
     label: "腾讯云海外加速 OV（mirrorcosov）",
-    description: "港澳台及海外首选：海外边缘分发节点，大幅避开国际出口拥堵"
+    description: "港澳台及海外首选：海外边缘分发节点，大幅避开国际出口拥堵",
+    provider: "tencent"
   },
   {
     value: "upos-hz-mirrorakam.akamaized.net",
     label: "Akamai 全球 CDN（mirrorakam）",
-    description: "欧美与全球海外强力节点：依托 Akamai 全球网络，海外访问稳定"
+    description: "欧美与全球海外强力节点：依托 Akamai 全球网络，海外访问稳定",
+    provider: "akamai"
   }
 ];
 

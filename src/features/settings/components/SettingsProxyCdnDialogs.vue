@@ -3,7 +3,22 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { probeBiliCdnHosts, type BiliCdnProbeResult } from "../../../shared/tauri/settings";
 import type { BiliCdnMode, ProxyMode } from "../../downloader/types";
 import { useSettingsPageContext } from "../context/settingsPageContext";
-import { biliCommercialCdnOptions } from "./settingsPageOptions";
+import { biliCommercialCdnOptions, type BiliCommercialCdnProvider } from "./settingsPageOptions";
+import tencentCloudLogo from "../../../assets/cdn/tencent-cloud.svg";
+import aliyunLogo from "../../../assets/cdn/aliyun.svg";
+import huaweiCloudLogo from "../../../assets/cdn/huawei-cloud.svg";
+import baiduCloudLogo from "../../../assets/cdn/baidu-cloud.svg";
+import bilibiliLogo from "../../../assets/bilibili-logo.svg";
+import akamaiLogo from "../../../assets/cdn/akamai.svg";
+
+const commercialCdnProviderLogos: Record<BiliCommercialCdnProvider, { src: string; alt: string }> = {
+  tencent: { src: tencentCloudLogo, alt: "腾讯云" },
+  aliyun: { src: aliyunLogo, alt: "阿里云" },
+  huawei: { src: huaweiCloudLogo, alt: "华为云" },
+  baidu: { src: baiduCloudLogo, alt: "百度智能云" },
+  bilibili: { src: bilibiliLogo, alt: "B站" },
+  akamai: { src: akamaiLogo, alt: "Akamai" }
+};
 
 const props = useSettingsPageContext();
 
@@ -598,6 +613,15 @@ defineExpose({
             <div class="settings-cdn-node-card-head">
               <span class="settings-proxy-mode-dot"></span>
               <span class="settings-cdn-node-title">{{ item.label }}</span>
+              <img
+                  class="settings-cdn-node-logo"
+                  :src="commercialCdnProviderLogos[item.provider].src"
+                  :alt="commercialCdnProviderLogos[item.provider].alt"
+              />
+              <code class="settings-cdn-node-host">{{ item.value }}</code>
+            </div>
+            <div class="settings-cdn-node-card-foot">
+              <p class="settings-cdn-node-desc">{{ item.description }}</p>
               <span
                   v-if="cdnProbingCommercial"
                   class="settings-cdn-latency-badge is-probing"
@@ -612,8 +636,6 @@ defineExpose({
                 {{ cdnLatencyLabel(cdnProbeResults[item.value]) }}
               </span>
             </div>
-            <code class="settings-cdn-node-host">{{ item.value }}</code>
-            <p class="settings-cdn-node-desc">{{ item.description }}</p>
           </button>
         </div>
 

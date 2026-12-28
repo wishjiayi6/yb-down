@@ -19,7 +19,8 @@ use super::{
     BiliPlayurlData, BiliUgcSeason, BiliUgcSeasonEpisode, BiliUgcSeasonEpisodeArc,
     BiliUgcSeasonSection, BiliVideoLocator, BiliViewData, BiliViewOwner, BiliViewPage,
     BiliViewStat, BiliWbiMixinKeyCacheEntry, BILI_BUVID_CACHE_TTL_SECONDS, BILI_DANMAKU_XML_API,
-    BILI_FINGER_SPI_API, BILI_NAV_API, BILI_PLAYER_V2_API, BILI_PLAYURL_API, BILI_VIEW_API,
+    BILI_FINGER_SPI_API, BILI_GUEST_PLAYURL_API, BILI_NAV_API, BILI_PLAYER_V2_API,
+    BILI_PLAYURL_API, BILI_VIEW_API,
     BILI_WBI_CACHE_TTL_SECONDS, BILI_WBI_MIXIN_KEY_ENC_TAB,
 };
 
@@ -678,6 +679,20 @@ pub(in crate::app) async fn fetch_bilibili_playurl_async(
     fetch_bilibili_playurl_with_client_async(&client, request, locator, view, cid).await
 }
 
+/// 判断 Cookie 请求头中是否包含有效的 B 站登录态（非空 `SESSDATA`）。
+fn has_bili_login_cookie(cookie_header: Option<&str>) -> bool {
+    cookie_header
+        .map(|header| {
+            header.split(';').any(|part| {
+                let Some((name, value)) = part.trim().split_once('=') else {
+                    return false;
+                };
+                name.trim().eq_ignore_ascii_case("SESSDATA") && !value.trim().is_empty()
+            })
+        })
+        .unwrap_or(false)
+}
+
 /// 使用已有 HTTP 客户端调用 B 站播放信息接口；若遇 WBI 失效（-403/-352）自动刷新 WBI 缓存重试一次。
 pub(in crate::app) async fn fetch_bilibili_playurl_with_client_async(
     client: &reqwest::Client,
@@ -686,11 +701,24 @@ pub(in crate::app) async fn fetch_bilibili_playurl_with_client_async(
     view: &BiliViewData,
     cid: u64,
 ) -> Result<BiliPlayurlData, String> {
+    let raw_cookie_header = resolve_bili_cookie_header_async(None).await;
+    let is_logged_in = has_bili_login_cookie(raw_cookie_header.as_deref());
     let mut base_params = vec![
         ("cid".to_string(), cid.to_string()),
         ("fnval".to_string(), "4048".to_string()),
         ("fourk".to_string(), "1".to_string()),
     ];
+    // 未登录时附带 qn=80 / fnver=0 / try_look=1 及访客指纹 Cookie（buvid3/buvid4），
+    // 以支持 B 站官方未登录高清试看（最高普通 1080P）；
+    // 已登录账号不附带这些参数，完全沿用原有登录态/大会员画质解析逻辑。
+    let cookie_header = if is_logged_in {
+        raw_cookie_header
+    } else {
+        base_params.push(("qn".to_string(), "80".to_string()));
+        base_params.push(("fnver".to_string(), "0".to_string()));
+        base_params.push(("try_look".to_string(), "1".to_string()));
+        build_bilibili_cookie_header_with_buvid_async(client, raw_cookie_header, false).await
+    };
 
     if let Some(bvid) = locator.bvid.as_deref().or(view.bvid.as_deref()) {
         base_params.push(("bvid".to_string(), bvid.to_string()));
@@ -707,17 +735,26 @@ pub(in crate::app) async fn fetch_bilibili_playurl_with_client_async(
     } else {
         "https://www.bilibili.com/"
     };
-    let cookie_header = resolve_bili_cookie_header_async(None).await;
+
+    let playurl_api = if is_logged_in {
+        BILI_PLAYURL_API
+    } else {
+        BILI_GUEST_PLAYURL_API
+    };
 
     for attempt in 0..2 {
-        let signed_params = sign_bilibili_wbi_params_async(client, base_params.clone()).await?;
-        let mut request_builder = client.get(BILI_PLAYURL_API).header("Referer", referer);
+        let query_params = if is_logged_in {
+            sign_bilibili_wbi_params_async(client, base_params.clone()).await?
+        } else {
+            base_params.clone()
+        };
+        let mut request_builder = client.get(playurl_api).header("Referer", referer);
         if let Some(cookie) = cookie_header.as_deref() {
             request_builder = request_builder.header(reqwest::header::COOKIE, cookie);
         }
 
         let response = request_builder
-            .query(&signed_params)
+            .query(&query_params)
             .send()
             .await
             .map_err(|err| format!("调用 B 站播放信息接口失败: {err}"))?;
@@ -964,7 +1001,9 @@ where
     let text = String::from_utf8_lossy(&body);
     serde_json::from_str::<T>(&text).map_err(|err| {
         if status == reqwest::StatusCode::PRECONDITION_FAILED {
-            return format!("{context}触发风控拦截 (HTTP 412)，请登录 B 站账号或稍后重试");
+            return format!(
+                "{context}触发风控拦截 (HTTP 412)，请先登录 B 站账号或导入浏览器 Cookie 后重试"
+            );
         }
         if !status.is_success() {
             return format!("{context}请求异常 (HTTP {})", status.as_u16());
@@ -1126,5 +1165,15 @@ mod tests {
 
         let (gbk, _, _) = encoding_rs::GB18030.encode("<i>中文弹幕</i>");
         assert!(decode_bilibili_xml_bytes(&gbk).contains("中文弹幕"));
+    }
+
+    #[test]
+    fn has_bili_login_cookie_detects_sessdata() {
+        assert!(!has_bili_login_cookie(None));
+        assert!(!has_bili_login_cookie(Some("")));
+        assert!(!has_bili_login_cookie(Some("buvid3=abc; b_nut=123")));
+        assert!(!has_bili_login_cookie(Some("SESSDATA=; buvid3=abc")));
+        assert!(has_bili_login_cookie(Some("buvid3=abc; SESSDATA=token123; bili_jct=xyz")));
+        assert!(has_bili_login_cookie(Some("sessdata=token123")));
     }
 }

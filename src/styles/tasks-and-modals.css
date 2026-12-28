@@ -65,6 +65,21 @@
   background: rgba(16, 185, 129, 0.22);
 }
 
+/* 重新下载：湖水青 */
+.task-context-menu .context-menu-redownload .context-menu-icon {
+  color: #0891b2;
+  background: rgba(6, 182, 212, 0.12);
+}
+
+.task-context-menu .context-menu-redownload:hover {
+  background: rgba(6, 182, 212, 0.11);
+  color: #0e7490;
+}
+
+.task-context-menu .context-menu-redownload:hover .context-menu-icon {
+  background: rgba(6, 182, 212, 0.2);
+}
+
 /* 打开目录：清透蓝 */
 .task-context-menu .context-menu-open .context-menu-icon {
   color: #2563eb;
