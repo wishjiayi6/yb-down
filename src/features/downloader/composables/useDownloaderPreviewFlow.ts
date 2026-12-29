@@ -493,7 +493,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
       clipEnabled: false,
       clipStart: null,
       clipEnd: null,
-      clipMode: "precise",
+      clipMode: "fast",
       clipSubtitleDanmakuMode: "clip",
       submitting: false
     };

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type {
   ClipMode,
   ClipSettingsUpdate,
@@ -30,19 +30,92 @@ const props = defineProps<{
 
 const startInput = ref("00:00");
 const endInput = ref("");
-const localMode = ref<ClipMode>("precise");
+const localMode = ref<ClipMode>("fast");
 const localAssetMode = ref<ClipSubtitleDanmakuMode>("clip");
+
+const panelRef = ref<HTMLElement | null>(null);
+const dragOffset = ref({ x: 0, y: 0 });
+const dragging = ref(false);
+let dragPointerId: number | null = null;
+let dragStartClientX = 0;
+let dragStartClientY = 0;
+let dragStartOffsetX = 0;
+let dragStartOffsetY = 0;
+let dragBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+
+const panelStyle = computed(() => (
+  dragOffset.value.x !== 0 || dragOffset.value.y !== 0
+    ? { transform: `translate3d(${dragOffset.value.x}px, ${dragOffset.value.y}px, 0)` }
+    : undefined
+));
+
+function handlePointerMove(event: PointerEvent) {
+  if (!dragging.value || event.pointerId !== dragPointerId) return;
+  const nextX = dragStartOffsetX + (event.clientX - dragStartClientX);
+  const nextY = dragStartOffsetY + (event.clientY - dragStartClientY);
+  dragOffset.value = {
+    x: Math.min(dragBounds.maxX, Math.max(dragBounds.minX, nextX)),
+    y: Math.min(dragBounds.maxY, Math.max(dragBounds.minY, nextY))
+  };
+}
+
+function stopDrag() {
+  if (!dragging.value) return;
+  dragging.value = false;
+  dragPointerId = null;
+  window.removeEventListener("pointermove", handlePointerMove);
+  window.removeEventListener("pointerup", handlePointerUp);
+  window.removeEventListener("pointercancel", handlePointerUp);
+}
+
+function handlePointerUp(event: PointerEvent) {
+  if (dragPointerId !== null && event.pointerId !== dragPointerId) return;
+  stopDrag();
+}
+
+function handleHeadPointerDown(event: PointerEvent) {
+  if (event.button !== 0) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("button, input, textarea, select, a")) return;
+  const panel = panelRef.value;
+  if (!panel) return;
+
+  const rect = panel.getBoundingClientRect();
+  const baseLeft = rect.left - dragOffset.value.x;
+  const baseTop = rect.top - dragOffset.value.y;
+  const margin = 8;
+  dragBounds = {
+    minX: margin - baseLeft,
+    maxX: Math.max(margin - baseLeft, window.innerWidth - margin - rect.width - baseLeft),
+    minY: margin - baseTop,
+    maxY: Math.max(margin - baseTop, window.innerHeight - margin - rect.height - baseTop)
+  };
+  dragPointerId = event.pointerId;
+  dragStartClientX = event.clientX;
+  dragStartClientY = event.clientY;
+  dragStartOffsetX = dragOffset.value.x;
+  dragStartOffsetY = dragOffset.value.y;
+  dragging.value = true;
+
+  window.addEventListener("pointermove", handlePointerMove);
+  window.addEventListener("pointerup", handlePointerUp);
+  window.addEventListener("pointercancel", handlePointerUp);
+}
+
+onBeforeUnmount(() => {
+  stopDrag();
+});
 
 const clipModeOptions: Array<{ value: ClipMode; label: string; desc: string }> = [
   {
-    value: "precise",
-    label: "精准模式（帧级精准）",
-    desc: "精确到帧/毫秒，无黑屏或多余画面（需重编码）"
+    value: "fast",
+    label: "⚡ 极速模式（关键帧无损）",
+    desc: "流拷贝无损直切，速度极快（起止可能有 1~5 秒关键帧偏差）"
   },
   {
-    value: "fast",
-    label: "极速模式（关键帧无损）",
-    desc: "流拷贝无损直切，速度极快（起止可能有 1~5 秒关键帧偏差）"
+    value: "precise",
+    label: "🎯 精准模式（帧级精准）",
+    desc: "精确到帧/毫秒，无黑屏或多余画面（需重编码）"
   }
 ];
 
@@ -51,17 +124,17 @@ const assetModeOptions = computed<Array<{ value: ClipSubtitleDanmakuMode; label:
   return [
     {
       value: "clip",
-      label: "同步裁剪",
+      label: "✂️ 同步裁剪",
       desc: `按时间片区间裁剪${targetLabel}并自动对齐时间轴`
     },
     {
       value: "full",
-      label: "下载全片",
+      label: "📄 下载全片",
       desc: `保留完整原视频的${targetLabel}文件`
     },
     {
       value: "skip",
-      label: "跳过",
+      label: "⏭️ 跳过",
       desc: `下载时间片时跳过${targetLabel}`
     }
   ];
@@ -79,14 +152,16 @@ function syncLocalStateFromProps() {
 
   startInput.value = formatClipTimeDisplay(effectiveStart, forceHours) || "00:00";
   endInput.value = effectiveEnd !== null ? formatClipTimeDisplay(effectiveEnd, forceHours) : "";
-  localMode.value = props.clipMode || "precise";
+  localMode.value = props.clipMode || "fast";
   localAssetMode.value = props.clipSubtitleDanmakuMode || "clip";
 }
 
 watch(
   () => props.clipModalOpen,
   (isOpen) => {
+    stopDrag();
     if (isOpen) {
+      dragOffset.value = { x: 0, y: 0 };
       syncLocalStateFromProps();
     }
   },
@@ -173,10 +248,24 @@ function handleDisableAndClose() {
       }"
       @click="onClose"
     >
-      <div class="subtitle-modal-panel clip-modal-panel" @click.stop @pointerdown.stop>
-        <div class="subtitle-modal-head">
+      <div
+        ref="panelRef"
+        class="subtitle-modal-panel clip-modal-panel"
+        :class="{ dragging }"
+        :style="panelStyle"
+        @click.stop
+        @pointerdown.stop
+      >
+        <div class="subtitle-modal-head clip-modal-drag-head" @pointerdown="handleHeadPointerDown">
           <p class="subtitle-modal-title">时间片下载设置</p>
-          <button class="subtitle-modal-close" type="button" @click="onClose">关闭</button>
+          <button
+            class="subtitle-modal-close"
+            type="button"
+            @pointerdown.stop
+            @click="onClose"
+          >
+            关闭
+          </button>
         </div>
 
         <div class="clip-modal-body">
@@ -197,7 +286,7 @@ function handleDisableAndClose() {
             </div>
             <div class="clip-time-inputs">
               <label class="clip-time-field">
-                <span class="clip-time-field-label">开始时间</span>
+                <span class="clip-time-field-label">▶️ 开始时间</span>
                 <input
                   v-model="startInput"
                   class="clip-time-input"
@@ -208,7 +297,7 @@ function handleDisableAndClose() {
               </label>
               <span class="clip-time-separator">—</span>
               <label class="clip-time-field">
-                <span class="clip-time-field-label">结束时间</span>
+                <span class="clip-time-field-label">⏹️ 结束时间</span>
                 <input
                   v-model="endInput"
                   class="clip-time-input"

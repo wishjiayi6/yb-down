@@ -212,7 +212,7 @@ pub(in crate::app) async fn fetch_bilibili_video_preview_official_async(
             return Ok(None);
         };
         let view = build_bilibili_bangumi_view(&season, episode);
-        let playurl = match fetch_bilibili_bangumi_playurl_async(request, &season, episode).await {
+        let mut playurl = match fetch_bilibili_bangumi_playurl_async(request, &season, episode).await {
             Ok(data) => data,
             Err(err)
                 if episode.access_status_label.is_some()
@@ -224,6 +224,25 @@ pub(in crate::app) async fn fetch_bilibili_video_preview_official_async(
             }
             Err(err) => return Err(err),
         };
+        if let Some(cid) = episode.cid {
+            if let Ok(client) = build_bilibili_http_client_async(request).await {
+                let locator = BiliVideoLocator {
+                    bvid: episode.bvid.clone(),
+                    aid: episode.aid,
+                    page: None,
+                };
+                if let Ok((player_subtitles, player_automatic_captions)) =
+                    fetch_bilibili_player_v2_subtitles_with_client_async(&client, &locator, &view, cid).await
+                {
+                    playurl.subtitles =
+                        merge_bilibili_subtitle_maps(playurl.subtitles, player_subtitles);
+                    playurl.automatic_captions = merge_bilibili_subtitle_maps(
+                        playurl.automatic_captions,
+                        player_automatic_captions,
+                    );
+                }
+            }
+        }
         let video_info = synthesize_bilibili_video_info(&view, &playurl);
         let mut preview = build_video_preview(request, video_info);
         preview.access_status_label = episode.access_status_label.clone();
@@ -813,7 +832,7 @@ pub(in crate::app) async fn fetch_bilibili_playurl_with_client_async(
     Err("B 站播放信息接口返回失败".to_string())
 }
 
-/// 调用 B 站播放器 WBI 接口补充字幕与自动字幕信息（复用客户端并自动附加 WBI 签名）。
+/// 调用 B 站播放器 WBI 接口补充字幕与自动字幕信息（复用客户端，自动补齐 buvid3/buvid4 指纹与 WBI 签名，遇风控自动刷新重试）。
 pub(in crate::app) async fn fetch_bilibili_player_v2_subtitles_with_client_async(
     client: &reqwest::Client,
     locator: &BiliVideoLocator,
@@ -826,46 +845,116 @@ pub(in crate::app) async fn fetch_bilibili_player_v2_subtitles_with_client_async
     ),
     String,
 > {
-    let mut request_builder = client
-        .get(BILI_PLAYER_V2_API)
-        .header("Referer", "https://www.bilibili.com/");
-    if let Some(cookie_header) = resolve_bili_cookie_header_async(None).await {
-        request_builder = request_builder.header(reqwest::header::COOKIE, cookie_header);
+    let raw_cookie_header = resolve_bili_cookie_header_async(None).await;
+    let bvid = locator.bvid.as_deref().or(view.bvid.as_deref());
+    let aid = locator.aid.or(view.aid);
+
+    let mut base_query = vec![("cid".to_string(), cid.to_string())];
+    if let Some(bvid) = bvid {
+        base_query.push(("bvid".to_string(), bvid.to_string()));
+    } else if let Some(aid) = aid {
+        base_query.push(("aid".to_string(), aid.to_string()));
     }
 
-    let mut query = vec![("cid".to_string(), cid.to_string())];
-    if let Some(bvid) = locator.bvid.as_deref().or(view.bvid.as_deref()) {
-        query.push(("bvid".to_string(), bvid.to_string()));
-    } else if let Some(aid) = locator.aid.or(view.aid) {
-        query.push(("aid".to_string(), aid.to_string()));
+    let referer = bvid
+        .map(|id| format!("https://www.bilibili.com/video/{id}/"))
+        .unwrap_or_else(|| "https://www.bilibili.com/".to_string());
+
+    for attempt in 0..2 {
+        let force_refresh_buvid = attempt > 0;
+        let cookie_header = build_bilibili_cookie_header_with_buvid_async(
+            client,
+            raw_cookie_header.clone(),
+            force_refresh_buvid,
+        )
+        .await;
+        let signed_query = sign_bilibili_wbi_params_async(client, base_query.clone())
+            .await
+            .unwrap_or_else(|_| base_query.clone());
+
+        let mut request_builder = client
+            .get(BILI_PLAYER_V2_API)
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Origin", "https://www.bilibili.com")
+            .header("Referer", referer.as_str());
+        if let Some(cookie) = cookie_header.as_deref() {
+            request_builder = request_builder.header(reqwest::header::COOKIE, cookie);
+        }
+
+        let response = request_builder
+            .query(&signed_query)
+            .send()
+            .await
+            .map_err(|err| format!("调用 B 站字幕接口失败: {err}"))?;
+        let status = response.status();
+        if status.as_u16() == 412 && attempt == 0 {
+            clear_bilibili_wbi_mixin_key_cache();
+            continue;
+        }
+        if !status.is_success() {
+            break;
+        }
+
+        let Ok(payload) = response.json::<serde_json::Value>().await else {
+            if attempt == 0 {
+                clear_bilibili_wbi_mixin_key_cache();
+                continue;
+            }
+            break;
+        };
+
+        let code = payload
+            .get("code")
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or_default();
+        if matches!(code, -352 | -403) && attempt == 0 {
+            clear_bilibili_wbi_mixin_key_cache();
+            continue;
+        }
+        if code == 0 {
+            let parsed = payload
+                .get("data")
+                .and_then(|data| data.get("subtitle"))
+                .map(parse_bilibili_subtitle_data)
+                .unwrap_or_default();
+            if parsed.0.is_some() || parsed.1.is_some() {
+                return Ok(parsed);
+            }
+            return Ok(parsed);
+        }
+        break;
     }
 
-    let signed_query = sign_bilibili_wbi_params_async(client, query.clone())
-        .await
-        .unwrap_or(query);
-
-    let payload = request_builder
-        .query(&signed_query)
-        .send()
-        .await
-        .map_err(|err| format!("调用 B 站字幕接口失败: {err}"))?
-        .json::<serde_json::Value>()
-        .await
-        .map_err(|err| format!("解析 B 站字幕接口失败: {err}"))?;
-
-    let code = payload
-        .get("code")
-        .and_then(serde_json::Value::as_i64)
-        .unwrap_or_default();
-    if code != 0 {
-        return Ok((None, None));
+    // 兜底：若 WBI 接口受限，再尝试非 WBI 的 x/player/v2 接口
+    let cookie_header =
+        build_bilibili_cookie_header_with_buvid_async(client, raw_cookie_header, false).await;
+    let mut fallback_req = client
+        .get("https://api.bilibili.com/x/player/v2")
+        .header("Accept", "application/json, text/plain, */*")
+        .header("Origin", "https://www.bilibili.com")
+        .header("Referer", referer.as_str());
+    if let Some(cookie) = cookie_header.as_deref() {
+        fallback_req = fallback_req.header(reqwest::header::COOKIE, cookie);
+    }
+    if let Ok(resp) = fallback_req.query(&base_query).send().await {
+        if resp.status().is_success() {
+            if let Ok(payload) = resp.json::<serde_json::Value>().await {
+                let code = payload
+                    .get("code")
+                    .and_then(serde_json::Value::as_i64)
+                    .unwrap_or(-1);
+                if code == 0 {
+                    return Ok(payload
+                        .get("data")
+                        .and_then(|data| data.get("subtitle"))
+                        .map(parse_bilibili_subtitle_data)
+                        .unwrap_or_default());
+                }
+            }
+        }
     }
 
-    Ok(payload
-        .get("data")
-        .and_then(|data| data.get("subtitle"))
-        .map(parse_bilibili_subtitle_data)
-        .unwrap_or_default())
+    Ok((None, None))
 }
 
 /// 构建用于 B 站官方接口请求的 HTTP 客户端（复用进程级连接池）。
@@ -973,7 +1062,24 @@ pub(in crate::app) async fn build_bilibili_cookie_header_with_buvid_async(
 
     let buvid = resolve_bilibili_buvid_cookie_async(client, force_refresh_buvid).await;
     match (trimmed_base, buvid) {
-        (Some(existing), Some(buvid_cookie)) => Some(format!("{existing}; {buvid_cookie}")),
+        (Some(existing), Some(buvid_cookie)) => {
+            let cleaned: Vec<&str> = existing
+                .split(';')
+                .map(str::trim)
+                .filter(|part| {
+                    if part.is_empty() {
+                        return false;
+                    }
+                    let key = part.split_once('=').map(|(k, _)| k.trim()).unwrap_or(part);
+                    !key.eq_ignore_ascii_case("buvid3") && !key.eq_ignore_ascii_case("buvid4")
+                })
+                .collect();
+            if cleaned.is_empty() {
+                Some(buvid_cookie)
+            } else {
+                Some(format!("{}; {buvid_cookie}", cleaned.join("; ")))
+            }
+        }
         (Some(existing), None) => Some(existing),
         (None, Some(buvid_cookie)) => Some(buvid_cookie),
         (None, None) => None,

@@ -505,7 +505,7 @@ fn emit_clip_range_progress(
     } else {
         0.0
     };
-    let progress = (progress_cfg.stage_start + progress_cfg.stage_span * ratio).clamp(0.0, 99.0);
+    let progress = (progress_cfg.stage_start + progress_cfg.stage_span * ratio).clamp(0.0, 100.0);
     let pct = (ratio * 100.0).clamp(0.0, 100.0);
     let message = format!("{} {:.1}%", progress_cfg.stage_label, pct);
     let total_downloaded = progress_cfg
@@ -707,14 +707,7 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
 
         let mut join_set = tokio::task::JoinSet::new();
         for (part_start, part_end, file_offset) in ranges {
-            let permit = tokio::select! {
-                _ = local_cancel.cancelled() => {
-                    return Err(resolve_cancelled_control_error(store, task_id).await);
-                }
-                p = semaphore.clone().acquire_owned() => {
-                    p.map_err(|_| "获取时间片并发槽位失败".to_string())?
-                }
-            };
+            let sem_cloned = semaphore.clone();
             let client_cloned = client.clone();
             let url_owned = url.to_string();
             let headers_cloned = base_headers.clone();
@@ -723,7 +716,12 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
             let cancel_cloned = local_cancel.clone();
 
             join_set.spawn(async move {
-                let _permit = permit;
+                let _permit = tokio::select! {
+                    _ = cancel_cloned.cancelled() => return Err("cancelled".to_string()),
+                    p = sem_cloned.acquire_owned() => {
+                        p.map_err(|_| "获取时间片并发槽位失败".to_string())?
+                    }
+                };
                 let expected_len = (part_end - part_start + 1) as usize;
                 let mut last_err = String::new();
                 for attempt in 0..3_u8 {
@@ -1499,7 +1497,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
         stage_start,
         None,
         None,
-        "正在分析时间片编码...".to_string(),
+        "正在分析编码...".to_string(),
         None,
     );
 
@@ -1584,22 +1582,17 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
     let primary_used_mf = primary_video_encoder.as_deref() == Some("h264_mf");
     let mode_label: &'static str = if clip.precise && !degraded_to_copy {
         match primary_video_encoder.as_deref() {
-            Some("h264_nvenc" | "hevc_nvenc") => "精准裁剪 (NVENC)",
-            Some("h264_amf" | "hevc_amf") => "精准裁剪 (AMF)",
-            Some("h264_qsv" | "hevc_qsv") => "精准裁剪 (QSV)",
-            Some("h264_videotoolbox" | "hevc_videotoolbox") => "精准裁剪 (VideoToolbox)",
-            Some("h264_mf") => "精准裁剪 (核显MF)",
-            Some("libx264") => "精准裁剪 (CPU)",
-            _ => "精准时间片裁剪",
+            Some("h264_nvenc" | "hevc_nvenc") => "精准剪辑 (NVENC)",
+            Some("h264_amf" | "hevc_amf") => "精准剪辑 (AMF)",
+            Some("h264_qsv" | "hevc_qsv") => "精准剪辑 (QSV)",
+            Some("h264_videotoolbox" | "hevc_videotoolbox") => "精准剪辑 (VideoToolbox)",
+            Some("h264_mf") => "精准剪辑 (核显MF)",
+            Some("libx264") => "精准剪辑 (CPU)",
+            _ => "精准剪辑",
         }
     } else {
-        "极速时间片裁剪"
+        "极速剪辑"
     };
-    eprintln!(
-        "[clip] start mode={mode_label} encoder={:?} precise={} degraded_to_copy={} is_hdr={is_hdr} caps={{nvenc:{},amf:{},mf:{},x264:{}}}",
-        primary_video_encoder, clip.precise, degraded_to_copy,
-        caps.has_h264_nvenc, caps.has_h264_amf, caps.has_h264_mf, caps.has_libx264
-    );
     append_bili_merge_debug_log(
         task,
         format!(
@@ -1651,10 +1644,6 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                 return Err(first_err);
             }
 
-            eprintln!(
-                "[clip] primary encoder {:?} failed: {first_err}",
-                primary_video_encoder
-            );
             if primary_used_hw_encoder {
                 if let Some(enc) = primary_video_encoder.as_deref() {
                     record_hw_encoder_unavailable_if_device_missing(enc, &first_err);
@@ -1687,7 +1676,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                         args: hdr_copy_args,
                         output_path,
                         clip,
-                        stage_label: "极速时间片裁剪",
+                        stage_label: "极速剪辑",
                         stage_start,
                         stage_end,
                     },
@@ -1749,7 +1738,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                         args: qsv_args,
                         output_path,
                         clip,
-                        stage_label: "精准裁剪 (QSV)",
+                        stage_label: "精准剪辑 (QSV)",
                         stage_start,
                         stage_end,
                     },
@@ -1764,7 +1753,6 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                         });
                     }
                     Err(qsv_err) => {
-                        eprintln!("[clip] h264_qsv failed: {qsv_err}");
                         record_hw_encoder_unavailable_if_device_missing("h264_qsv", &qsv_err);
                     }
                 }
@@ -1822,7 +1810,6 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                         });
                     }
                     Err(amf_err) => {
-                        eprintln!("[clip] h264_amf failed: {amf_err}");
                         record_hw_encoder_unavailable_if_device_missing("h264_amf", &amf_err);
                     }
                 }
@@ -1870,7 +1857,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                             args: mf_args,
                             output_path,
                             clip,
-                            stage_label: "精准裁剪 (核显MF)",
+                            stage_label: "精准剪辑 (核显MF)",
                             stage_start,
                             stage_end,
                         },
@@ -1885,7 +1872,6 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                             });
                         }
                         Err(err) => {
-                            eprintln!("[clip] h264_mf (quality) failed: {err}");
                             record_hw_encoder_unavailable_if_device_missing("h264_mf", &err);
                             Some(err)
                         }
@@ -1931,7 +1917,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                                 args: mf_vbr_args,
                                 output_path,
                                 clip,
-                                stage_label: "精准裁剪 (核显MF)",
+                                stage_label: "精准剪辑 (核显MF)",
                                 stage_start,
                                 stage_end,
                             },
@@ -1946,7 +1932,6 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                                 });
                             }
                             Err(vbr_err) => {
-                                eprintln!("[clip] h264_mf (u_vbr) failed: {vbr_err}");
                                 record_hw_encoder_unavailable_if_device_missing("h264_mf", &vbr_err);
                             }
                         }
@@ -1962,7 +1947,6 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                 && primary_used_hw_encoder
                 && caps.has_libx264
             {
-                eprintln!("[clip] falling back to CPU libx264");
                 append_bili_merge_debug_log(
                     task,
                     format!("local clip hw encoder failed ({first_err}), falling back to libx264"),
@@ -1987,7 +1971,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                         args: sw_args,
                         output_path,
                         clip,
-                        stage_label: "精准裁剪 (CPU)",
+                        stage_label: "精准剪辑 (CPU)",
                         stage_start,
                         stage_end,
                     },
@@ -2031,7 +2015,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                             args: aac_args,
                             output_path,
                             clip,
-                            stage_label: "极速时间片裁剪",
+                            stage_label: "极速剪辑",
                             stage_start,
                             stage_end,
                         },
@@ -2081,7 +2065,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                             args: mkv_args,
                             output_path: &fallback_mkv,
                             clip,
-                            stage_label: "极速时间片裁剪",
+                            stage_label: "极速剪辑",
                             stage_start,
                             stage_end,
                         },
@@ -2340,7 +2324,7 @@ async fn run_single_ffmpeg_clip_attempt(
         stage_start,
         None,
         None,
-        format!("正在执行{stage_label}..."),
+        format!("{stage_label} 0.0%"),
         None,
     );
 

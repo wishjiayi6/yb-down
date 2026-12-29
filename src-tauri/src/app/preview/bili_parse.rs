@@ -106,6 +106,7 @@ pub(super) fn parse_bilibili_subtitle_data(
         let track = SubtitleTrack { ext, url };
 
         let is_auto_caption = item.ai_type.unwrap_or_default() > 0
+            || language.to_ascii_lowercase().starts_with("ai-")
             || item
                 .lan_doc
                 .as_deref()

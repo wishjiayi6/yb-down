@@ -926,9 +926,13 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         progress: Some(super::clip::ClipRangeProgress {
                             app,
                             task,
-                            stage_label: "正在下载时间片",
+                            stage_label: if request.media_mode == "audio" {
+                                "正在下载音频"
+                            } else {
+                                "正在下载视频"
+                            },
                             stage_start: 0.0,
-                            stage_span: YOUTUBE_DIRECT_MERGE_START,
+                            stage_span: 100.0,
                             base_downloaded_bytes: 0,
                         }),
                     },
@@ -1000,6 +1004,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         .await;
                         match _merge_permit {
                             Ok(_permit) => {
+                                let _ = clear_progress_emit_state(store, &task.id);
                                 let is_audio_only = request.media_mode == "audio";
                                 let clip_res = super::clip::run_ffmpeg_local_clip_with_progress(
                                     app,
@@ -1022,7 +1027,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                                         output_path: &final_path,
                                     },
                                     &clip,
-                                    (YOUTUBE_DIRECT_MERGE_START, YOUTUBE_DIRECT_MERGE_END),
+                                    (0.0, 100.0),
                                 )
                                 .await;
                                 clip_res.map(|outcome| {
@@ -1138,9 +1143,9 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         progress: Some(super::clip::ClipRangeProgress {
                             app,
                             task,
-                            stage_label: "正在下载视频时间片",
+                            stage_label: "正在下载视频",
                             stage_start: 0.0,
-                            stage_span: video_span,
+                            stage_span: 100.0,
                             base_downloaded_bytes: 0,
                         }),
                     },
@@ -1171,7 +1176,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                             "直链并发",
                             0,
                             0.0,
-                            video_span,
+                            100.0,
                             video,
                             &video_path,
                             &cancellation_token,
@@ -1244,6 +1249,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
             );
 
             let audio_res = if let Some(clip) = clip_config {
+                let _ = clear_progress_emit_state(store, &task.id);
                 match super::clip::try_download_http_fmp4_clip_range_async(
                     super::clip::ClipRangeContext {
                         store,
@@ -1252,9 +1258,9 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         progress: Some(super::clip::ClipRangeProgress {
                             app,
                             task,
-                            stage_label: "正在下载音频时间片",
-                            stage_start: video_span,
-                            stage_span: audio_span,
+                            stage_label: "正在下载音频",
+                            stage_start: 0.0,
+                            stage_span: 100.0,
                             base_downloaded_bytes: video_bytes,
                         }),
                     },
@@ -1284,8 +1290,8 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                             format_selector,
                             "直链并发",
                             video_bytes,
-                            video_span,
-                            audio_span,
+                            0.0,
+                            100.0,
                             audio,
                             &audio_path,
                             &cancellation_token,
@@ -1400,7 +1406,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         output_path: &final_path,
                     },
                     &clip,
-                    (YOUTUBE_DIRECT_MERGE_START, YOUTUBE_DIRECT_MERGE_END),
+                    (0.0, 100.0),
                 )
                 .await;
                 clip_res.map(|outcome| {

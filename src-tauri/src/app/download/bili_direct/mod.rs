@@ -514,9 +514,9 @@ async fn spawn_bilibili_direct_download_process_inner(
                             progress: Some(ClipRangeProgress {
                                 app,
                                 task: &task,
-                                stage_label: "正在下载视频时间片",
+                                stage_label: "正在下载视频",
                                 stage_start: 0.0,
-                                stage_span: if need_audio { 55.0 } else { 75.0 },
+                                stage_span: 100.0,
                                 base_downloaded_bytes: 0,
                             }),
                         },
@@ -557,7 +557,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                         "正在下载视频",
                         0,
                         0.0,
-                        if need_audio { 55.0 } else { 75.0 },
+                        100.0,
                         &video_stream.url,
                         &video_stream.backup_urls,
                         &v_path,
@@ -572,6 +572,9 @@ async fn spawn_bilibili_direct_download_process_inner(
             }
 
             if need_audio {
+                if need_video {
+                    let _ = clear_progress_emit_state(store, &task.id);
+                }
                 let audio_stream = plan.audio_stream.as_ref().unwrap();
                 let a_path = files
                     .audio_path
@@ -596,9 +599,9 @@ async fn spawn_bilibili_direct_download_process_inner(
                             progress: Some(ClipRangeProgress {
                                 app,
                                 task: &task,
-                                stage_label: "正在下载音频时间片",
-                                stage_start: if need_video { 55.0 } else { 0.0 },
-                                stage_span: if need_video { 20.0 } else { 75.0 },
+                                stage_label: "正在下载音频",
+                                stage_start: 0.0,
+                                stage_span: 100.0,
                                 base_downloaded_bytes: video_downloaded_bytes,
                             }),
                         },
@@ -637,8 +640,8 @@ async fn spawn_bilibili_direct_download_process_inner(
                         &request,
                         "正在下载音频",
                         0,
-                        if need_video { 55.0 } else { 0.0 },
-                        if need_video { 20.0 } else { 75.0 },
+                        0.0,
+                        100.0,
                         &audio_stream.url,
                         &audio_stream.backup_urls,
                         &a_path,
@@ -666,6 +669,7 @@ async fn spawn_bilibili_direct_download_process_inner(
             let _merge_permit =
                 acquire_merge_permit_or_cancel(app, store, &task, &cancellation_token).await?;
 
+            let _ = clear_progress_emit_state(store, &task.id);
             let outcome = run_ffmpeg_local_clip_with_progress(
                 app,
                 store,
@@ -679,7 +683,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                     output_path: &files.final_path,
                 },
                 &clip,
-                (75.0, 98.0),
+                (0.0, 100.0),
             )
             .await?;
 

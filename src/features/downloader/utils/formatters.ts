@@ -175,6 +175,12 @@ export function progressText(taskItem: DownloadTask) {
   }
   if (
     taskItem.lastMessage?.startsWith(FFMPEG_PROGRESS_LABEL_PREFIX)
+    || ((taskItem.lastMessage?.startsWith("正在下载视频 ")
+      || taskItem.lastMessage?.startsWith("正在下载音频 "))
+      && taskItem.lastMessage.includes("%"))
+    || taskItem.lastMessage?.startsWith("精准剪辑")
+    || taskItem.lastMessage?.startsWith("极速剪辑")
+    || taskItem.lastMessage?.startsWith("正在分析编码")
     || taskItem.lastMessage?.startsWith("音频转换")
     || taskItem.lastMessage?.startsWith("音频转码")
     || taskItem.lastMessage?.startsWith("音频收尾")

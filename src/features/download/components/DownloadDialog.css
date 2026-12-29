@@ -3014,6 +3014,20 @@
   gap: 14px;
 }
 
+.clip-modal-panel.dragging {
+  user-select: none;
+}
+
+.clip-modal-drag-head {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.clip-modal-panel.dragging .clip-modal-drag-head {
+  cursor: grabbing;
+}
+
 .clip-modal-body {
   display: flex;
   flex-direction: column;
@@ -3124,6 +3138,10 @@
   gap: 12px;
 }
 
+.clip-modal-options-grid > .subtitle-modal-section {
+  align-content: start;
+}
+
 @media (max-width: 520px) {
   .clip-modal-options-grid {
     grid-template-columns: 1fr;
@@ -3134,6 +3152,7 @@
   align-items: flex-start;
   text-align: left;
   padding: 9px 11px;
+  height: auto;
 }
 
 .clip-modal-option-card .subtitle-modal-radio {
