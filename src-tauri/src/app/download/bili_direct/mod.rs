@@ -7,7 +7,8 @@ use tokio::fs as tokio_fs;
 
 use crate::app::download::clip::{
     resolve_clip_config, run_ffmpeg_local_clip_with_progress,
-    try_download_bili_fmp4_clip_range_async, ClipRangeContext, LocalClipInputs, TempFilesGuard,
+    try_download_bili_fmp4_clip_range_async, ClipRangeContext, ClipRangeProgress, LocalClipInputs,
+    TempFilesGuard,
 };
 use crate::app::download::ffmpeg_merge::format_download_speed_bytes;
 use crate::app::download::post_assets::run_post_download_assets_with_progress;
@@ -510,6 +511,14 @@ async fn spawn_bilibili_direct_download_process_inner(
                             store,
                             task_id: &task.id,
                             cancellation_token: &cancellation_token,
+                            progress: Some(ClipRangeProgress {
+                                app,
+                                task: &task,
+                                stage_label: "正在下载视频时间片",
+                                stage_start: 0.0,
+                                stage_span: if need_audio { 55.0 } else { 75.0 },
+                                base_downloaded_bytes: 0,
+                            }),
                         },
                         &request,
                         url,
@@ -574,12 +583,24 @@ async fn spawn_bilibili_direct_download_process_inner(
                 candidates.extend(audio_stream.backup_urls.iter().map(String::as_str));
 
                 let mut range_offset = None::<f64>;
+                let video_downloaded_bytes = clipped_video_path
+                    .as_deref()
+                    .and_then(|p| fs::metadata(p).ok().map(|m| m.len()))
+                    .unwrap_or(0);
                 for url in &candidates {
                     match try_download_bili_fmp4_clip_range_async(
                         ClipRangeContext {
                             store,
                             task_id: &task.id,
                             cancellation_token: &cancellation_token,
+                            progress: Some(ClipRangeProgress {
+                                app,
+                                task: &task,
+                                stage_label: "正在下载音频时间片",
+                                stage_start: if need_video { 55.0 } else { 0.0 },
+                                stage_span: if need_video { 20.0 } else { 75.0 },
+                                base_downloaded_bytes: video_downloaded_bytes,
+                            }),
                         },
                         &request,
                         url,

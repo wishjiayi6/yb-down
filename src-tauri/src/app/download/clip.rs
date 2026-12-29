@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -8,25 +9,28 @@ use reqwest::StatusCode;
 use serde_json::Value as JsonValue;
 use tauri::AppHandle;
 use tokio::fs as tokio_fs;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as TokioBufReader};
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::io::{AsyncBufReadExt, AsyncSeekExt, AsyncWriteExt, BufReader as TokioBufReader};
+use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use super::danmaku::is_bilibili_danmaku_file_name;
-use super::ffmpeg_merge::{emit_internal_ffmpeg_progress, parse_ffmpeg_progress_out_time_us};
+use super::ffmpeg_merge::{
+    emit_internal_ffmpeg_progress, format_download_speed_bytes, parse_ffmpeg_progress_out_time_us,
+};
 use super::post_assets::{is_download_sidecar_file_name, matches_task_output_file_name};
 use super::probe::{
     calibrate_fast_clip_subtitle_window, merge_probe_info, probe_media_file_async,
     probe_nearest_keyframe_pts_before_async, MediaProbeInfo,
 };
 use super::runner_helpers::{
-    append_bili_merge_debug_log, build_ffmpeg_progress_message, replace_running_process,
+    append_bili_merge_debug_log, build_ffmpeg_progress_message, emit_download_progress,
+    replace_running_process,
 };
-use crate::app::models::{DownloadRequest, DownloadTask};
+use crate::app::models::{DownloadRequest, DownloadTask, ProgressPayload};
 use crate::app::runtime::{
     clear_progress_emit_state, compute_history_task_elapsed_seconds, configure_background_command,
     configure_bilibili_http_client_builder, normalize_hardware_accel, remove_process,
-    resolve_ffmpeg_command, take_typed_control_action, ControlAction,
+    resolve_ffmpeg_command, take_typed_control_action, update_history_progress, ControlAction,
 };
 use crate::app::state::DownloadStore;
 use crate::app::BILI_USER_AGENT;
@@ -79,6 +83,7 @@ pub(in crate::app) struct FfmpegCapabilities {
     pub(in crate::app) has_h264_nvenc: bool,
     pub(in crate::app) has_h264_qsv: bool,
     pub(in crate::app) has_h264_amf: bool,
+    pub(in crate::app) has_h264_mf: bool,
     pub(in crate::app) has_h264_videotoolbox: bool,
     pub(in crate::app) has_hevc_nvenc: bool,
     pub(in crate::app) has_hevc_qsv: bool,
@@ -123,6 +128,7 @@ pub(in crate::app) fn ffmpeg_capabilities() -> FfmpegCapabilities {
         let has_h264_nvenc = encoders.contains(" h264_nvenc ");
         let has_h264_qsv = encoders.contains(" h264_qsv ");
         let has_h264_amf = encoders.contains(" h264_amf ");
+        let has_h264_mf = encoders.contains(" h264_mf ");
         let has_h264_videotoolbox = encoders.contains(" h264_videotoolbox ");
         let has_hevc_nvenc = encoders.contains(" hevc_nvenc ");
         let has_hevc_qsv = encoders.contains(" hevc_qsv ");
@@ -137,6 +143,7 @@ pub(in crate::app) fn ffmpeg_capabilities() -> FfmpegCapabilities {
             has_h264_nvenc,
             has_h264_qsv,
             has_h264_amf,
+            has_h264_mf,
             has_h264_videotoolbox,
             has_hevc_nvenc,
             has_hevc_qsv,
@@ -435,12 +442,88 @@ async fn resolve_cancelled_control_error(store: &DownloadStore, task_id: &str) -
     }
 }
 
+/// `sidx` 按需 HTTP Range 拉取阶段的进度上报配置。
+#[derive(Clone, Copy)]
+pub(in crate::app) struct ClipRangeProgress<'a> {
+    pub(in crate::app) app: &'a AppHandle,
+    pub(in crate::app) task: &'a DownloadTask,
+    pub(in crate::app) stage_label: &'static str,
+    pub(in crate::app) stage_start: f64,
+    pub(in crate::app) stage_span: f64,
+    pub(in crate::app) base_downloaded_bytes: u64,
+}
+
+fn emit_clip_range_progress(
+    store: &DownloadStore,
+    progress_cfg: ClipRangeProgress<'_>,
+    downloaded_in_stage: u64,
+    stage_total_bytes: u64,
+    speed: Option<String>,
+) {
+    let ratio = if stage_total_bytes > 0 {
+        (downloaded_in_stage as f64 / stage_total_bytes as f64).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let progress = (progress_cfg.stage_start + progress_cfg.stage_span * ratio).clamp(0.0, 99.0);
+    let pct = (ratio * 100.0).clamp(0.0, 100.0);
+    let message = format!("{} {:.1}%", progress_cfg.stage_label, pct);
+    let total_downloaded = progress_cfg
+        .base_downloaded_bytes
+        .saturating_add(downloaded_in_stage);
+    let elapsed = compute_history_task_elapsed_seconds(store, &progress_cfg.task.id, progress_cfg.task);
+    let _ = update_history_progress(
+        store,
+        &progress_cfg.task.id,
+        progress,
+        None,
+        Some(total_downloaded),
+        speed.clone(),
+        None,
+        Some(message.clone()),
+        Some(elapsed),
+    );
+    let _ = emit_download_progress(
+        progress_cfg.app,
+        store,
+        ProgressPayload {
+            id: progress_cfg.task.id.clone(),
+            url: Some(progress_cfg.task.url.clone()),
+            output_dir: Some(progress_cfg.task.output_dir.clone()),
+            title: progress_cfg.task.title.clone(),
+            thumbnail: progress_cfg.task.thumbnail.clone(),
+            resolution: progress_cfg.task.resolution.clone(),
+            container: progress_cfg.task.container.clone(),
+            audio_quality: progress_cfg.task.audio_quality.clone(),
+            codec: progress_cfg.task.codec.clone(),
+            audio_codec: progress_cfg.task.audio_codec.clone(),
+            duration: progress_cfg.task.duration,
+            total_bytes: None,
+            downloaded_bytes: Some(total_downloaded),
+            video_total_bytes: progress_cfg.task.video_total_bytes,
+            progress: Some(progress),
+            speed,
+            max_speed: progress_cfg.task.max_speed.clone(),
+            average_speed: progress_cfg.task.average_speed.clone(),
+            eta: None,
+            message: Some(message),
+            status: Some("running".to_string()),
+            elapsed_seconds: Some(elapsed),
+            download_elapsed_seconds: None,
+            video_download_elapsed_seconds: None,
+            finished_at: None,
+        },
+        "clip:sidx_range",
+    );
+}
+
 /// HTTP Range 时间片拉流的任务取消与状态上下文。
 #[derive(Clone, Copy)]
 pub(in crate::app) struct ClipRangeContext<'a> {
     pub(in crate::app) store: &'a DownloadStore,
     pub(in crate::app) task_id: &'a str,
     pub(in crate::app) cancellation_token: &'a CancellationToken,
+    pub(in crate::app) progress: Option<ClipRangeProgress<'a>>,
 }
 
 /// 通用纯 Rust fMP4 (`sidx`) 按需 HTTP Range 片段下载器（适用于 B 站 DASH 与 YouTube DASH MP4/M4A 直链）。
@@ -460,6 +543,7 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
         store,
         task_id,
         cancellation_token,
+        progress: progress_cfg,
     } = ctx;
     if cancellation_token.is_cancelled() {
         return Err(resolve_cancelled_control_error(store, task_id).await);
@@ -535,32 +619,15 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
     }
 
     // 第二步：仅通过 HTTP Range 拉取覆盖目标时间片的媒体分片数据，并与 init_header 拼接落盘
-    let mut media_headers = base_headers.clone();
-    media_headers.insert(
-        RANGE,
-        HeaderValue::from_str(&format!(
-            "bytes={}-{}",
-            plan.media_byte_start, plan.media_byte_end_inclusive
-        ))
-        .map_err(|err| format!("构造媒体分片 Range 失败: {err}"))?,
-    );
-    let mut media_resp = tokio::select! {
-        _ = cancellation_token.cancelled() => {
-            return Err(resolve_cancelled_control_error(store, task_id).await);
-        }
-        res = client.get(url).headers(media_headers).send() => {
-            res.map_err(|err| format!("下载时间片媒体数据失败: {err}"))?
-        }
-    };
-    if media_resp.status() != StatusCode::PARTIAL_CONTENT {
-        if media_resp.status().is_success() {
-            return Ok(None);
-        }
-        return Err(format!(
-            "下载时间片媒体数据响应异常: {}",
-            media_resp.status()
-        ));
-    }
+    // 大于 4 MiB 时自动启用多连接并发 Range 分片（每片 2 MiB、最多 6 路并发），绕开 B 站单连接限速
+    const CONCURRENT_CLIP_THRESHOLD: u64 = 4 * 1024 * 1024;
+    const CONCURRENT_CLIP_PART_SIZE: u64 = 2 * 1024 * 1024;
+    const CONCURRENT_CLIP_WORKERS: usize = 6;
+
+    let stage_total_bytes = plan
+        .media_byte_end_inclusive
+        .saturating_sub(plan.media_byte_start)
+        .saturating_add(1);
 
     let mut target_guard = TempFilesGuard::new();
     target_guard.track(target_path);
@@ -572,27 +639,212 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
         .await
         .map_err(|err| format!("写入时间片头部失败: {err}"))?;
 
-    loop {
-        let next_chunk = tokio::select! {
+    let started_at = Instant::now();
+    if let Some(cfg) = progress_cfg {
+        emit_clip_range_progress(store, cfg, 0, stage_total_bytes, None);
+    }
+
+    if stage_total_bytes > CONCURRENT_CLIP_THRESHOLD {
+        let header_len = plan.init_header_bytes.len() as u64;
+        file.set_len(header_len.saturating_add(stage_total_bytes))
+            .await
+            .map_err(|err| format!("预分配时间片临时文件失败: {err}"))?;
+        let shared_file = Arc::new(AsyncMutex::new(file));
+        let downloaded_counter = Arc::new(AtomicU64::new(0));
+        let semaphore = Arc::new(Semaphore::new(CONCURRENT_CLIP_WORKERS));
+        let local_cancel = cancellation_token.child_token();
+
+        let mut ranges = Vec::new();
+        let mut cursor = plan.media_byte_start;
+        while cursor <= plan.media_byte_end_inclusive {
+            let part_end = cursor
+                .saturating_add(CONCURRENT_CLIP_PART_SIZE - 1)
+                .min(plan.media_byte_end_inclusive);
+            let file_offset = header_len.saturating_add(cursor - plan.media_byte_start);
+            ranges.push((cursor, part_end, file_offset));
+            cursor = part_end.saturating_add(1);
+        }
+
+        let mut join_set = tokio::task::JoinSet::new();
+        for (part_start, part_end, file_offset) in ranges {
+            let permit = tokio::select! {
+                _ = local_cancel.cancelled() => {
+                    return Err(resolve_cancelled_control_error(store, task_id).await);
+                }
+                p = semaphore.clone().acquire_owned() => {
+                    p.map_err(|_| "获取时间片并发槽位失败".to_string())?
+                }
+            };
+            let client_cloned = client.clone();
+            let url_owned = url.to_string();
+            let headers_cloned = base_headers.clone();
+            let file_cloned = shared_file.clone();
+            let counter_cloned = downloaded_counter.clone();
+            let cancel_cloned = local_cancel.clone();
+
+            join_set.spawn(async move {
+                let _permit = permit;
+                let mut req_headers = headers_cloned;
+                req_headers.insert(
+                    RANGE,
+                    HeaderValue::from_str(&format!("bytes={part_start}-{part_end}"))
+                        .map_err(|err| format!("构造并发分片 Range 失败: {err}"))?,
+                );
+                let mut resp = tokio::select! {
+                    _ = cancel_cloned.cancelled() => return Err("cancelled".to_string()),
+                    res = client_cloned.get(&url_owned).headers(req_headers).send() => {
+                        res.map_err(|err| format!("下载时间片并发分片失败: {err}"))?
+                    }
+                };
+                if resp.status() != StatusCode::PARTIAL_CONTENT {
+                    return Err(format!("下载时间片并发分片响应异常: {}", resp.status()));
+                }
+                let expected_len = (part_end - part_start + 1) as usize;
+                let mut buf = Vec::with_capacity(expected_len);
+                loop {
+                    let next_chunk = tokio::select! {
+                        _ = cancel_cloned.cancelled() => return Err("cancelled".to_string()),
+                        chunk = resp.chunk() => {
+                            chunk.map_err(|err| format!("读取时间片并发分片失败: {err}"))?
+                        }
+                    };
+                    let Some(chunk) = next_chunk else {
+                        break;
+                    };
+                    buf.extend_from_slice(&chunk);
+                    counter_cloned.fetch_add(chunk.len() as u64, Ordering::Relaxed);
+                }
+                let mut f = file_cloned.lock().await;
+                f.seek(std::io::SeekFrom::Start(file_offset))
+                    .await
+                    .map_err(|err| format!("定位时间片文件偏移失败: {err}"))?;
+                f.write_all(&buf)
+                    .await
+                    .map_err(|err| format!("写入时间片并发分片失败: {err}"))?;
+                Ok::<(), String>(())
+            });
+        }
+
+        let mut tick = tokio::time::interval(Duration::from_millis(150));
+        while !join_set.is_empty() {
+            tokio::select! {
+                _ = cancellation_token.cancelled() => {
+                    local_cancel.cancel();
+                    join_set.abort_all();
+                    return Err(resolve_cancelled_control_error(store, task_id).await);
+                }
+                _ = tick.tick() => {
+                    if let Some(cfg) = progress_cfg {
+                        let done = downloaded_counter.load(Ordering::Relaxed);
+                        let secs = started_at.elapsed().as_secs_f64().max(0.05);
+                        let bps = (done as f64 / secs) as u64;
+                        let speed = Some(format!("{}/s", format_download_speed_bytes(bps)));
+                        emit_clip_range_progress(store, cfg, done, stage_total_bytes, speed);
+                    }
+                }
+                joined = join_set.join_next() => {
+                    if let Some(res) = joined {
+                        match res {
+                            Ok(Ok(())) => {}
+                            Ok(Err(err)) => {
+                                local_cancel.cancel();
+                                join_set.abort_all();
+                                if cancellation_token.is_cancelled() {
+                                    return Err(resolve_cancelled_control_error(store, task_id).await);
+                                }
+                                return Err(err);
+                            }
+                            Err(err) => {
+                                local_cancel.cancel();
+                                join_set.abort_all();
+                                return Err(format!("并发时间片任务异常终止: {err}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        {
+            let mut f = shared_file.lock().await;
+            f.flush()
+                .await
+                .map_err(|err| format!("刷新时间片临时文件失败: {err}"))?;
+        }
+        if let Some(cfg) = progress_cfg {
+            let done = downloaded_counter.load(Ordering::Relaxed);
+            let secs = started_at.elapsed().as_secs_f64().max(0.05);
+            let bps = (done as f64 / secs) as u64;
+            let speed = Some(format!("{}/s", format_download_speed_bytes(bps)));
+            emit_clip_range_progress(store, cfg, stage_total_bytes, stage_total_bytes, speed);
+        }
+    } else {
+        let mut media_headers = base_headers.clone();
+        media_headers.insert(
+            RANGE,
+            HeaderValue::from_str(&format!(
+                "bytes={}-{}",
+                plan.media_byte_start, plan.media_byte_end_inclusive
+            ))
+            .map_err(|err| format!("构造媒体分片 Range 失败: {err}"))?,
+        );
+        let mut media_resp = tokio::select! {
             _ = cancellation_token.cancelled() => {
-                drop(file);
                 return Err(resolve_cancelled_control_error(store, task_id).await);
             }
-            chunk = media_resp.chunk() => {
-                chunk.map_err(|err| format!("读取时间片媒体分片失败: {err}"))?
+            res = client.get(url).headers(media_headers).send() => {
+                res.map_err(|err| format!("下载时间片媒体数据失败: {err}"))?
             }
         };
-        let Some(chunk) = next_chunk else {
-            break;
-        };
-        file.write_all(&chunk)
+        if media_resp.status() != StatusCode::PARTIAL_CONTENT {
+            if media_resp.status().is_success() {
+                return Ok(None);
+            }
+            return Err(format!(
+                "下载时间片媒体数据响应异常: {}",
+                media_resp.status()
+            ));
+        }
+
+        let mut downloaded_in_stage = 0_u64;
+        let mut last_emit = Instant::now() - Duration::from_secs(1);
+        loop {
+            let next_chunk = tokio::select! {
+                _ = cancellation_token.cancelled() => {
+                    drop(file);
+                    return Err(resolve_cancelled_control_error(store, task_id).await);
+                }
+                chunk = media_resp.chunk() => {
+                    chunk.map_err(|err| format!("读取时间片媒体分片失败: {err}"))?
+                }
+            };
+            let Some(chunk) = next_chunk else {
+                break;
+            };
+            file.write_all(&chunk)
+                .await
+                .map_err(|err| format!("写入时间片媒体分片失败: {err}"))?;
+            downloaded_in_stage = downloaded_in_stage.saturating_add(chunk.len() as u64);
+            if let Some(cfg) = progress_cfg {
+                if last_emit.elapsed() >= Duration::from_millis(150) {
+                    last_emit = Instant::now();
+                    let secs = started_at.elapsed().as_secs_f64().max(0.05);
+                    let bps = (downloaded_in_stage as f64 / secs) as u64;
+                    let speed = Some(format!("{}/s", format_download_speed_bytes(bps)));
+                    emit_clip_range_progress(store, cfg, downloaded_in_stage, stage_total_bytes, speed);
+                }
+            }
+        }
+        file.flush()
             .await
-            .map_err(|err| format!("写入时间片媒体分片失败: {err}"))?;
+            .map_err(|err| format!("刷新时间片临时文件失败: {err}"))?;
+        if let Some(cfg) = progress_cfg {
+            let secs = started_at.elapsed().as_secs_f64().max(0.05);
+            let bps = (downloaded_in_stage as f64 / secs) as u64;
+            let speed = Some(format!("{}/s", format_download_speed_bytes(bps)));
+            emit_clip_range_progress(store, cfg, stage_total_bytes, stage_total_bytes, speed);
+        }
     }
-    file.flush()
-        .await
-        .map_err(|err| format!("刷新时间片临时文件失败: {err}"))?;
-    drop(file);
     target_guard.disarm();
 
     Ok(Some(plan.segment_start_seconds))
@@ -654,14 +906,8 @@ fn resolve_precise_hdr_encoder_args(
     if !caps.supports_precise_hdr_reencode() {
         return None;
     }
-    if hardware_accel
-        .map(str::trim)
-        .is_some_and(|v| v.eq_ignore_ascii_case("disabled"))
-    {
-        return None;
-    }
     let accel = normalize_hardware_accel(hardware_accel);
-    // 按用户指定优先，其次按平台可用 10-bit HEVC 硬编自动选择；绝不使用 8-bit libx264 压 HDR10
+    // 按用户指定优先，其次默认自动按平台可用 10-bit HEVC 硬编选择；绝不使用 8-bit libx264 压 HDR10
     if matches!(accel, Some("videotoolbox") | Some("auto") | None)
         && caps.has_hevc_videotoolbox
     {
@@ -789,7 +1035,7 @@ fn resolve_precise_video_encoder_args(
                     "65".to_string(),
                 ]);
             }
-            Some("auto") => {
+            Some("auto") | None => {
                 if caps.has_h264_videotoolbox {
                     return Some(vec![
                         "-c:v".to_string(),
@@ -820,6 +1066,16 @@ fn resolve_precise_video_encoder_args(
                     return Some(vec![
                         "-c:v".to_string(),
                         "h264_amf".to_string(),
+                    ]);
+                }
+                if caps.has_h264_mf {
+                    return Some(vec![
+                        "-c:v".to_string(),
+                        "h264_mf".to_string(),
+                        "-rate_control".to_string(),
+                        "quality".to_string(),
+                        "-quality".to_string(),
+                        "75".to_string(),
                     ]);
                 }
             }
@@ -1114,6 +1370,17 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
     } = inputs;
     let (stage_start, stage_end) = stage_range;
 
+    emit_internal_ffmpeg_progress(
+        app,
+        store,
+        task,
+        stage_start,
+        None,
+        None,
+        "正在分析时间片编码...".to_string(),
+        None,
+    );
+
     let caps = ffmpeg_capabilities();
     let (v_probe, a_probe) = tokio::join!(
         async {
@@ -1183,11 +1450,23 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
             transcode_audio_for_fast_fallback: false,
         },
     );
+    let primary_used_hw_encoder = clip.precise
+        && !degraded_to_copy
+        && !primary_args.iter().any(|arg| arg == "libx264" || arg == "libvpx-vp9");
+    let primary_used_nvenc = primary_args.iter().any(|arg| arg == "h264_nvenc");
+    let primary_used_mf = primary_args.iter().any(|arg| arg == "h264_mf");
     let mode_label = if clip.precise && !degraded_to_copy {
         "精准时间片裁剪"
     } else {
         "极速时间片裁剪"
     };
+    append_bili_merge_debug_log(
+        task,
+        format!(
+            "local clip start: mode={mode_label} precise={} degraded_to_copy={} is_hdr={is_hdr} v_offset={effective_video_offset:.3} a_offset={effective_audio_offset:.3} clip={:.3}..{:.3}",
+            clip.precise, degraded_to_copy, clip.start, clip.end
+        ),
+    );
 
     // 若最终走无损关键帧裁剪（极速模式或因 DOVI/HDR/WebM/精简版 FFmpeg 降级），
     // 直接用 ffprobe -show_packets 查本地源视频在目标起点前最近关键帧 PTS，实现 0 误差字幕/弹幕校准
@@ -1282,12 +1561,118 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                 }
             }
 
-            // 若 SDR 硬件编码器失败，回退软件 libx264（HDR 绝不回退 8-bit libx264，直接走无损保护）
+            // 若 Windows 上自动选了 NVENC 但本机是 AMD 显卡，先顺带尝试 AMF 硬编，再回退 CPU libx264
+            if clip.precise
+                && !is_hdr
+                && video_path.is_some()
+                && primary_used_nvenc
+                && caps.has_h264_amf
+            {
+                append_bili_merge_debug_log(
+                    task,
+                    format!("local clip h264_nvenc failed ({first_err}), trying h264_amf"),
+                );
+                let amf_caps = FfmpegCapabilities {
+                    has_h264_nvenc: false,
+                    has_h264_qsv: false,
+                    ..caps
+                };
+                let (amf_args, _) = build_ffmpeg_local_clip_args(
+                    effective_inputs,
+                    clip,
+                    LocalClipBuildOptions {
+                        caps: amf_caps,
+                        probe_info: probe_info.as_ref(),
+                        hardware_accel: None,
+                        force_software_video: false,
+                        force_copy_video: false,
+                        transcode_audio_for_fast_fallback: false,
+                    },
+                );
+                if run_single_ffmpeg_clip_attempt(
+                    app,
+                    store,
+                    task,
+                    SingleClipAttemptParams {
+                        args: amf_args,
+                        output_path,
+                        clip,
+                        stage_label: mode_label,
+                        stage_start,
+                        stage_end,
+                    },
+                )
+                .await
+                .is_ok()
+                {
+                    return Ok(LocalClipOutcome {
+                        output_path: output_path.to_path_buf(),
+                        degraded_to_copy: false,
+                        calibrated_subtitle_window: None,
+                    });
+                }
+            }
+
+            // 若 Windows 上 NVENC/AMF 均不可用（例如 Intel N5095 等核显），自动尝试 Windows 原生 Media Foundation (h264_mf)
+            if clip.precise
+                && !is_hdr
+                && video_path.is_some()
+                && primary_used_hw_encoder
+                && !primary_used_mf
+                && caps.has_h264_mf
+            {
+                append_bili_merge_debug_log(
+                    task,
+                    format!("local clip discrete hw encoder failed ({first_err}), trying Windows h264_mf"),
+                );
+                let mf_caps = FfmpegCapabilities {
+                    has_h264_nvenc: false,
+                    has_h264_qsv: false,
+                    has_h264_amf: false,
+                    ..caps
+                };
+                let (mf_args, _) = build_ffmpeg_local_clip_args(
+                    effective_inputs,
+                    clip,
+                    LocalClipBuildOptions {
+                        caps: mf_caps,
+                        probe_info: probe_info.as_ref(),
+                        hardware_accel: None,
+                        force_software_video: false,
+                        force_copy_video: false,
+                        transcode_audio_for_fast_fallback: false,
+                    },
+                );
+                if run_single_ffmpeg_clip_attempt(
+                    app,
+                    store,
+                    task,
+                    SingleClipAttemptParams {
+                        args: mf_args,
+                        output_path,
+                        clip,
+                        stage_label: mode_label,
+                        stage_start,
+                        stage_end,
+                    },
+                )
+                .await
+                .is_ok()
+                {
+                    return Ok(LocalClipOutcome {
+                        output_path: output_path.to_path_buf(),
+                        degraded_to_copy: false,
+                        calibrated_subtitle_window: None,
+                    });
+                }
+            }
+
+            // 若 SDR 硬件编码器失败，自动回退 CPU 软件 libx264（HDR 绝不回退 8-bit libx264，直接走无损保护）
             if clip.precise
                 && !is_hdr
                 && video_path.is_some()
                 && !degraded_to_copy
-                && normalize_hardware_accel(request.hardware_accel.as_deref()).is_some()
+                && primary_used_hw_encoder
                 && caps.has_libx264
             {
                 append_bili_merge_debug_log(
@@ -2519,7 +2904,8 @@ mod tests {
             has_hevc_amf: true,
             ..Default::default()
         };
-        let (hdr_disabled_args, hdr_disabled_degraded) = build_ffmpeg_local_clip_args(
+        // HDR10 当 force_software_video=true 时绝不用 8-bit 软编，自动回退无损流拷贝
+        let (hdr_sw_fallback_args, hdr_sw_fallback_degraded) = build_ffmpeg_local_clip_args(
             LocalClipInputs {
                 video_path: Some(&v),
                 video_offset_secs: 25.0,
@@ -2531,16 +2917,16 @@ mod tests {
             LocalClipBuildOptions {
                 caps: hdr_hw_caps,
                 probe_info: Some(&hdr_flac_probe),
-                hardware_accel: Some("disabled"),
-                force_software_video: false,
+                hardware_accel: None,
+                force_software_video: true,
                 force_copy_video: false,
                 transcode_audio_for_fast_fallback: false,
             },
         );
-        assert!(hdr_disabled_degraded);
-        assert!(hdr_disabled_args.contains(&"copy".to_string()));
-        assert!(!hdr_disabled_args.contains(&"hevc_videotoolbox".to_string()));
-        assert!(!hdr_disabled_args.contains(&"hevc_amf".to_string()));
+        assert!(hdr_sw_fallback_degraded);
+        assert!(hdr_sw_fallback_args.contains(&"copy".to_string()));
+        assert!(!hdr_sw_fallback_args.contains(&"hevc_videotoolbox".to_string()));
+        assert!(!hdr_sw_fallback_args.contains(&"hevc_amf".to_string()));
 
         // HDR10 有 10-bit HEVC 硬编时：走 10-bit hevc_videotoolbox + 色彩三元组透传；MP4 下 FLAC 自动转无损 ALAC，MKV 下直通 copy
         let (hdr_args, hdr_degraded) = build_ffmpeg_local_clip_args(
