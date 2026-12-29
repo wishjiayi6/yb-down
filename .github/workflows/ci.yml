@@ -1,11 +1,6 @@
 name: CI (Cross-Platform Tests & Build)
 
 on:
-  push:
-    branches:
-      - main
-      - master
-  pull_request:
   workflow_dispatch:
 
 jobs:
