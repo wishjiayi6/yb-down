@@ -898,6 +898,8 @@ pub(super) async fn try_download_youtube_direct_fast_path(
     let stem = build_merge_temp_stem(task);
     let title_stem = task_output_title_stem(task).unwrap_or_else(|| stem.clone());
     let output_dir = PathBuf::from(&task.output_dir);
+    let clip_config = super::clip::resolve_clip_config(request);
+    let mut calibrated_clip_window = None::<(f64, f64)>;
 
     let result = match plan {
         YoutubeDirectPlan::Single { stream } => {
@@ -910,6 +912,110 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                 .unwrap_or(&stream.ext)
                 .to_ascii_lowercase();
             let final_path = output_dir.join(format!("{title_stem}.{final_ext}"));
+
+            if let Some(clip) = clip_config {
+                let mut offset_secs = 0.0_f64;
+                let range_res = super::clip::try_download_http_fmp4_clip_range_async(
+                    &client,
+                    &stream.url,
+                    &stream.headers,
+                    &temp_path,
+                    &clip,
+                )
+                .await;
+                let downloaded_ok = match range_res {
+                    Ok(Some(offset)) => {
+                        offset_secs = offset;
+                        let sz = tokio_fs::metadata(&temp_path).await.ok().map(|m| m.len()).unwrap_or(0);
+                        Ok((sz, None::<String>))
+                    }
+                    Ok(None) | Err(_) => {
+                        download_youtube_direct_stream_with_refresh(
+                            app,
+                            store,
+                            task,
+                            request,
+                            &client,
+                            format_selector,
+                            "直链并发",
+                            0,
+                            0.0,
+                            YOUTUBE_DIRECT_MERGE_START,
+                            stream,
+                            &temp_path,
+                            &cancellation_token,
+                        )
+                        .await
+                    }
+                };
+                match downloaded_ok {
+                    Ok((total_bytes, peak_speed)) => {
+                        local_max_speed = update_max_speed(local_max_speed.as_deref(), peak_speed.as_deref());
+                        task.max_speed = local_max_speed.clone();
+                        task.total_bytes = Some(total_bytes);
+                        task.video_total_bytes = Some(total_bytes);
+                        task.downloaded_bytes = Some(total_bytes);
+                        let download_elapsed = advance_direct_stage_elapsed(
+                            pre_run_elapsed_seconds,
+                            process_started_at.elapsed().as_secs(),
+                            None,
+                        );
+                        local_video_download_elapsed_seconds = Some(download_elapsed);
+                        local_download_elapsed_seconds = Some(download_elapsed);
+                        task.elapsed_seconds = download_elapsed;
+                        task.video_download_elapsed_seconds = Some(download_elapsed);
+                        task.download_elapsed_seconds = Some(download_elapsed);
+                        let _ = freeze_history_task_download_elapsed_seconds_with_value(
+                            store,
+                            &task.id,
+                            task,
+                            download_elapsed,
+                        );
+                        crate::app::release_network_download_slot_and_pump(app, store, &task.id).await;
+                        let _merge_permit = acquire_merge_permit_or_cancel(
+                            app,
+                            store,
+                            task,
+                            &cancellation_token,
+                        )
+                        .await;
+                        match _merge_permit {
+                            Ok(_permit) => {
+                                let clip_res = super::clip::run_ffmpeg_local_clip_with_progress(
+                                    app,
+                                    store,
+                                    task,
+                                    request,
+                                    Some(&temp_path),
+                                    offset_secs,
+                                    None,
+                                    0.0,
+                                    &final_path,
+                                    &clip,
+                                    YOUTUBE_DIRECT_MERGE_START,
+                                    YOUTUBE_DIRECT_MERGE_END,
+                                )
+                                .await;
+                                cleanup_chunked_temp_files(&temp_path);
+                                clip_res.map(|outcome| {
+                                    calibrated_clip_window = outcome.calibrated_subtitle_window;
+                                    outcome.output_path
+                                })
+                            }
+                            Err(err) => {
+                                cleanup_chunked_temp_files(&temp_path);
+                                Err(err)
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        if should_cleanup_temp_files_on_error(&err) {
+                            cleanup_chunked_temp_files(&temp_path);
+                        }
+                        Err(err)
+                    }
+                }
+            } else {
             match download_youtube_direct_stream_with_refresh(
                 app,
                 store,
@@ -974,6 +1080,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                     Err(err)
                 }
             }
+            }
         }
         YoutubeDirectPlan::Muxed { video, audio } => {
             let video_path = output_dir.join(format!("{stem}.ytdirect.video.{}", video.ext));
@@ -994,22 +1101,61 @@ pub(super) async fn try_download_youtube_direct_fast_path(
             let video_span = (YOUTUBE_DIRECT_MERGE_START * (v_est as f64 / sum_est)).clamp(15.0, 82.0);
             let audio_span = YOUTUBE_DIRECT_MERGE_START - video_span;
 
-            let video_res = download_youtube_direct_stream_with_refresh(
-                app,
-                store,
-                task,
-                request,
-                &client,
-                format_selector,
-                "直链并发",
-                0,
-                0.0,
-                video_span,
-                video,
-                &video_path,
-                &cancellation_token,
-            )
-            .await;
+            let mut video_offset_secs = 0.0_f64;
+            let mut audio_offset_secs = 0.0_f64;
+
+            let video_res = if let Some(clip) = clip_config {
+                match super::clip::try_download_http_fmp4_clip_range_async(
+                    &client,
+                    &video.url,
+                    &video.headers,
+                    &video_path,
+                    &clip,
+                )
+                .await
+                {
+                    Ok(Some(offset)) => {
+                        video_offset_secs = offset;
+                        let sz = tokio_fs::metadata(&video_path).await.ok().map(|m| m.len()).unwrap_or(0);
+                        Ok((sz, None::<String>))
+                    }
+                    Ok(None) | Err(_) => {
+                        download_youtube_direct_stream_with_refresh(
+                            app,
+                            store,
+                            task,
+                            request,
+                            &client,
+                            format_selector,
+                            "直链并发",
+                            0,
+                            0.0,
+                            video_span,
+                            video,
+                            &video_path,
+                            &cancellation_token,
+                        )
+                        .await
+                    }
+                }
+            } else {
+                download_youtube_direct_stream_with_refresh(
+                    app,
+                    store,
+                    task,
+                    request,
+                    &client,
+                    format_selector,
+                    "直链并发",
+                    0,
+                    0.0,
+                    video_span,
+                    video,
+                    &video_path,
+                    &cancellation_token,
+                )
+                .await
+            };
 
             let (video_bytes, video_peak) = match video_res {
                 Ok(res) => res,
@@ -1056,22 +1202,58 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                 video_elapsed,
             );
 
-            let audio_res = download_youtube_direct_stream_with_refresh(
-                app,
-                store,
-                task,
-                request,
-                &client,
-                format_selector,
-                "直链并发",
-                video_bytes,
-                video_span,
-                audio_span,
-                audio,
-                &audio_path,
-                &cancellation_token,
-            )
-            .await;
+            let audio_res = if let Some(clip) = clip_config {
+                match super::clip::try_download_http_fmp4_clip_range_async(
+                    &client,
+                    &audio.url,
+                    &audio.headers,
+                    &audio_path,
+                    &clip,
+                )
+                .await
+                {
+                    Ok(Some(offset)) => {
+                        audio_offset_secs = offset;
+                        let sz = tokio_fs::metadata(&audio_path).await.ok().map(|m| m.len()).unwrap_or(0);
+                        Ok((sz, None::<String>))
+                    }
+                    Ok(None) | Err(_) => {
+                        download_youtube_direct_stream_with_refresh(
+                            app,
+                            store,
+                            task,
+                            request,
+                            &client,
+                            format_selector,
+                            "直链并发",
+                            video_bytes,
+                            video_span,
+                            audio_span,
+                            audio,
+                            &audio_path,
+                            &cancellation_token,
+                        )
+                        .await
+                    }
+                }
+            } else {
+                download_youtube_direct_stream_with_refresh(
+                    app,
+                    store,
+                    task,
+                    request,
+                    &client,
+                    format_selector,
+                    "直链并发",
+                    video_bytes,
+                    video_span,
+                    audio_span,
+                    audio,
+                    &audio_path,
+                    &cancellation_token,
+                )
+                .await
+            };
 
             let (audio_bytes, audio_peak) = match audio_res {
                 Ok(res) => res,
@@ -1141,6 +1323,30 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                 }
             };
 
+            if let Some(clip) = clip_config {
+                let _ = clear_progress_emit_state(store, &task.id);
+                let clip_res = super::clip::run_ffmpeg_local_clip_with_progress(
+                    app,
+                    store,
+                    task,
+                    request,
+                    Some(&video_path),
+                    video_offset_secs,
+                    Some(&audio_path),
+                    audio_offset_secs,
+                    &final_path,
+                    &clip,
+                    YOUTUBE_DIRECT_MERGE_START,
+                    YOUTUBE_DIRECT_MERGE_END,
+                )
+                .await;
+                cleanup_chunked_temp_files(&video_path);
+                cleanup_chunked_temp_files(&audio_path);
+                clip_res.map(|outcome| {
+                    calibrated_clip_window = outcome.calibrated_subtitle_window;
+                    outcome.output_path
+                })
+            } else {
             let _ = clear_progress_emit_state(store, &task.id);
             emit_internal_ffmpeg_progress(
                 app,
@@ -1206,6 +1412,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                     Err(err)
                 }
             }
+            }
         }
     };
 
@@ -1267,6 +1474,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
         true,
         Some(post_elapsed_base),
         "youtube_direct:post_process",
+        calibrated_clip_window,
     )
     .await;
     let completion_message = if warnings.is_empty() {

@@ -1293,6 +1293,11 @@ pub(in crate::app::preview) async fn resolve_bilibili_favorite_entries_async(
                     download_danmaku: request.download_danmaku,
                     download_thumbnail: request.download_thumbnail,
                     download_subtitles: request.download_subtitles,
+                    clip_enabled: false,
+                    clip_start: None,
+                    clip_end: None,
+                    clip_mode: None,
+                    clip_subtitle_danmaku_mode: None,
                     naming_templates: request.naming_templates.clone(),
                 };
 

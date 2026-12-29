@@ -5,6 +5,10 @@ use std::path::PathBuf;
 use tauri::AppHandle;
 use tokio::fs as tokio_fs;
 
+use crate::app::download::clip::{
+    resolve_clip_config, run_ffmpeg_local_clip_with_progress,
+    try_download_bili_fmp4_clip_range_async,
+};
 use crate::app::download::ffmpeg_merge::format_download_speed_bytes;
 use crate::app::download::post_assets::run_post_download_assets_with_progress;
 use crate::app::download::retry_policy::{
@@ -470,9 +474,185 @@ async fn spawn_bilibili_direct_download_process_inner(
     let mut local_download_elapsed_seconds = None::<u64>;
     let mut local_max_speed = None::<String>;
     let mut actual_final_path = files.final_path.clone();
+    let mut calibrated_clip_window = None::<(f64, f64)>;
     let mut restarting = false;
 
     let result: Result<(), String> = async {
+        if let Some(clip) = resolve_clip_config(&request) {
+            let need_video = request.media_mode != "audio" && plan.video_stream.is_some();
+            let need_audio = request.media_mode != "video" && plan.audio_stream.is_some();
+            if !need_video && !need_audio {
+                return Err("未找到可用的 B 站直链流".to_string());
+            }
+
+            let mut video_offset_secs = 0.0_f64;
+            let mut audio_offset_secs = 0.0_f64;
+            let mut clipped_video_path = None::<PathBuf>;
+            let mut clipped_audio_path = None::<PathBuf>;
+
+            if need_video {
+                let video_stream = plan.video_stream.as_ref().unwrap();
+                let v_path = files
+                    .video_path
+                    .clone()
+                    .ok_or_else(|| "缺少视频流目标路径".to_string())?;
+                let mut candidates = vec![video_stream.url.as_str()];
+                candidates.extend(video_stream.backup_urls.iter().map(String::as_str));
+
+                let mut range_offset = None::<f64>;
+                for url in &candidates {
+                    match try_download_bili_fmp4_clip_range_async(
+                        &request,
+                        url,
+                        cookie_header,
+                        &v_path,
+                        &clip,
+                    )
+                    .await
+                    {
+                        Ok(Some(offset)) => {
+                            range_offset = Some(offset);
+                            break;
+                        }
+                        Ok(None) => break,
+                        Err(err) => {
+                            append_bili_merge_debug_log(
+                                &task,
+                                format!("bili sidx video clip range failed, trying next candidate: {err}"),
+                            );
+                        }
+                    }
+                }
+
+                if let Some(offset) = range_offset {
+                    video_offset_secs = offset;
+                } else {
+                    // 无 sidx 索引或 Range 失败时回退到原有直连下载到本地，再由本地 FFmpeg 裁剪
+                    let _ = run_bilibili_direct_stage(
+                        app,
+                        store,
+                        &task,
+                        &request,
+                        "正在下载视频",
+                        0,
+                        0.0,
+                        if need_audio { 55.0 } else { 75.0 },
+                        &video_stream.url,
+                        &video_stream.backup_urls,
+                        &v_path,
+                        cookie_header,
+                        &cancellation_token,
+                        video_stream.total_bytes,
+                    )
+                    .await?;
+                    video_offset_secs = 0.0;
+                }
+                clipped_video_path = Some(v_path);
+            }
+
+            if need_audio {
+                let audio_stream = plan.audio_stream.as_ref().unwrap();
+                let a_path = files
+                    .audio_path
+                    .clone()
+                    .ok_or_else(|| "缺少音频流目标路径".to_string())?;
+                let mut candidates = vec![audio_stream.url.as_str()];
+                candidates.extend(audio_stream.backup_urls.iter().map(String::as_str));
+
+                let mut range_offset = None::<f64>;
+                for url in &candidates {
+                    match try_download_bili_fmp4_clip_range_async(
+                        &request,
+                        url,
+                        cookie_header,
+                        &a_path,
+                        &clip,
+                    )
+                    .await
+                    {
+                        Ok(Some(offset)) => {
+                            range_offset = Some(offset);
+                            break;
+                        }
+                        Ok(None) => break,
+                        Err(err) => {
+                            append_bili_merge_debug_log(
+                                &task,
+                                format!("bili sidx audio clip range failed, trying next candidate: {err}"),
+                            );
+                        }
+                    }
+                }
+
+                if let Some(offset) = range_offset {
+                    audio_offset_secs = offset;
+                } else {
+                    let _ = run_bilibili_direct_stage(
+                        app,
+                        store,
+                        &task,
+                        &request,
+                        "正在下载音频",
+                        0,
+                        if need_video { 55.0 } else { 0.0 },
+                        if need_video { 20.0 } else { 75.0 },
+                        &audio_stream.url,
+                        &audio_stream.backup_urls,
+                        &a_path,
+                        cookie_header,
+                        &cancellation_token,
+                        audio_stream.total_bytes,
+                    )
+                    .await?;
+                    audio_offset_secs = 0.0;
+                }
+                clipped_audio_path = Some(a_path);
+            }
+
+            let elapsed_secs = pre_run_elapsed_seconds
+                .saturating_add(process_started_at.elapsed().as_secs())
+                .max(1);
+            local_download_elapsed_seconds = Some(elapsed_secs);
+            let _ = freeze_history_task_download_elapsed_seconds_with_value(
+                store,
+                &task.id,
+                &task,
+                elapsed_secs,
+            );
+            crate::app::release_network_download_slot_and_pump(app, store, &task.id).await;
+            let _merge_permit =
+                acquire_merge_permit_or_cancel(app, store, &task, &cancellation_token).await?;
+
+            let clip_res = run_ffmpeg_local_clip_with_progress(
+                app,
+                store,
+                &task,
+                &request,
+                clipped_video_path.as_deref(),
+                video_offset_secs,
+                clipped_audio_path.as_deref(),
+                audio_offset_secs,
+                &files.final_path,
+                &clip,
+                75.0,
+                98.0,
+            )
+            .await;
+
+            for tmp in [clipped_video_path.as_ref(), clipped_audio_path.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                let _ = tokio_fs::remove_file(tmp).await;
+                let _ = tokio_fs::remove_file(chunk_progress_file_path(tmp)).await;
+            }
+
+            let outcome = clip_res?;
+            actual_final_path = outcome.output_path;
+            calibrated_clip_window = outcome.calibrated_subtitle_window;
+            return Ok(());
+        }
+
         match (&plan.video_stream, &plan.audio_stream) {
         (Some(video_stream), Some(audio_stream))
             if request.media_mode != "audio" && request.media_mode != "video" =>
@@ -711,6 +891,7 @@ async fn spawn_bilibili_direct_download_process_inner(
         false,
         Some(processing_elapsed_seconds),
         "bili_direct:post_process",
+        calibrated_clip_window,
     )
     .await;
     let actual_container = actual_final_path

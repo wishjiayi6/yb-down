@@ -4,6 +4,10 @@ use std::process::Command;
 use tauri::AppHandle;
 use tokio::fs as tokio_fs;
 
+use super::clip::{
+    clip_downloaded_danmaku_files_async, clip_downloaded_subtitle_files_async,
+    resolve_calibrated_clip_window_for_assets_async, resolve_clip_config, ClipAssetMode,
+};
 use super::danmaku::{
     has_existing_downloaded_danmaku_files_async, normalize_downloaded_danmaku_file_names_async,
     reformat_downloaded_danmaku_files_async, write_utf8_xml_file_async,
@@ -198,15 +202,39 @@ pub(super) async fn run_post_download_assets_with_progress(
     use_native_ffmpeg_merge: bool,
     elapsed_override: Option<u64>,
     source_tag: &str,
+    calibrated_clip_window: Option<(f64, f64)>,
 ) -> Vec<String> {
+    let clip_config = resolve_clip_config(request);
+    let skip_clip_sub_danmaku = clip_config
+        .map(|clip| clip.subtitle_danmaku_mode == ClipAssetMode::Skip)
+        .unwrap_or(false);
+    let should_clip_sub_danmaku = match clip_config
+        .filter(|clip| clip.subtitle_danmaku_mode == ClipAssetMode::Clip)
+    {
+        Some(clip) => {
+            if let Some((cal_start, cal_end)) = calibrated_clip_window {
+                Some(super::clip::ClipConfig {
+                    start: cal_start,
+                    end: cal_end,
+                    ..clip
+                })
+            } else {
+                Some(resolve_calibrated_clip_window_for_assets_async(task, &clip).await)
+            }
+        }
+        None => None,
+    };
+    let effective_download_danmaku = request.download_danmaku && !skip_clip_sub_danmaku;
+    let effective_download_subtitles = request.download_subtitles && !skip_clip_sub_danmaku;
+
     let mut initial_pending: Vec<&'static str> = Vec::new();
     if request.download_thumbnail {
         initial_pending.push("封面");
     }
-    if request.download_danmaku {
+    if effective_download_danmaku {
         initial_pending.push("弹幕");
     }
-    if request.download_subtitles {
+    if effective_download_subtitles {
         initial_pending.push("字幕");
     }
     let total_steps = initial_pending.len();
@@ -325,7 +353,7 @@ pub(super) async fn run_post_download_assets_with_progress(
             warn
         },
         async {
-            if !request.download_danmaku {
+            if !effective_download_danmaku {
                 return (None, None, None);
             }
             let dm_warn = ensure_bilibili_danmaku_downloaded(task, request)
@@ -335,14 +363,20 @@ pub(super) async fn run_post_download_assets_with_progress(
                 .await
                 .err();
             let reformat_warn = reformat_downloaded_danmaku_files_async(task).await.err();
+            if let Some(clip) = should_clip_sub_danmaku {
+                let _ = clip_downloaded_danmaku_files_async(task, &clip).await;
+            }
             mark_completed("弹幕");
             (dm_warn, post_warn, reformat_warn)
         },
         async {
-            if !request.download_subtitles {
+            if !effective_download_subtitles {
                 return None;
             }
             let warn = ensure_subtitles_downloaded(task, request).await.err();
+            if let Some(clip) = should_clip_sub_danmaku {
+                let _ = clip_downloaded_subtitle_files_async(task, &clip).await;
+            }
             mark_completed("字幕");
             warn
         },

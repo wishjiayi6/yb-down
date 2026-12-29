@@ -6,7 +6,9 @@ import bilibiliLogo from "../../../assets/bilibili-logo.svg";
 import youtubeLogo from "../../../assets/youtube-logo.svg";
 import CenteredSelect from "./CenteredSelect.vue";
 import DownloadDialogCollectionSection from "./DownloadDialogCollectionSection.vue";
+import DownloadDialogClipModal from "./DownloadDialogClipModal.vue";
 import DownloadDialogSubtitleModal from "./DownloadDialogSubtitleModal.vue";
+import { formatClipTimeDisplay } from "./clipTimeHelpers";
 import {
   isBilibiliBangumiSourceUrl,
   isBilibiliBangumiSpaceSourceUrl,
@@ -69,6 +71,11 @@ const {
   thumbnailFormat,
   selectedSubtitles,
   subtitleFormat,
+  clipEnabled,
+  clipStart,
+  clipEnd,
+  clipMode,
+  clipSubtitleDanmakuMode,
   submitting,
   dialogPreviewResolution,
   dialogPreviewContainer,
@@ -95,6 +102,7 @@ const {
   onSubtitleEnabledChange,
   onSubtitleChange,
   onSubtitleFormatChange,
+  onClipSettingsChange,
   onCollectionSelectAllChange,
   onCollectionEntryChange,
   onCollectionEntriesChange,
@@ -124,6 +132,11 @@ const {
   "thumbnailFormat",
   "selectedSubtitles",
   "subtitleFormat",
+  "clipEnabled",
+  "clipStart",
+  "clipEnd",
+  "clipMode",
+  "clipSubtitleDanmakuMode",
   "submitting",
   "dialogPreviewResolution",
   "dialogPreviewContainer",
@@ -150,6 +163,7 @@ const {
   "onSubtitleEnabledChange",
   "onSubtitleChange",
   "onSubtitleFormatChange",
+  "onClipSettingsChange",
   "onCollectionSelectAllChange",
   "onCollectionEntryChange",
   "onCollectionEntriesChange",
@@ -581,6 +595,60 @@ const selectedSubtitleTooltip = computed(() => {
   return `已选字幕（${formatLabel}）：${labels.join("、")}`;
 });
 const subtitleModalOpen = ref(false);
+const clipModalOpen = ref(false);
+const showClipToggle = computed(() => !props.downloadCollection);
+const clipToggleDisabled = computed(() => isPreviewOptionsLoading.value);
+const clipSummaryText = computed(() => {
+  if (!props.clipEnabled || props.clipStart === null || props.clipEnd === null) {
+    return "";
+  }
+  const modeLabel = props.clipMode === "fast" ? "极速" : "精准";
+  return `(${formatClipTimeDisplay(props.clipStart)}-${formatClipTimeDisplay(props.clipEnd)} · ${modeLabel})`;
+});
+const clipTooltipText = computed(() => {
+  if (!props.clipEnabled || props.clipStart === null || props.clipEnd === null) {
+    return "点击设置时间片裁剪范围与模式";
+  }
+  const modeLabel = props.clipMode === "fast" ? "极速模式" : "精准模式";
+  const assetLabel = props.clipSubtitleDanmakuMode === "skip"
+    ? "跳过字幕/弹幕"
+    : props.clipSubtitleDanmakuMode === "full"
+      ? "字幕/弹幕下载全片"
+      : "字幕/弹幕同步裁剪";
+  return `时间片：${formatClipTimeDisplay(props.clipStart)} ~ ${formatClipTimeDisplay(props.clipEnd)}（${modeLabel} · ${assetLabel}）`;
+});
+
+function openClipModal() {
+  if (!showClipToggle.value || clipToggleDisabled.value) {
+    return;
+  }
+  props.onFocus();
+  clipModalOpen.value = true;
+}
+
+function closeClipModal() {
+  clipModalOpen.value = false;
+}
+
+function handleClipToggleChange(event: Event) {
+  if (clipToggleDisabled.value) {
+    return;
+  }
+  const checked = (event.target as HTMLInputElement | null)?.checked ?? false;
+  if (checked) {
+    openClipModal();
+  } else {
+    props.onClipSettingsChange({ clipEnabled: false });
+    closeClipModal();
+  }
+}
+
+function handleClipItemClick() {
+  if (clipToggleDisabled.value) {
+    return;
+  }
+  openClipModal();
+}
 const subtitleModalOptions = computed(() => {
   if (isPreviewOptionsLoading.value) {
     return [];
@@ -682,6 +750,7 @@ watch(
         keepDialogInView();
       } else {
         subtitleModalOpen.value = false;
+        clipModalOpen.value = false;
       }
     },
     { immediate: true }
@@ -1022,6 +1091,29 @@ watch(
                     @change.stop="handleSubtitleToggleChange"
                 />
               </div>
+              <div
+                  v-if="showClipToggle"
+                  class="bilibili-option-item bilibili-option-item-subtitle-toggle bilibili-option-item-clip-toggle"
+                  :class="{
+                    'youtube-option-item-subtitle-toggle': !isBilibiliSource,
+                    'bilibili-option-item-subtitle-toggle-active': clipEnabled,
+                    'bilibili-option-item-subtitle-toggle-disabled': clipToggleDisabled
+                  }"
+                  :title="clipTooltipText"
+                  @click="handleClipItemClick"
+              >
+                <span class="bilibili-option-label">
+                  时间片<span v-if="clipSummaryText" class="subtitle-toggle-summary">{{ clipSummaryText }}</span>
+                </span>
+                <input
+                    class="bilibili-option-checkbox"
+                    type="checkbox"
+                    :checked="clipEnabled"
+                    :disabled="clipToggleDisabled"
+                    @click.stop
+                    @change.stop="handleClipToggleChange"
+                />
+              </div>
             </div>
           </div>
           </div>
@@ -1065,6 +1157,22 @@ watch(
       :on-close="closeSubtitleModal"
       :on-subtitle-format-change="onSubtitleFormatChange"
       :on-subtitle-selection="handleSubtitleSelection"
+  />
+  <DownloadDialogClipModal
+      :open="open"
+      :clip-modal-open="clipModalOpen"
+      :is-light-theme="isLightTheme"
+      :is-custom-light-theme="isCustomLightTheme"
+      :is-custom-dark-theme="isCustomDarkTheme"
+      :is-bilibili-source="isBilibiliSource"
+      :video-duration="videoPreview?.duration"
+      :clip-enabled="clipEnabled"
+      :clip-start="clipStart"
+      :clip-end="clipEnd"
+      :clip-mode="clipMode"
+      :clip-subtitle-danmaku-mode="clipSubtitleDanmakuMode"
+      :on-close="closeClipModal"
+      :on-clip-settings-change="onClipSettingsChange"
   />
 </template>
 

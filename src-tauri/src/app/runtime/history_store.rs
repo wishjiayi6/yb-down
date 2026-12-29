@@ -791,6 +791,11 @@ pub(in crate::app) fn build_request_from_task(task: &DownloadTask) -> DownloadRe
         download_danmaku: task.download_danmaku,
         download_thumbnail: task.download_thumbnail,
         download_subtitles: task.download_subtitles,
+        clip_enabled: task.clip_enabled,
+        clip_start: task.clip_start,
+        clip_end: task.clip_end,
+        clip_mode: task.clip_mode.clone(),
+        clip_subtitle_danmaku_mode: task.clip_subtitle_danmaku_mode.clone(),
         naming_templates: DownloadNamingTemplates::default(),
     }
 }
@@ -869,6 +874,11 @@ pub(in crate::app) async fn update_history_metadata(
         item.download_danmaku = task.download_danmaku;
         item.download_thumbnail = task.download_thumbnail;
         item.download_subtitles = task.download_subtitles;
+        item.clip_enabled = task.clip_enabled;
+        item.clip_start = task.clip_start;
+        item.clip_end = task.clip_end;
+        item.clip_mode = task.clip_mode.clone();
+        item.clip_subtitle_danmaku_mode = task.clip_subtitle_danmaku_mode.clone();
         item.file_name = task.file_name.clone();
         item.naming_resolved = task.naming_resolved.clone();
         item.title = task.title.clone();
@@ -1099,6 +1109,11 @@ pub(in crate::app) async fn update_history_metadata_async(
         item.download_danmaku = task.download_danmaku;
         item.download_thumbnail = task.download_thumbnail;
         item.download_subtitles = task.download_subtitles;
+        item.clip_enabled = task.clip_enabled;
+        item.clip_start = task.clip_start;
+        item.clip_end = task.clip_end;
+        item.clip_mode = task.clip_mode.clone();
+        item.clip_subtitle_danmaku_mode = task.clip_subtitle_danmaku_mode.clone();
         item.file_name = task.file_name.clone();
         item.naming_resolved = task.naming_resolved.clone();
         item.title = task.title.clone();

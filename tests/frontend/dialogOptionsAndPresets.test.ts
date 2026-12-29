@@ -215,6 +215,11 @@ test("syncDialogOptionsForPreview handles restricted preview and audio track fal
     thumbnailFormat: "__default__",
     selectedSubtitles: [],
     subtitleFormat: "srt",
+    clipEnabled: false,
+    clipStart: null,
+    clipEnd: null,
+    clipMode: "precise",
+    clipSubtitleDanmakuMode: "clip",
     parseProgress: 100,
     parseMessage: "",
     submitting: false

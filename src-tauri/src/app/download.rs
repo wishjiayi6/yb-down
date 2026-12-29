@@ -32,6 +32,10 @@ use crate::app::state::DownloadStore;
 
 #[path = "download/bili_direct/mod.rs"]
 mod bili_direct;
+#[path = "download/clip.rs"]
+pub(in crate::app) mod clip;
+#[path = "download/probe.rs"]
+pub(in crate::app) mod probe;
 #[path = "download/http_chunked.rs"]
 mod http_chunked;
 #[path = "download/youtube_direct.rs"]
@@ -365,13 +369,16 @@ async fn spawn_download_process_inner(
             Err(err) => return Err(err),
         }
     }
+    let is_clip_download = clip::resolve_clip_config(&request).is_some();
     let persisted_launch_config = task.launch_config.clone();
-    let inferred_native_merge_plan = if resume_like_task {
+    let inferred_native_merge_plan = if resume_like_task && !is_clip_download {
         infer_native_merge_plan_from_existing_files_async(&task).await
     } else {
         None
     };
-    let native_merge_plan = if inferred_native_merge_plan.is_some() {
+    let native_merge_plan = if is_clip_download {
+        None
+    } else if inferred_native_merge_plan.is_some() {
         inferred_native_merge_plan
     } else if let Some(native_merge) = persisted_launch_config
         .as_ref()
@@ -401,7 +408,9 @@ async fn spawn_download_process_inner(
     } else {
         None
     };
-    let use_native_ffmpeg_merge = if native_merge_plan.is_some() {
+    let use_native_ffmpeg_merge = if is_clip_download {
+        false
+    } else if native_merge_plan.is_some() {
         true
     } else {
         persisted_launch_config
@@ -1121,6 +1130,31 @@ async fn spawn_download_process_inner(
             output_path.try_lock().ok().and_then(|path| path.clone())
         };
 
+        let mut calibrated_clip_window = None::<(f64, f64)>;
+        let output_hint = if let Some(clip) = clip::resolve_clip_config(&request) {
+            if !clip::ffmpeg_supports_https_protocol() {
+                if let Some(outcome) = clip::clip_local_single_file_in_place_async(
+                    app,
+                    store,
+                    &task,
+                    &request,
+                    output_hint.as_deref(),
+                    &clip,
+                )
+                .await?
+                {
+                    calibrated_clip_window = outcome.calibrated_subtitle_window;
+                    Some(outcome.output_path.to_string_lossy().to_string())
+                } else {
+                    output_hint
+                }
+            } else {
+                output_hint
+            }
+        } else {
+            output_hint
+        };
+
         let _ = clear_progress_emit_state(store, &task.id);
         let warnings = run_post_download_assets_with_progress(
             app,
@@ -1130,6 +1164,7 @@ async fn spawn_download_process_inner(
             use_native_ffmpeg_merge,
             None,
             "yt_dlp:post_process",
+            calibrated_clip_window,
         )
         .await;
         let actual_total_bytes = resolve_completed_file_size_async(&task, output_hint).await;

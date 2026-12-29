@@ -649,19 +649,29 @@ pub(in crate::app) fn apply_download_naming(
     download_started_at: u64,
 ) -> DownloadTask {
     let mode = resolve_bili_naming_mode(request);
-    if is_bilibili_url(&request.url) || is_bilibili_url(&task.url) {
-        return apply_bili_naming_with_mode(request, task, output_dir, download_started_at, mode);
+    let mut named = if is_bilibili_url(&request.url) || is_bilibili_url(&task.url) {
+        apply_bili_naming_with_mode(request, task, output_dir, download_started_at, mode)
+    } else if is_youtube_url(&request.url) || is_youtube_url(&task.url) {
+        apply_youtube_naming_with_mode(request, task, output_dir, download_started_at, mode)
+    } else {
+        task
+    };
+
+    if let Some(clip) = crate::app::download::clip::resolve_clip_config(request) {
+        let base_stem = named
+            .file_name
+            .as_deref()
+            .or(named.title.as_deref())
+            .map(sanitize_output_title)
+            .filter(|value| !value.is_empty());
+        if let Some(stem) = base_stem {
+            named.file_name = Some(crate::app::download::clip::append_clip_suffix_to_file_name(
+                &stem, &clip,
+            ));
+        }
     }
-    if is_youtube_url(&request.url) || is_youtube_url(&task.url) {
-        return apply_youtube_naming_with_mode(
-            request,
-            task,
-            output_dir,
-            download_started_at,
-            mode,
-        );
-    }
-    task
+
+    named
 }
 
 /// 判断当前激活的命名规则是否依赖任务尚未补全的元数据字段（如 YouTube 合集上传日期、B 站 CID/集合ID）。
@@ -968,6 +978,11 @@ mod tests {
             download_danmaku: false,
             download_thumbnail: false,
             download_subtitles: false,
+            clip_enabled: false,
+            clip_start: None,
+            clip_end: None,
+            clip_mode: None,
+            clip_subtitle_danmaku_mode: None,
             naming_templates: DownloadNamingTemplates::default(),
         }
     }
@@ -1530,6 +1545,11 @@ pub(super) fn build_collection_download_request(
         download_danmaku: request.download_danmaku,
         download_thumbnail: request.download_thumbnail,
         download_subtitles: request.download_subtitles,
+        clip_enabled: false,
+        clip_start: None,
+        clip_end: None,
+        clip_mode: None,
+        clip_subtitle_danmaku_mode: None,
         naming_templates: request.naming_templates.clone(),
     }
 }

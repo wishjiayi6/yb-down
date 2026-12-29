@@ -490,6 +490,11 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
       thumbnailFormat: initialDialogOptions.thumbnailFormat,
       selectedSubtitles: initialDialogOptions.selectedSubtitles,
       subtitleFormat: initialDialogOptions.subtitleFormat,
+      clipEnabled: false,
+      clipStart: null,
+      clipEnd: null,
+      clipMode: "precise",
+      clipSubtitleDanmakuMode: "clip",
       submitting: false
     };
   }
@@ -915,7 +920,14 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         downloadCollection: false,
         downloadDanmaku: item.downloadDanmaku,
         downloadThumbnail: Boolean(item.thumbnailFormat),
-        downloadSubtitles: item.selectedSubtitles.length > 0
+        downloadSubtitles: item.selectedSubtitles.length > 0,
+        clipEnabled: !item.downloadCollection && item.clipEnabled,
+        clipStart: !item.downloadCollection && item.clipEnabled ? (item.clipStart ?? undefined) : undefined,
+        clipEnd: !item.downloadCollection && item.clipEnabled ? (item.clipEnd ?? undefined) : undefined,
+        clipMode: !item.downloadCollection && item.clipEnabled ? item.clipMode : undefined,
+        clipSubtitleDanmakuMode: !item.downloadCollection && item.clipEnabled
+          ? item.clipSubtitleDanmakuMode
+          : undefined
       });
       if (dialogPreviewRefreshVersions.get(id) !== version) return;
       updateDialogItem(id, (current) => {
@@ -1041,7 +1053,14 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         downloadCollection: false,
         downloadDanmaku: item.downloadDanmaku,
         downloadThumbnail: Boolean(item.thumbnailFormat),
-        downloadSubtitles: item.selectedSubtitles.length > 0
+        downloadSubtitles: item.selectedSubtitles.length > 0,
+        clipEnabled: !item.downloadCollection && item.clipEnabled,
+        clipStart: !item.downloadCollection && item.clipEnabled ? (item.clipStart ?? undefined) : undefined,
+        clipEnd: !item.downloadCollection && item.clipEnabled ? (item.clipEnd ?? undefined) : undefined,
+        clipMode: !item.downloadCollection && item.clipEnabled ? item.clipMode : undefined,
+        clipSubtitleDanmakuMode: !item.downloadCollection && item.clipEnabled
+          ? item.clipSubtitleDanmakuMode
+          : undefined
       });
       if (dialogPreviewRefreshVersions.get(id) !== version) return;
 
@@ -1147,7 +1166,14 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         downloadCollection: false,
         downloadDanmaku: item.downloadDanmaku,
         downloadThumbnail: Boolean(item.thumbnailFormat),
-        downloadSubtitles: item.selectedSubtitles.length > 0
+        downloadSubtitles: item.selectedSubtitles.length > 0,
+        clipEnabled: !item.downloadCollection && item.clipEnabled,
+        clipStart: !item.downloadCollection && item.clipEnabled ? (item.clipStart ?? undefined) : undefined,
+        clipEnd: !item.downloadCollection && item.clipEnabled ? (item.clipEnd ?? undefined) : undefined,
+        clipMode: !item.downloadCollection && item.clipEnabled ? item.clipMode : undefined,
+        clipSubtitleDanmakuMode: !item.downloadCollection && item.clipEnabled
+          ? item.clipSubtitleDanmakuMode
+          : undefined
       });
       const hasSufficientPreviewOptions = (preview: VideoPreview) => {
         if (item.mediaMode === "audio") {
@@ -1710,7 +1736,14 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         },
         downloadDanmaku: item.downloadDanmaku,
         downloadThumbnail: Boolean(item.thumbnailFormat),
-        downloadSubtitles: item.selectedSubtitles.length > 0
+        downloadSubtitles: item.selectedSubtitles.length > 0,
+        clipEnabled: !item.downloadCollection && item.clipEnabled,
+        clipStart: !item.downloadCollection && item.clipEnabled ? (item.clipStart ?? undefined) : undefined,
+        clipEnd: !item.downloadCollection && item.clipEnabled ? (item.clipEnd ?? undefined) : undefined,
+        clipMode: !item.downloadCollection && item.clipEnabled ? item.clipMode : undefined,
+        clipSubtitleDanmakuMode: !item.downloadCollection && item.clipEnabled
+          ? item.clipSubtitleDanmakuMode
+          : undefined
       };
       if (item.downloadCollection) {
         actionMessage.value = `正在创建合集下载任务 (${item.selectedCollectionUrls.length} 个视频)`;
@@ -2136,6 +2169,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     updateDialogSubtitleFormat,
     toggleDialogSubtitle,
     updateDialogSubtitleValue,
+    updateDialogClipSettings,
     handleDialogCollectionSelectAllChange,
     handleDialogCollectionEntryChange,
     handleDialogCollectionEntriesChange,
@@ -2255,6 +2289,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     updateDialogSubtitleFormat,
     toggleDialogSubtitle,
     updateDialogSubtitleValue,
+    updateDialogClipSettings,
     handleDialogCollectionSelectAllChange,
     handleDialogCollectionEntryChange,
     handleDialogCollectionEntriesChange,

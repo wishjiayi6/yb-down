@@ -178,6 +178,11 @@ pub(in crate::app) fn build_task_from_video_info(
         download_danmaku: false,
         download_thumbnail: false,
         download_subtitles: false,
+        clip_enabled: false,
+        clip_start: None,
+        clip_end: None,
+        clip_mode: None,
+        clip_subtitle_danmaku_mode: None,
         naming_resolved: None,
         title: video_info.title.clone(),
         collection_title: None,
@@ -264,6 +269,11 @@ pub(in crate::app) fn build_task_from_preview(
         download_danmaku: false,
         download_thumbnail: false,
         download_subtitles: false,
+        clip_enabled: false,
+        clip_start: None,
+        clip_end: None,
+        clip_mode: None,
+        clip_subtitle_danmaku_mode: None,
         naming_resolved: None,
         title: preview.and_then(|item| item.title.clone()),
         collection_title: preview.and_then(|item| item.collection_title.clone()),
@@ -337,6 +347,11 @@ pub(in crate::app) fn build_task_from_entry(
         download_danmaku: false,
         download_thumbnail: false,
         download_subtitles: false,
+        clip_enabled: false,
+        clip_start: None,
+        clip_end: None,
+        clip_mode: None,
+        clip_subtitle_danmaku_mode: None,
         naming_resolved: None,
         title: entry.title.clone(),
         collection_title: None,
@@ -410,6 +425,11 @@ pub(in crate::app) fn build_task_from_selected_entry(
         download_danmaku: false,
         download_thumbnail: false,
         download_subtitles: false,
+        clip_enabled: false,
+        clip_start: None,
+        clip_end: None,
+        clip_mode: None,
+        clip_subtitle_danmaku_mode: None,
         naming_resolved: None,
         title: entry.title.clone(),
         collection_title: entry.collection_title.clone(),
@@ -480,6 +500,11 @@ pub(in crate::app) fn with_task_preferences(
     task.download_danmaku = request.download_danmaku;
     task.download_thumbnail = request.download_thumbnail;
     task.download_subtitles = request.download_subtitles;
+    task.clip_enabled = request.clip_enabled && !request.download_collection;
+    task.clip_start = request.clip_start;
+    task.clip_end = request.clip_end;
+    task.clip_mode = request.clip_mode.clone();
+    task.clip_subtitle_danmaku_mode = request.clip_subtitle_danmaku_mode.clone();
     if request.download_collection && task.collection_title.is_none() {
         task.collection_title = request
             .preview
@@ -617,6 +642,11 @@ pub(in crate::app) async fn hydrate_download_task(
         download_danmaku: request.download_danmaku,
         download_thumbnail: request.download_thumbnail,
         download_subtitles: request.download_subtitles,
+        clip_enabled: request.clip_enabled && !request.download_collection,
+        clip_start: request.clip_start,
+        clip_end: request.clip_end,
+        clip_mode: request.clip_mode.clone(),
+        clip_subtitle_danmaku_mode: request.clip_subtitle_danmaku_mode.clone(),
         naming_templates: request.naming_templates.clone(),
     };
     let bili_view_supplement = if is_bilibili_url(&task.url)
@@ -731,6 +761,11 @@ pub(in crate::app) async fn hydrate_download_task(
         download_danmaku: task.download_danmaku,
         download_thumbnail: task.download_thumbnail,
         download_subtitles: task.download_subtitles,
+        clip_enabled: task.clip_enabled,
+        clip_start: task.clip_start,
+        clip_end: task.clip_end,
+        clip_mode: task.clip_mode.clone(),
+        clip_subtitle_danmaku_mode: task.clip_subtitle_danmaku_mode.clone(),
         naming_resolved: task.naming_resolved.clone(),
         title,
         collection_title: task.collection_title.clone(),

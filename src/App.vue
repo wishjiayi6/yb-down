@@ -149,6 +149,7 @@ const {
   updateDialogSubtitleFormat,
   toggleDialogSubtitle,
   updateDialogSubtitleValue,
+  updateDialogClipSettings,
   handleDialogCollectionSelectAllChange,
   handleDialogCollectionEntryChange,
   handleDialogCollectionEntriesChange,
@@ -460,6 +461,7 @@ provideDownloadDialogHostActions({
   onSubtitleEnabledChange: (dialogId, value) => toggleDialogSubtitle(dialogId, value),
   onSubtitleChange: (dialogId, value) => updateDialogSubtitleValue(dialogId, value),
   onSubtitleFormatChange: (dialogId, value) => updateDialogSubtitleFormat(dialogId, value),
+  onClipSettingsChange: (dialogId, value) => updateDialogClipSettings(dialogId, value),
   onCollectionSelectAllChange: (dialogId, event) => handleDialogCollectionSelectAllChange(dialogId, event),
   onCollectionEntryChange: (dialogId, event, url) => handleDialogCollectionEntryChange(dialogId, event, url),
   onCollectionEntriesChange: (dialogId, checked, entryKeys) => handleDialogCollectionEntriesChange(dialogId, checked, entryKeys)

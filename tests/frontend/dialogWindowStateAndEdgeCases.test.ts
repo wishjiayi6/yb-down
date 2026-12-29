@@ -91,6 +91,11 @@ function makeDialogItem(overrides: Partial<DownloadDialogItem> = {}): DownloadDi
     thumbnailFormat: "jpg",
     selectedSubtitles: [],
     subtitleFormat: "srt",
+    clipEnabled: false,
+    clipStart: null,
+    clipEnd: null,
+    clipMode: "precise",
+    clipSubtitleDanmakuMode: "clip",
     submitting: false,
     ...overrides
   };

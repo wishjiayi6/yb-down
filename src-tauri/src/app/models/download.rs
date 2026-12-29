@@ -212,6 +212,21 @@ pub(in crate::app) struct DownloadRequest {
     pub(in crate::app) download_thumbnail: bool,
     /// 是否下载字幕
     pub(in crate::app) download_subtitles: bool,
+    /// 是否启用时间片裁剪下载（仅单视频生效）
+    #[serde(default)]
+    pub(in crate::app) clip_enabled: bool,
+    /// 时间片开始时间（秒，支持小数）
+    #[serde(default)]
+    pub(in crate::app) clip_start: Option<f64>,
+    /// 时间片结束时间（秒，支持小数）
+    #[serde(default)]
+    pub(in crate::app) clip_end: Option<f64>,
+    /// 时间片裁剪模式（"precise" 精准模式 | "fast" 极速模式）
+    #[serde(default)]
+    pub(in crate::app) clip_mode: Option<String>,
+    /// 时间片下字幕/弹幕处理策略（"skip" 跳过 | "full" 下载全片 | "clip" 同步裁剪）
+    #[serde(default)]
+    pub(in crate::app) clip_subtitle_danmaku_mode: Option<String>,
     #[serde(default)]
     pub(in crate::app) naming_templates: DownloadNamingTemplates,
 }
@@ -369,6 +384,21 @@ pub(in crate::app) struct DownloadTask {
     pub(in crate::app) download_thumbnail: bool,
     /// 是否下载字幕
     pub(in crate::app) download_subtitles: bool,
+    /// 是否启用时间片裁剪下载
+    #[serde(default)]
+    pub(in crate::app) clip_enabled: bool,
+    /// 时间片开始时间（秒）
+    #[serde(default)]
+    pub(in crate::app) clip_start: Option<f64>,
+    /// 时间片结束时间（秒）
+    #[serde(default)]
+    pub(in crate::app) clip_end: Option<f64>,
+    /// 时间片裁剪模式（"precise" | "fast"）
+    #[serde(default)]
+    pub(in crate::app) clip_mode: Option<String>,
+    /// 时间片下字幕/弹幕处理策略（"skip" | "full" | "clip"）
+    #[serde(default)]
+    pub(in crate::app) clip_subtitle_danmaku_mode: Option<String>,
     #[serde(default)]
     pub(in crate::app) naming_resolved: Option<DownloadNamingResolved>,
     /// 视频标题

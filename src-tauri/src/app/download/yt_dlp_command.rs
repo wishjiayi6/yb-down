@@ -1,5 +1,6 @@
 use std::process::{Command, Stdio};
 
+use super::clip::{ffmpeg_supports_https_protocol, resolve_clip_config, ClipAssetMode};
 use super::speed_limit::{
     append_bilibili_network_stability_args, append_speed_limit_bytes_args,
     append_youtube_network_stability_args, resolve_runtime_speed_limit_bytes_per_second,
@@ -38,6 +39,7 @@ pub(super) async fn build_yt_dlp_download_command(
     configure_background_command(&mut command);
     configure_yt_dlp_command(&mut command);
     append_bilibili_yt_dlp_compat_args(&mut command, &request.url);
+    let clip_config = resolve_clip_config(request);
     command
         .env("PYTHONUNBUFFERED", "1")
         .arg("--newline")
@@ -46,8 +48,6 @@ pub(super) async fn build_yt_dlp_download_command(
         .arg("--print")
         .arg(YT_DLP_SELECTED_STREAM_PRINT_TEMPLATE)
         .arg("--no-quiet")
-        .arg("--continue")
-        .arg("--part")
         .arg("--windows-filenames")
         .arg("--encoding")
         .arg("utf-8")
@@ -55,6 +55,23 @@ pub(super) async fn build_yt_dlp_download_command(
         .arg(&task.output_dir)
         .arg("-o")
         .arg(output_template);
+
+    if let Some(clip) = clip_config {
+        // 仅当当前 FFmpeg 支持网络协议时交由 yt-dlp 直接 --download-sections；
+        // 精简版 FFmpeg (--disable-network) 下由下载完成后本地 FFmpeg 就地裁剪。
+        if ffmpeg_supports_https_protocol() {
+            command
+                .arg("--download-sections")
+                .arg(clip.yt_dlp_section_arg());
+            if clip.precise {
+                command.arg("--force-keyframes-at-cuts");
+            }
+        } else {
+            command.arg("--continue").arg("--part");
+        }
+    } else {
+        command.arg("--continue").arg("--part");
+    }
 
     if !use_native_ffmpeg_merge {
         append_ffmpeg_hardware_accel_args(&mut command, request);
@@ -171,7 +188,10 @@ pub(super) async fn build_yt_dlp_download_command(
         }
     }
 
-    if request.download_danmaku {
+    let skip_clip_danmaku = clip_config
+        .map(|clip| clip.subtitle_danmaku_mode == ClipAssetMode::Skip)
+        .unwrap_or(false);
+    if request.download_danmaku && !skip_clip_danmaku {
         command.arg("--write-subs");
         command.args(["--sub-langs", "danmaku"]);
     }

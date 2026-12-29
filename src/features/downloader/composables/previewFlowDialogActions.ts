@@ -1,5 +1,10 @@
 import { DEFAULT_SUBTITLE_FORMAT } from "../constants";
-import type { DownloadDialogItem, DownloadDialogWindowPayload, SubtitleFormat } from "../types";
+import type {
+  ClipSettingsUpdate,
+  DownloadDialogItem,
+  DownloadDialogWindowPayload,
+  SubtitleFormat
+} from "../types";
 import { isYoutubeSourceUrl } from "../utils/sourceUrls";
 import {
   resolveConfiguredSubtitleSelection,
@@ -190,6 +195,20 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
     });
   }
 
+  /** 更新对话框中的时间片下载设置。 */
+  function updateDialogClipSettings(id: string, patch: ClipSettingsUpdate) {
+    updateDialogItem(id, (current) => ({
+      ...current,
+      ...(patch.clipEnabled !== undefined ? { clipEnabled: patch.clipEnabled } : {}),
+      ...(patch.clipStart !== undefined ? { clipStart: patch.clipStart } : {}),
+      ...(patch.clipEnd !== undefined ? { clipEnd: patch.clipEnd } : {}),
+      ...(patch.clipMode !== undefined ? { clipMode: patch.clipMode } : {}),
+      ...(patch.clipSubtitleDanmakuMode !== undefined
+        ? { clipSubtitleDanmakuMode: patch.clipSubtitleDanmakuMode }
+        : {})
+    }));
+  }
+
   /** 处理合集全选复选框的变化。 */
   function handleDialogCollectionSelectAllChange(id: string, event: Event) {
     const target = event.target as HTMLInputElement | null;
@@ -326,6 +345,9 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
       case "subtitleFormatChange":
         updateDialogSubtitleFormat(payload.id, payload.value);
         break;
+      case "clipSettingsChange":
+        updateDialogClipSettings(payload.id, payload.value);
+        break;
       case "collectionSelectAllChange":
         updateDialogCollectionSelectAll(payload.id, payload.value);
         break;
@@ -353,6 +375,7 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
     updateDialogSubtitleFormat,
     toggleDialogSubtitle,
     updateDialogSubtitleValue,
+    updateDialogClipSettings,
     handleDialogCollectionSelectAllChange,
     handleDialogCollectionEntryChange,
     handleDialogCollectionEntriesChange,

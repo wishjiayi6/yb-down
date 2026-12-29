@@ -22,6 +22,16 @@ export type DefaultSubtitlePreset =
   | "live_chat-json3";
 export type BiliSubtitlePreset = "ai_zh";
 export type SubtitleFormat = "srt" | "vtt" | "original";
+export type ClipMode = "precise" | "fast";
+export type ClipSubtitleDanmakuMode = "skip" | "full" | "clip";
+
+export interface ClipSettingsUpdate {
+  clipEnabled?: boolean;
+  clipStart?: number | null;
+  clipEnd?: number | null;
+  clipMode?: ClipMode;
+  clipSubtitleDanmakuMode?: ClipSubtitleDanmakuMode;
+}
 export type NamingSegment = "outerFolder" | "subFolder" | "fileName";
 export type BiliNamingMode = "single" | "collection";
 export type HardwareAccelMode = "disabled" | "auto" | "cuda" | "qsv" | "d3d11va" | "dxva2" | "videotoolbox";
@@ -309,6 +319,11 @@ export interface DownloadTask {
   downloadDanmaku?: boolean;
   downloadThumbnail?: boolean;
   downloadSubtitles?: boolean;
+  clipEnabled?: boolean;
+  clipStart?: number | null;
+  clipEnd?: number | null;
+  clipMode?: ClipMode;
+  clipSubtitleDanmakuMode?: ClipSubtitleDanmakuMode;
   title?: string;
   thumbnail?: string;
   resolution?: string;
@@ -524,6 +539,11 @@ export interface DownloadDialogItem {
   thumbnailFormat: string;
   selectedSubtitles: string[];
   subtitleFormat: SubtitleFormat;
+  clipEnabled: boolean;
+  clipStart: number | null;
+  clipEnd: number | null;
+  clipMode: ClipMode;
+  clipSubtitleDanmakuMode: ClipSubtitleDanmakuMode;
   submitting: boolean;
 }
 
@@ -546,6 +566,7 @@ export type DownloadDialogWindowAction =
   | "subtitleEnabledChange"
   | "subtitleChange"
   | "subtitleFormatChange"
+  | "clipSettingsChange"
   | "collectionSelectAllChange"
   | "collectionEntryChange"
   | "collectionEntriesChange";
@@ -567,6 +588,7 @@ export type DownloadDialogWindowPayload =
   | { id: string; action: "subtitleEnabledChange"; value: boolean }
   | { id: string; action: "subtitleChange"; value: string }
   | { id: string; action: "subtitleFormatChange"; value: SubtitleFormat }
+  | { id: string; action: "clipSettingsChange"; value: ClipSettingsUpdate }
   | { id: string; action: "collectionSelectAllChange"; value: boolean }
   | { id: string; action: "collectionEntryChange"; entryKey: string; checked: boolean }
   | { id: string; action: "collectionEntriesChange"; entryKeys: string[]; checked: boolean };

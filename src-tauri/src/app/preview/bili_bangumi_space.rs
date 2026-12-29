@@ -473,6 +473,11 @@ pub(super) async fn fetch_and_stream_bilibili_bangumi_space_entries_async(
             download_danmaku: request.download_danmaku,
             download_thumbnail: request.download_thumbnail,
             download_subtitles: request.download_subtitles,
+            clip_enabled: false,
+            clip_start: None,
+            clip_end: None,
+            clip_mode: None,
+            clip_subtitle_danmaku_mode: None,
             naming_templates: request.naming_templates.clone(),
         };
         let prefer_ytdlp = matches!(request.bili_parse_mode.as_deref(), Some("yt-dlp"));
@@ -965,6 +970,11 @@ pub(super) async fn fetch_bilibili_pugv_space_entries_async(
             download_danmaku: request.download_danmaku,
             download_thumbnail: request.download_thumbnail,
             download_subtitles: request.download_subtitles,
+            clip_enabled: false,
+            clip_start: None,
+            clip_end: None,
+            clip_mode: None,
+            clip_subtitle_danmaku_mode: None,
             naming_templates: request.naming_templates.clone(),
         };
         let prefer_ytdlp = matches!(request.bili_parse_mode.as_deref(), Some("yt-dlp"));

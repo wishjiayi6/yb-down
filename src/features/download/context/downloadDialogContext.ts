@@ -1,5 +1,11 @@
 import { computed, inject, provide, type ComputedRef, type InjectionKey } from "vue";
-import type { DownloadDialogItem, MediaMode } from "../../downloader/types";
+import type {
+  ClipMode,
+  ClipSettingsUpdate,
+  ClipSubtitleDanmakuMode,
+  DownloadDialogItem,
+  MediaMode
+} from "../../downloader/types";
 import {
   formatBytes,
   formatDuration,
@@ -32,6 +38,7 @@ export interface DownloadDialogHostActions {
   onSubtitleEnabledChange: (dialogId: string, value: boolean) => void;
   onSubtitleChange: (dialogId: string, value: string) => void;
   onSubtitleFormatChange: (dialogId: string, value: string) => void;
+  onClipSettingsChange: (dialogId: string, value: ClipSettingsUpdate) => void;
   onCollectionSelectAllChange: (dialogId: string, event: Event) => void;
   onCollectionEntryChange: (dialogId: string, event: Event, url: string) => void;
   onCollectionEntriesChange?: (dialogId: string, checked: boolean, entryKeys: string[]) => void;
@@ -78,6 +85,11 @@ export interface DownloadDialogViewProps {
   thumbnailFormat: string;
   selectedSubtitles: string[];
   subtitleFormat: string;
+  clipEnabled: boolean;
+  clipStart: number | null;
+  clipEnd: number | null;
+  clipMode: ClipMode;
+  clipSubtitleDanmakuMode: ClipSubtitleDanmakuMode;
   submitting: boolean;
   dialogPreviewResolution: string;
   dialogPreviewContainer: string;
@@ -104,6 +116,7 @@ export interface DownloadDialogViewProps {
   onSubtitleEnabledChange: (value: boolean) => void;
   onSubtitleChange: (value: string) => void;
   onSubtitleFormatChange: (value: string) => void;
+  onClipSettingsChange: (value: ClipSettingsUpdate) => void;
   onCollectionSelectAllChange: (event: Event) => void;
   onCollectionEntryChange: (event: Event, url: string) => void;
   onCollectionEntriesChange?: (checked: boolean, entryKeys: string[]) => void;
@@ -140,6 +153,7 @@ export function createDownloadDialogPropsAdapter(
     onSubtitleEnabledChange: (value: boolean) => hostActions.onSubtitleEnabledChange(hostProps.dialog.id, value),
     onSubtitleChange: (value: string) => hostActions.onSubtitleChange(hostProps.dialog.id, value),
     onSubtitleFormatChange: (value: string) => hostActions.onSubtitleFormatChange(hostProps.dialog.id, value),
+    onClipSettingsChange: (value: ClipSettingsUpdate) => hostActions.onClipSettingsChange(hostProps.dialog.id, value),
     onCollectionSelectAllChange: (event: Event) => hostActions.onCollectionSelectAllChange(hostProps.dialog.id, event),
     onCollectionEntryChange: (event: Event, url: string) => hostActions.onCollectionEntryChange(hostProps.dialog.id, event, url),
     onCollectionEntriesChange: hostActions.onCollectionEntriesChange

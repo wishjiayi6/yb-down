@@ -1213,28 +1213,44 @@
 }
 
 .parameter-row-secondary {
-  min-height: 36px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 10px 16px;
+  min-height: 36px;
+  gap: 10px 24px;
 }
 
 .parameter-row-secondary-youtube {
-  display: grid;
-  grid-template-columns: 152px minmax(152px, auto);
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  column-gap: 16px;
-  row-gap: 12px;
-  padding-left: 56px;
+  gap: 10px 24px;
+  padding-left: 0;
 }
 
 .parameter-row-secondary-bilibili {
-  display: grid;
-  grid-template-columns: 72px 72px auto;
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  column-gap: 12px;
-  row-gap: 0;
+  gap: 10px 24px;
+}
+
+.parameter-row-secondary .inline-option-media-extra,
+.parameter-row-secondary .inline-option-media-extra-youtube,
+.parameter-row-secondary .youtube-option-item-subtitle-toggle {
+  width: auto;
+  min-width: 0;
+}
+
+.parameter-row-secondary .bilibili-option-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  min-height: 32px;
 }
 
 .bilibili-option-item {
@@ -2987,4 +3003,174 @@
   .dialog-layer.window-mode .grid-actions > * {
     width: auto;
   }
+}
+
+/* ================= 时间片下载设置弹窗 ================= */
+.clip-modal-panel {
+  width: min(560px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.clip-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.clip-modal-time-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.clip-modal-time-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.clip-modal-reset-btn {
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity 0.16s ease, border-color 0.16s ease;
+}
+
+.clip-modal-reset-btn:hover {
+  opacity: 1;
+  border-color: var(--accent, #3b82f6);
+}
+
+.clip-time-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.clip-time-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.clip-time-field-label {
+  font-size: 12px;
+  opacity: 0.78;
+}
+
+.clip-time-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(15, 23, 42, 0.22);
+  color: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.subtitle-modal-mask.theme-light .clip-time-input,
+.subtitle-modal-mask.theme-custom-light .clip-time-input {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(100, 116, 139, 0.32);
+}
+
+.clip-time-input:focus {
+  border-color: var(--accent, #3b82f6);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.18);
+}
+
+.clip-time-separator {
+  padding-bottom: 9px;
+  opacity: 0.6;
+  font-weight: 600;
+}
+
+.clip-modal-tip {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.clip-modal-error {
+  margin: 0;
+  font-size: 12px;
+  color: #ef4444;
+}
+
+.clip-modal-warn {
+  margin: 0;
+  font-size: 12px;
+  color: #f59e0b;
+}
+
+.clip-modal-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 520px) {
+  .clip-modal-options-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.clip-modal-option-card {
+  align-items: flex-start;
+  text-align: left;
+  padding: 9px 11px;
+}
+
+.clip-modal-option-card .subtitle-modal-radio {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.clip-modal-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.clip-modal-option-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.clip-modal-option-desc {
+  font-size: 11.5px;
+  line-height: 1.35;
+  opacity: 0.74;
+  white-space: normal;
+}
+
+.clip-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.clip-modal-footer-btn {
+  min-width: 96px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  font-size: 13px;
 }

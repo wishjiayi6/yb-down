@@ -62,6 +62,10 @@ jobs:
             mingw-w64-ucrt-x86_64-lame
             mingw-w64-ucrt-x86_64-opus
             mingw-w64-ucrt-x86_64-libwebp
+            mingw-w64-ucrt-x86_64-x264
+            mingw-w64-ucrt-x86_64-dav1d
+            mingw-w64-ucrt-x86_64-ffnvcodec-headers
+            mingw-w64-ucrt-x86_64-amf-headers
 
       - name: Resolve FFmpeg version
         id: version
@@ -128,6 +132,11 @@ jobs:
             --enable-swscale \
             --enable-avfilter \
             --enable-zlib \
+            --enable-gpl \
+            --enable-libx264 \
+            --enable-libdav1d \
+            --enable-nvenc \
+            --enable-amf \
             --enable-libmp3lame \
             --enable-libopus \
             --enable-libwebp \
@@ -140,8 +149,8 @@ jobs:
             --enable-parser=h264,hevc,vp8,vp9,av1,aac,aac_latm,ac3,flac,mpegaudio,opus,vorbis,mjpeg,png,webp \
             --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe,av1_metadata,extract_extradata,null \
             \
-            --enable-decoder=aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,mov_text,text \
-            --enable-encoder=aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,mov_text \
+            --enable-decoder=h264,hevc,vp8,vp9,av1,libdav1d,aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,mov_text,text \
+            --enable-encoder=libx264,h264_nvenc,hevc_nvenc,h264_amf,hevc_amf,aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,mov_text \
             \
             --enable-filter=aformat,anull,aresample,asetpts,atempo,channelmap,channelsplit,volume,format,null,scale,copy \
             || { echo "=== ffbuild/config.log (last 40 lines) ==="; tail -n 40 ffbuild/config.log; exit 1; }
@@ -161,8 +170,17 @@ jobs:
           ./ffmpeg.exe -version
           ./ffprobe.exe -version
 
+          echo "=== 校验纯静态链接（仅允许 Windows 系统 DLL） ==="
+          objdump -p ffmpeg.exe | grep "DLL Name:"
+          objdump -p ffprobe.exe | grep "DLL Name:"
+          if objdump -p ffmpeg.exe ffprobe.exe | grep -iE "DLL Name:.*(libx264|libdav1d|libwinpthread|libgcc|libstdc\+\+|libmp3lame|libopus|libwebp|msys-)"; then
+            echo "ERROR: 检测到非系统 MSYS2 外部 DLL 依赖，打包中止！" >&2
+            exit 1
+          fi
+
           echo "=== 校验核心编码器与封装器 ==="
-          ./ffmpeg.exe -hide_banner -encoders | grep -E "libmp3lame|libopus|libwebp| aac | flac | png | mjpeg "
+          ./ffmpeg.exe -hide_banner -decoders | grep -E "libdav1d| h264 | hevc "
+          ./ffmpeg.exe -hide_banner -encoders | grep -E "libx264|h264_nvenc|hevc_nvenc|h264_amf|hevc_amf|libmp3lame|libopus|libwebp| aac | flac | png | mjpeg "
           ./ffmpeg.exe -hide_banner -muxers | grep -E " mp4 | matroska | webm | mp3 | opus | flac | wav "
 
           echo "=== 产物大小 ==="
@@ -210,9 +228,9 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
 
     steps:
-      - name: Install build-time tools (pkg-config & nasm)
+      - name: Install build-time tools (pkg-config, nasm, meson, ninja)
         run: |
-          brew install pkg-config nasm
+          brew install pkg-config nasm meson ninja
 
       - name: Resolve FFmpeg version
         id: version
@@ -303,6 +321,34 @@ jobs:
             make install
           )
 
+          echo "==> [4/5] Building x264 (static, for precise clip re-encoding)..."
+          git clone --depth 1 https://code.videolan.org/videolan/x264.git deps-src/x264
+          (
+            cd deps-src/x264
+            ./configure \
+              --prefix="${DEPS_PREFIX}" \
+              --enable-static \
+              --disable-opencl \
+              --disable-cli
+            make -j"${NCPU}"
+            make install
+          )
+
+          echo "==> [5/5] Building dav1d (static, for fast AV1 software decoding)..."
+          git clone --depth 1 --branch 1.5.1 https://code.videolan.org/videolan/dav1d.git deps-src/dav1d
+          (
+            cd deps-src/dav1d
+            meson setup build \
+              --prefix="${DEPS_PREFIX}" \
+              --buildtype=release \
+              --default-library=static \
+              -Denable_tools=false \
+              -Denable_tests=false \
+              -Denable_examples=false
+            ninja -C build -j"${NCPU}"
+            ninja -C build install
+          )
+
           # 确保前缀目录内不存在任何 .dylib，强制链接器只使用静态库 .a
           find "${DEPS_PREFIX}/lib" -name "*.dylib" -delete
           ls -la "${DEPS_PREFIX}/lib"
@@ -355,6 +401,9 @@ jobs:
             --enable-iconv \
             --enable-videotoolbox \
             --enable-audiotoolbox \
+            --enable-gpl \
+            --enable-libx264 \
+            --enable-libdav1d \
             --enable-libmp3lame \
             --enable-libopus \
             --enable-libwebp \
@@ -367,8 +416,8 @@ jobs:
             --enable-parser=h264,hevc,vp8,vp9,av1,aac,aac_latm,ac3,flac,mpegaudio,opus,vorbis,mjpeg,png,webp \
             --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe,av1_metadata,extract_extradata,null \
             \
-            --enable-decoder=aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,mov_text,text \
-            --enable-encoder=aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,mov_text \
+            --enable-decoder=h264,hevc,vp8,vp9,av1,libdav1d,aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,mov_text,text \
+            --enable-encoder=libx264,h264_videotoolbox,hevc_videotoolbox,aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,mov_text \
             \
             --enable-filter=aformat,anull,aresample,asetpts,atempo,channelmap,channelsplit,volume,format,null,scale,copy \
             || { echo "=== ffbuild/config.log (last 40 lines) ==="; tail -n 40 ffbuild/config.log; exit 1; }
@@ -403,7 +452,8 @@ jobs:
           ./ffmpeg -hide_banner -hwaccels
 
           echo "=== 校验核心编码器与封装器 ==="
-          ./ffmpeg -hide_banner -encoders | grep -E "libmp3lame|libopus|libwebp| aac | flac | png | mjpeg "
+          ./ffmpeg -hide_banner -decoders | grep -E "libdav1d| h264 | hevc "
+          ./ffmpeg -hide_banner -encoders | grep -E "libx264|h264_videotoolbox|hevc_videotoolbox|libmp3lame|libopus|libwebp| aac | flac | png | mjpeg "
           ./ffmpeg -hide_banner -muxers | grep -E " mp4 | matroska | webm | mp3 | opus | flac | wav "
 
           echo "=== 产物大小 ==="

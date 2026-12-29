@@ -378,6 +378,11 @@ fn build_proxy_only_download_request(
         download_danmaku: false,
         download_thumbnail: false,
         download_subtitles: false,
+        clip_enabled: false,
+        clip_start: None,
+        clip_end: None,
+        clip_mode: None,
+        clip_subtitle_danmaku_mode: None,
         naming_templates: DownloadNamingTemplates::default(),
     }
 }
