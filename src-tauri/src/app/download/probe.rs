@@ -1,9 +1,12 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use serde::Deserialize;
 
 use crate::app::runtime::{configure_background_command, resolve_ffmpeg_command};
+
+const FFPROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 通过 `ffprobe` 解析得到的统一媒体元数据快照。
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -199,37 +202,41 @@ pub(in crate::app) fn parse_ffprobe_json(json_text: &str) -> Option<MediaProbeIn
     Some(info)
 }
 
-/// 同步探测本地媒体文件（耗时通常 10~50ms）；若 `ffprobe` 不可用或解析失败则安全返回 `None`。
-pub(in crate::app) fn probe_media_file(path: &Path) -> Option<MediaProbeInfo> {
-    if !path.is_file() {
+/// 异步探测本地媒体文件（带 10s 超时与 `kill_on_drop`，防损坏文件挂死 `ffprobe`）。
+pub(in crate::app) async fn probe_media_file_async(path: &Path) -> Option<MediaProbeInfo> {
+    if !tokio::fs::metadata(path).await.ok()?.is_file() {
         return None;
     }
-    let mut cmd = Command::new(resolve_ffprobe_command());
-    configure_background_command(&mut cmd);
-    cmd.args([
-        "-v",
-        "quiet",
-        "-print_format",
-        "json",
-        "-show_format",
-        "-show_streams",
-    ])
-    .arg(path);
-    let output = cmd.output().ok()?;
+    let mut std_cmd = Command::new(resolve_ffprobe_command());
+    configure_background_command(&mut std_cmd);
+    std_cmd
+        .args([
+            "-v",
+            "quiet",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+        ])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+
+    let output = tokio::time::timeout(
+        FFPROBE_TIMEOUT,
+        tokio::process::Command::from(std_cmd)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
     if !output.status.success() {
         return None;
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     parse_ffprobe_json(&stdout)
-}
-
-/// 异步探测本地媒体文件（在 blocking 线程池执行，不阻塞 Tokio 运行时）。
-pub(in crate::app) async fn probe_media_file_async(path: &Path) -> Option<MediaProbeInfo> {
-    let owned = path.to_path_buf();
-    tokio::task::spawn_blocking(move || probe_media_file(&owned))
-        .await
-        .ok()
-        .flatten()
 }
 
 /// 合并音视频双轨的探测结果（常用于 DASH 分离流场景）。
@@ -293,21 +300,20 @@ pub(in crate::app) fn parse_nearest_keyframe_pts_before(
 }
 
 /// 异步探测本地视频在 `target_pts`（绝对或文件内时间，秒）之前最近一个关键帧的 `pts_time`。
-/// 只读取包头索引（`-show_packets` 不解码像素），对 SSD 本地文件耗时约 5ms。
+/// 只读取包头索引（`-show_packets` 不解码像素），带 10s 超时与 `kill_on_drop` 防挂死。
 pub(in crate::app) async fn probe_nearest_keyframe_pts_before_async(
     path: &Path,
     target_pts: f64,
 ) -> Option<f64> {
-    let owned = path.to_path_buf();
-    tokio::task::spawn_blocking(move || {
-        if !owned.is_file() {
-            return None;
-        }
-        let window_start = (target_pts - 20.0).max(0.0);
-        let read_interval = format!("{window_start:.3}%+25");
-        let mut cmd = Command::new(resolve_ffprobe_command());
-        configure_background_command(&mut cmd);
-        cmd.args([
+    if !tokio::fs::metadata(path).await.ok()?.is_file() {
+        return None;
+    }
+    let window_start = (target_pts - 20.0).max(0.0);
+    let read_interval = format!("{window_start:.3}%+25");
+    let mut std_cmd = Command::new(resolve_ffprobe_command());
+    configure_background_command(&mut std_cmd);
+    std_cmd
+        .args([
             "-v",
             "quiet",
             "-select_streams",
@@ -319,17 +325,25 @@ pub(in crate::app) async fn probe_nearest_keyframe_pts_before_async(
             "-of",
             "csv=p=0",
         ])
-        .arg(&owned);
-        let output = cmd.output().ok()?;
-        if !output.status.success() {
-            return None;
-        }
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        parse_nearest_keyframe_pts_before(&stdout, target_pts)
-    })
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+
+    let output = tokio::time::timeout(
+        FFPROBE_TIMEOUT,
+        tokio::process::Command::from(std_cmd)
+            .kill_on_drop(true)
+            .output(),
+    )
     .await
-    .ok()
-    .flatten()
+    .ok()?
+    .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    parse_nearest_keyframe_pts_before(&stdout, target_pts)
 }
 
 /// 根据极速无损裁剪后的成品实测时长，反推关键帧提前切入的真实起止区间（兜底方案）。

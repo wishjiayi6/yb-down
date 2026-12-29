@@ -915,7 +915,15 @@ pub(super) async fn try_download_youtube_direct_fast_path(
 
             if let Some(clip) = clip_config {
                 let mut offset_secs = 0.0_f64;
+                let mut single_temp_guard = super::clip::TempFilesGuard::new();
+                single_temp_guard.track(&temp_path);
+                single_temp_guard.track(chunk_progress_file_path(&temp_path));
                 let range_res = super::clip::try_download_http_fmp4_clip_range_async(
+                    super::clip::ClipRangeContext {
+                        store,
+                        task_id: &task.id,
+                        cancellation_token: &cancellation_token,
+                    },
                     &client,
                     &stream.url,
                     &stream.headers,
@@ -928,6 +936,9 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         offset_secs = offset;
                         let sz = tokio_fs::metadata(&temp_path).await.ok().map(|m| m.len()).unwrap_or(0);
                         Ok((sz, None::<String>))
+                    }
+                    Err(err) if cancellation_token.is_cancelled() || is_control_error(&err) => {
+                        Err(err)
                     }
                     Ok(None) | Err(_) => {
                         download_youtube_direct_stream_with_refresh(
@@ -981,36 +992,42 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         .await;
                         match _merge_permit {
                             Ok(_permit) => {
+                                let is_audio_only = request.media_mode == "audio";
                                 let clip_res = super::clip::run_ffmpeg_local_clip_with_progress(
                                     app,
                                     store,
                                     task,
                                     request,
-                                    Some(&temp_path),
-                                    offset_secs,
-                                    None,
-                                    0.0,
-                                    &final_path,
+                                    super::clip::LocalClipInputs {
+                                        video_path: if is_audio_only {
+                                            None
+                                        } else {
+                                            Some(temp_path.as_path())
+                                        },
+                                        video_offset_secs: if is_audio_only { 0.0 } else { offset_secs },
+                                        audio_path: if is_audio_only {
+                                            Some(temp_path.as_path())
+                                        } else {
+                                            None
+                                        },
+                                        audio_offset_secs: if is_audio_only { offset_secs } else { 0.0 },
+                                        output_path: &final_path,
+                                    },
                                     &clip,
-                                    YOUTUBE_DIRECT_MERGE_START,
-                                    YOUTUBE_DIRECT_MERGE_END,
+                                    (YOUTUBE_DIRECT_MERGE_START, YOUTUBE_DIRECT_MERGE_END),
                                 )
                                 .await;
-                                cleanup_chunked_temp_files(&temp_path);
                                 clip_res.map(|outcome| {
                                     calibrated_clip_window = outcome.calibrated_subtitle_window;
                                     outcome.output_path
                                 })
                             }
-                            Err(err) => {
-                                cleanup_chunked_temp_files(&temp_path);
-                                Err(err)
-                            }
+                            Err(err) => Err(err),
                         }
                     }
                     Err(err) => {
-                        if should_cleanup_temp_files_on_error(&err) {
-                            cleanup_chunked_temp_files(&temp_path);
+                        if !should_cleanup_temp_files_on_error(&err) {
+                            single_temp_guard.disarm();
                         }
                         Err(err)
                     }
@@ -1106,6 +1123,11 @@ pub(super) async fn try_download_youtube_direct_fast_path(
 
             let video_res = if let Some(clip) = clip_config {
                 match super::clip::try_download_http_fmp4_clip_range_async(
+                    super::clip::ClipRangeContext {
+                        store,
+                        task_id: &task.id,
+                        cancellation_token: &cancellation_token,
+                    },
                     &client,
                     &video.url,
                     &video.headers,
@@ -1118,6 +1140,9 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         video_offset_secs = offset;
                         let sz = tokio_fs::metadata(&video_path).await.ok().map(|m| m.len()).unwrap_or(0);
                         Ok((sz, None::<String>))
+                    }
+                    Err(err) if cancellation_token.is_cancelled() || is_control_error(&err) => {
+                        Err(err)
                     }
                     Ok(None) | Err(_) => {
                         download_youtube_direct_stream_with_refresh(
@@ -1204,6 +1229,11 @@ pub(super) async fn try_download_youtube_direct_fast_path(
 
             let audio_res = if let Some(clip) = clip_config {
                 match super::clip::try_download_http_fmp4_clip_range_async(
+                    super::clip::ClipRangeContext {
+                        store,
+                        task_id: &task.id,
+                        cancellation_token: &cancellation_token,
+                    },
                     &client,
                     &audio.url,
                     &audio.headers,
@@ -1216,6 +1246,9 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         audio_offset_secs = offset;
                         let sz = tokio_fs::metadata(&audio_path).await.ok().map(|m| m.len()).unwrap_or(0);
                         Ok((sz, None::<String>))
+                    }
+                    Err(err) if cancellation_token.is_cancelled() || is_control_error(&err) => {
+                        Err(err)
                     }
                     Ok(None) | Err(_) => {
                         download_youtube_direct_stream_with_refresh(
@@ -1324,24 +1357,28 @@ pub(super) async fn try_download_youtube_direct_fast_path(
             };
 
             if let Some(clip) = clip_config {
+                let mut muxed_temp_guard = super::clip::TempFilesGuard::new();
+                muxed_temp_guard.track(&video_path);
+                muxed_temp_guard.track(chunk_progress_file_path(&video_path));
+                muxed_temp_guard.track(&audio_path);
+                muxed_temp_guard.track(chunk_progress_file_path(&audio_path));
                 let _ = clear_progress_emit_state(store, &task.id);
                 let clip_res = super::clip::run_ffmpeg_local_clip_with_progress(
                     app,
                     store,
                     task,
                     request,
-                    Some(&video_path),
-                    video_offset_secs,
-                    Some(&audio_path),
-                    audio_offset_secs,
-                    &final_path,
+                    super::clip::LocalClipInputs {
+                        video_path: Some(&video_path),
+                        video_offset_secs,
+                        audio_path: Some(&audio_path),
+                        audio_offset_secs,
+                        output_path: &final_path,
+                    },
                     &clip,
-                    YOUTUBE_DIRECT_MERGE_START,
-                    YOUTUBE_DIRECT_MERGE_END,
+                    (YOUTUBE_DIRECT_MERGE_START, YOUTUBE_DIRECT_MERGE_END),
                 )
                 .await;
-                cleanup_chunked_temp_files(&video_path);
-                cleanup_chunked_temp_files(&audio_path);
                 clip_res.map(|outcome| {
                     calibrated_clip_window = outcome.calibrated_subtitle_window;
                     outcome.output_path

@@ -609,11 +609,38 @@ pub(in crate::app) async fn kill_process_by_pid(pid: u32) -> Result<(), String> 
     }
 }
 
-/// 为指定任务设置控制动作（如暂停、恢复、取消等）。
+/// 强类型任务控制动作，替代裸字符串匹配，由编译器穷尽校验防止 `"pause"` / `"paused"` 等拼写错位。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum ControlAction {
+    Paused,
+    Cancelled,
+    Restarting,
+}
+
+impl ControlAction {
+    pub(in crate::app) fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "paused" => Some(Self::Paused),
+            "cancelled" => Some(Self::Cancelled),
+            "restarting" => Some(Self::Restarting),
+            _ => None,
+        }
+    }
+
+    pub(in crate::app) fn to_error_message(self) -> &'static str {
+        match self {
+            Self::Paused => "任务已暂停",
+            Self::Cancelled => "任务已取消",
+            Self::Restarting => "任务正在重启",
+        }
+    }
+}
+
+/// 为指定任务设置控制动作（如 `"paused"`、`"cancelled"`、`"restarting"`）。
 ///
 /// - `store`: 下载存储引用。
 /// - `id`: 任务 ID 字符串。
-/// - `action`: 控制动作名称字符串，如 `"pause"`、`"resume"`、`"cancel"`。
+/// - `action`: 控制动作名称字符串，如 `"paused"`、`"cancelled"`、`"restarting"`。
 ///
 /// 将动作存入 `store.proc_registry.control_actions` 映射中，供下载循环在合适时机读取并执行。
 pub(in crate::app) async fn set_control_action(
@@ -640,6 +667,15 @@ pub(in crate::app) async fn take_control_action(
 ) -> Result<Option<String>, String> {
     let mut control_actions = store.proc_registry.control_actions.lock().await;
     Ok(control_actions.remove(id))
+}
+
+/// 取出并解析为强类型 [`ControlAction`]，供调用方做穷尽 `match`。
+pub(in crate::app) async fn take_typed_control_action(
+    store: &DownloadStore,
+    id: &str,
+) -> Result<Option<ControlAction>, String> {
+    let raw = take_control_action(store, id).await?;
+    Ok(raw.as_deref().and_then(ControlAction::parse))
 }
 
 /// 清除指定任务的缓存控制动作。

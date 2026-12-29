@@ -93,6 +93,19 @@ watch(
   { immediate: true }
 );
 
+watch(
+  () => props.videoDuration,
+  (duration) => {
+    if (!props.clipModalOpen || !duration || duration <= 0) {
+      return;
+    }
+    if (!endInput.value.trim()) {
+      const forceHours = duration >= 3600;
+      endInput.value = formatClipTimeDisplay(duration, forceHours);
+    }
+  }
+);
+
 const parsedStart = computed(() => parseClipTimeInput(startInput.value));
 const parsedEnd = computed(() => parseClipTimeInput(endInput.value));
 const validationError = computed(() => validateClipRange(parsedStart.value, parsedEnd.value, props.videoDuration));

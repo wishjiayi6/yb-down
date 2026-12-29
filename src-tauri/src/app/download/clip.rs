@@ -4,11 +4,13 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use reqwest::header::{HeaderMap, HeaderValue, COOKIE, RANGE, REFERER, USER_AGENT};
+use reqwest::StatusCode;
 use serde_json::Value as JsonValue;
 use tauri::AppHandle;
 use tokio::fs as tokio_fs;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as TokioBufReader};
 use tokio::sync::Mutex as AsyncMutex;
+use tokio_util::sync::CancellationToken;
 
 use super::danmaku::is_bilibili_danmaku_file_name;
 use super::ffmpeg_merge::{emit_internal_ffmpeg_progress, parse_ffmpeg_progress_out_time_us};
@@ -24,10 +26,48 @@ use crate::app::models::{DownloadRequest, DownloadTask};
 use crate::app::runtime::{
     clear_progress_emit_state, compute_history_task_elapsed_seconds, configure_background_command,
     configure_bilibili_http_client_builder, normalize_hardware_accel, remove_process,
-    resolve_ffmpeg_command, take_control_action,
+    resolve_ffmpeg_command, take_typed_control_action, ControlAction,
 };
 use crate::app::state::DownloadStore;
 use crate::app::BILI_USER_AGENT;
+
+/// RAII 临时文件清理守卫：未调用 `disarm()` 前，无论正常结束、错误 `?` 早退还是异步取消，
+/// 离开作用域时自动删除所有托管的临时文件与残片。
+pub(in crate::app) struct TempFilesGuard {
+    paths: Vec<PathBuf>,
+    armed: bool,
+}
+
+impl TempFilesGuard {
+    pub(in crate::app) fn new() -> Self {
+        Self {
+            paths: Vec::new(),
+            armed: true,
+        }
+    }
+
+    pub(in crate::app) fn track(&mut self, path: impl Into<PathBuf>) {
+        let path = path.into();
+        if !self.paths.contains(&path) {
+            self.paths.push(path);
+        }
+    }
+
+    pub(in crate::app) fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for TempFilesGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        for path in &self.paths {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
 
 /// 当前内置/系统 FFmpeg 的能力探测快照（启动后缓存一次）。
 #[derive(Debug, Clone, Copy, Default)]
@@ -47,15 +87,6 @@ pub(in crate::app) struct FfmpegCapabilities {
 }
 
 impl FfmpegCapabilities {
-    pub(in crate::app) fn supports_precise_video_reencode(&self) -> bool {
-        self.has_video_decoders
-            && (self.has_libx264
-                || self.has_h264_nvenc
-                || self.has_h264_qsv
-                || self.has_h264_amf
-                || self.has_h264_videotoolbox)
-    }
-
     pub(in crate::app) fn supports_precise_hdr_reencode(&self) -> bool {
         self.has_video_decoders
             && (self.has_hevc_videotoolbox
@@ -242,17 +273,20 @@ pub(in crate::app) struct Fmp4ClipBytePlan {
 }
 
 fn read_be_u16(buf: &[u8], offset: usize) -> Option<u16> {
-    let slice: [u8; 2] = buf.get(offset..offset + 2)?.try_into().ok()?;
+    let end = offset.checked_add(2)?;
+    let slice: [u8; 2] = buf.get(offset..end)?.try_into().ok()?;
     Some(u16::from_be_bytes(slice))
 }
 
 fn read_be_u32(buf: &[u8], offset: usize) -> Option<u32> {
-    let slice: [u8; 4] = buf.get(offset..offset + 4)?.try_into().ok()?;
+    let end = offset.checked_add(4)?;
+    let slice: [u8; 4] = buf.get(offset..end)?.try_into().ok()?;
     Some(u32::from_be_bytes(slice))
 }
 
 fn read_be_u64(buf: &[u8], offset: usize) -> Option<u64> {
-    let slice: [u8; 8] = buf.get(offset..offset + 8)?.try_into().ok()?;
+    let end = offset.checked_add(8)?;
+    let slice: [u8; 8] = buf.get(offset..end)?.try_into().ok()?;
     Some(u64::from_be_bytes(slice))
 }
 
@@ -263,43 +297,53 @@ pub(in crate::app) fn parse_fmp4_sidx_clip_plan(
     clip_start: f64,
     clip_end: f64,
 ) -> Option<Fmp4ClipBytePlan> {
+    if !clip_start.is_finite() || !clip_end.is_finite() || clip_start < 0.0 || clip_end <= clip_start {
+        return None;
+    }
+
     let mut offset = 0_usize;
     let mut init_header_bytes = Vec::new();
     let mut has_ftyp_or_moov = false;
 
-    while offset + 8 <= head_bytes.len() {
+    while offset.checked_add(8).is_some_and(|end| end <= head_bytes.len()) {
         let size32 = read_be_u32(head_bytes, offset)? as u64;
-        let box_type = &head_bytes[offset + 4..offset + 8];
+        let box_type = head_bytes.get(offset + 4..offset + 8)?;
         let (box_size, header_len) = if size32 == 1 {
-            let size64 = read_be_u64(head_bytes, offset + 8)?;
-            (size64 as usize, 16_usize)
+            let size64 = read_be_u64(head_bytes, offset.checked_add(8)?)?;
+            (usize::try_from(size64).ok()?, 16_usize)
         } else if size32 == 0 {
             (head_bytes.len() - offset, 8_usize)
         } else {
-            (size32 as usize, 8_usize)
+            (usize::try_from(size32).ok()?, 8_usize)
         };
 
-        if box_size < header_len || offset + box_size > head_bytes.len() {
+        let box_end = offset.checked_add(box_size)?;
+        if box_size < header_len || box_end > head_bytes.len() {
             return None;
         }
 
         if box_type == b"ftyp" || box_type == b"moov" {
             has_ftyp_or_moov = true;
-            init_header_bytes.extend_from_slice(&head_bytes[offset..offset + box_size]);
+            init_header_bytes.extend_from_slice(head_bytes.get(offset..box_end)?);
         } else if box_type == b"sidx" {
             if !has_ftyp_or_moov {
                 return None;
             }
             // 若紧随其后仍存在串联 sidx（daisy-chained），安全回退全量下载避免漏截
-            let next_box_offset = offset + box_size;
-            if next_box_offset + 8 <= head_bytes.len()
-                && &head_bytes[next_box_offset + 4..next_box_offset + 8] == b"sidx"
+            if box_end
+                .checked_add(8)
+                .is_some_and(|next_hdr_end| next_hdr_end <= head_bytes.len())
+                && head_bytes.get(box_end + 4..box_end + 8) == Some(b"sidx".as_slice())
             {
                 return None;
             }
-            let sidx = &head_bytes[offset + header_len..offset + box_size];
-            let sidx_end_offset = (offset + box_size) as u64;
+            let payload_start = offset.checked_add(header_len)?;
+            let sidx = head_bytes.get(payload_start..box_end)?;
+            let sidx_end_offset = u64::try_from(box_end).ok()?;
             let version = *sidx.first()?;
+            if version != 0 && version != 1 {
+                return None;
+            }
             let timescale = read_be_u32(sidx, 8)?;
             if timescale == 0 {
                 return None;
@@ -319,7 +363,8 @@ pub(in crate::app) fn parse_fmp4_sidx_clip_plan(
             };
             let ref_count = read_be_u16(sidx, ref_cursor + 2)? as usize;
             let entries_start = ref_cursor + 4;
-            if ref_count == 0 || entries_start + ref_count * 12 > sidx.len() {
+            let entries_bytes = ref_count.checked_mul(12)?;
+            if ref_count == 0 || entries_start.checked_add(entries_bytes)? > sidx.len() {
                 return None;
             }
 
@@ -337,24 +382,27 @@ pub(in crate::app) fn parse_fmp4_sidx_clip_plan(
                 }
                 let ref_size = (word0 & 0x7FFF_FFFF) as u64;
                 let sub_dur = read_be_u32(sidx, pos + 4)? as u64;
+                let next_byte = cur_byte.checked_add(ref_size)?;
+                let next_pts = cur_pts.checked_add(sub_dur)?;
                 let start_sec = cur_pts as f64 / timescale as f64;
-                let end_sec = (cur_pts.saturating_add(sub_dur)) as f64 / timescale as f64;
-                segments.push((cur_byte, cur_byte.saturating_add(ref_size), start_sec, end_sec));
-                cur_byte = cur_byte.saturating_add(ref_size);
-                cur_pts = cur_pts.saturating_add(sub_dur);
+                let end_sec = next_pts as f64 / timescale as f64;
+                segments.push((cur_byte, next_byte, start_sec, end_sec));
+                cur_byte = next_byte;
+                cur_pts = next_pts;
             }
 
             // 查找覆盖 [clip_start, clip_end] 的分片索引范围（起始端往前多留 1 个分片余量以防关键帧偏差）
             let first_idx = segments
                 .iter()
-                .position(|&(_, _, _, seg_end)| seg_end > clip_start)
-                .unwrap_or(0);
+                .position(|&(_, _, _, seg_end)| seg_end > clip_start)?;
             let padded_first_idx = first_idx.saturating_sub(1);
             let last_idx = segments
                 .iter()
-                .rposition(|&(_, _, seg_start, _)| seg_start < clip_end)
-                .unwrap_or(segments.len().saturating_sub(1))
-                .max(padded_first_idx);
+                .rposition(|&(_, _, seg_start, _)| seg_start < clip_end)?;
+            if last_idx < first_idx {
+                return None;
+            }
+            let last_idx = last_idx.max(padded_first_idx);
 
             let media_byte_start = segments[padded_first_idx].0;
             let media_byte_end_exclusive = segments[last_idx].1;
@@ -374,22 +422,49 @@ pub(in crate::app) fn parse_fmp4_sidx_clip_plan(
             return None;
         }
 
-        offset += box_size;
+        offset = box_end;
     }
 
     None
 }
 
+async fn resolve_cancelled_control_error(store: &DownloadStore, task_id: &str) -> String {
+    match take_typed_control_action(store, task_id).await {
+        Ok(Some(action)) => action.to_error_message().to_string(),
+        _ => ControlAction::Cancelled.to_error_message().to_string(),
+    }
+}
+
+/// HTTP Range 时间片拉流的任务取消与状态上下文。
+#[derive(Clone, Copy)]
+pub(in crate::app) struct ClipRangeContext<'a> {
+    pub(in crate::app) store: &'a DownloadStore,
+    pub(in crate::app) task_id: &'a str,
+    pub(in crate::app) cancellation_token: &'a CancellationToken,
+}
+
 /// 通用纯 Rust fMP4 (`sidx`) 按需 HTTP Range 片段下载器（适用于 B 站 DASH 与 YouTube DASH MP4/M4A 直链）。
 /// 不依赖 FFmpeg 网络协议（完全兼容 `--disable-network` 精简版 FFmpeg），只拉取目标时间片字节。
-/// 返回 `Ok(Some(segment_start_seconds))` 表示成功；`Ok(None)` 表示该流不含 `sidx`（如 WebM），调用方可回退原有并发下载。
+/// 强制校验 `206 Partial Content` 防 OOM / 文件损坏，支持 `CancellationToken` 即时中断，
+/// 并通过 RAII 守卫在错误或取消时自动清理半成品文件。
+/// 返回 `Ok(Some(segment_start_seconds))` 表示成功；`Ok(None)` 表示该流不含 `sidx` 或服务端不支持 Range，调用方可回退原有并发下载。
 pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
+    ctx: ClipRangeContext<'_>,
     client: &reqwest::Client,
     url: &str,
     base_headers: &HeaderMap,
     target_path: &Path,
     clip: &ClipConfig,
 ) -> Result<Option<f64>, String> {
+    let ClipRangeContext {
+        store,
+        task_id,
+        cancellation_token,
+    } = ctx;
+    if cancellation_token.is_cancelled() {
+        return Err(resolve_cancelled_control_error(store, task_id).await);
+    }
+
     // 第一步：拉取开头 128 KB 探测 ftyp + moov + sidx（对超长视频自动扩展到 512 KB）
     let mut plan = None;
     for probe_end in [131_071_u64, 524_287_u64] {
@@ -399,24 +474,52 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
             HeaderValue::from_str(&format!("bytes=0-{probe_end}"))
                 .map_err(|err| format!("构造 Range 请求头失败: {err}"))?,
         );
-        let resp = client
-            .get(url)
-            .headers(req_headers)
-            .send()
-            .await
-            .map_err(|err| format!("探测时间片索引失败: {err}"))?;
-        if !resp.status().is_success() {
+        let mut resp = tokio::select! {
+            _ = cancellation_token.cancelled() => {
+                return Err(resolve_cancelled_control_error(store, task_id).await);
+            }
+            res = client.get(url).headers(req_headers).send() => {
+                res.map_err(|err| format!("探测时间片索引失败: {err}"))?
+            }
+        };
+        if resp.status() != StatusCode::PARTIAL_CONTENT {
+            // 服务端不支持 Range（例如返回 200 OK 全量文件）时绝不读入内存，安全回退常规下载
+            if resp.status().is_success() {
+                return Ok(None);
+            }
             return Err(format!("探测时间片索引响应异常: {}", resp.status()));
         }
-        let head_bytes = resp
-            .bytes()
-            .await
-            .map_err(|err| format!("读取时间片索引失败: {err}"))?;
+
+        let max_probe_len = (probe_end + 1) as usize;
+        let mut head_bytes = Vec::with_capacity(max_probe_len.min(131_072));
+        loop {
+            let next_chunk = tokio::select! {
+                _ = cancellation_token.cancelled() => {
+                    return Err(resolve_cancelled_control_error(store, task_id).await);
+                }
+                chunk = resp.chunk() => {
+                    chunk.map_err(|err| format!("读取时间片索引失败: {err}"))?
+                }
+            };
+            let Some(chunk) = next_chunk else {
+                break;
+            };
+            let remaining = max_probe_len.saturating_sub(head_bytes.len());
+            if remaining == 0 {
+                break;
+            }
+            if chunk.len() > remaining {
+                head_bytes.extend_from_slice(&chunk[..remaining]);
+                break;
+            }
+            head_bytes.extend_from_slice(&chunk);
+        }
+
         if let Some(parsed) = parse_fmp4_sidx_clip_plan(&head_bytes, clip.start, clip.end) {
             plan = Some(parsed);
             break;
         }
-        if (head_bytes.len() as u64) < probe_end + 1 {
+        if head_bytes.len() < max_probe_len {
             break;
         }
     }
@@ -441,18 +544,26 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
         ))
         .map_err(|err| format!("构造媒体分片 Range 失败: {err}"))?,
     );
-    let mut media_resp = client
-        .get(url)
-        .headers(media_headers)
-        .send()
-        .await
-        .map_err(|err| format!("下载时间片媒体数据失败: {err}"))?;
-    if !media_resp.status().is_success() {
+    let mut media_resp = tokio::select! {
+        _ = cancellation_token.cancelled() => {
+            return Err(resolve_cancelled_control_error(store, task_id).await);
+        }
+        res = client.get(url).headers(media_headers).send() => {
+            res.map_err(|err| format!("下载时间片媒体数据失败: {err}"))?
+        }
+    };
+    if media_resp.status() != StatusCode::PARTIAL_CONTENT {
+        if media_resp.status().is_success() {
+            return Ok(None);
+        }
         return Err(format!(
             "下载时间片媒体数据响应异常: {}",
             media_resp.status()
         ));
     }
+
+    let mut target_guard = TempFilesGuard::new();
+    target_guard.track(target_path);
 
     let mut file = tokio_fs::File::create(target_path)
         .await
@@ -461,11 +572,19 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
         .await
         .map_err(|err| format!("写入时间片头部失败: {err}"))?;
 
-    while let Some(chunk) = media_resp
-        .chunk()
-        .await
-        .map_err(|err| format!("读取时间片媒体分片失败: {err}"))?
-    {
+    loop {
+        let next_chunk = tokio::select! {
+            _ = cancellation_token.cancelled() => {
+                drop(file);
+                return Err(resolve_cancelled_control_error(store, task_id).await);
+            }
+            chunk = media_resp.chunk() => {
+                chunk.map_err(|err| format!("读取时间片媒体分片失败: {err}"))?
+            }
+        };
+        let Some(chunk) = next_chunk else {
+            break;
+        };
         file.write_all(&chunk)
             .await
             .map_err(|err| format!("写入时间片媒体分片失败: {err}"))?;
@@ -473,12 +592,15 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
     file.flush()
         .await
         .map_err(|err| format!("刷新时间片临时文件失败: {err}"))?;
+    drop(file);
+    target_guard.disarm();
 
     Ok(Some(plan.segment_start_seconds))
 }
 
 /// 纯 Rust 通过 HTTP Range 拉取 B 站 DASH `.m4s` 的指定时间片到本地文件。
 pub(in crate::app) async fn try_download_bili_fmp4_clip_range_async(
+    ctx: ClipRangeContext<'_>,
     request: &DownloadRequest,
     url: &str,
     cookie_header: Option<&str>,
@@ -511,7 +633,7 @@ pub(in crate::app) async fn try_download_bili_fmp4_clip_range_async(
         }
     }
 
-    try_download_http_fmp4_clip_range_async(&client, url, &headers, target_path, clip).await
+    try_download_http_fmp4_clip_range_async(ctx, &client, url, &headers, target_path, clip).await
 }
 
 // ========================= 本地 FFmpeg 裁剪执行器（兼容精简版与完整版 FFmpeg） =========================
@@ -532,9 +654,15 @@ fn resolve_precise_hdr_encoder_args(
     if !caps.supports_precise_hdr_reencode() {
         return None;
     }
+    if hardware_accel
+        .map(str::trim)
+        .is_some_and(|v| v.eq_ignore_ascii_case("disabled"))
+    {
+        return None;
+    }
     let accel = normalize_hardware_accel(hardware_accel);
     // 按用户指定优先，其次按平台可用 10-bit HEVC 硬编自动选择；绝不使用 8-bit libx264 压 HDR10
-    if matches!(accel.as_deref(), Some("videotoolbox") | Some("auto") | None)
+    if matches!(accel, Some("videotoolbox") | Some("auto") | None)
         && caps.has_hevc_videotoolbox
     {
         return Some(vec![
@@ -550,7 +678,7 @@ fn resolve_precise_hdr_encoder_args(
             "hvc1".to_string(),
         ]);
     }
-    if matches!(accel.as_deref(), Some("cuda") | Some("auto") | None) && caps.has_hevc_nvenc {
+    if matches!(accel, Some("cuda") | Some("auto") | None) && caps.has_hevc_nvenc {
         return Some(vec![
             "-c:v".to_string(),
             "hevc_nvenc".to_string(),
@@ -566,7 +694,7 @@ fn resolve_precise_hdr_encoder_args(
             "hvc1".to_string(),
         ]);
     }
-    if matches!(accel.as_deref(), Some("qsv") | Some("auto") | None) && caps.has_hevc_qsv {
+    if matches!(accel, Some("qsv") | Some("auto") | None) && caps.has_hevc_qsv {
         return Some(vec![
             "-c:v".to_string(),
             "hevc_qsv".to_string(),
@@ -580,7 +708,7 @@ fn resolve_precise_hdr_encoder_args(
             "hvc1".to_string(),
         ]);
     }
-    if caps.has_hevc_amf {
+    if matches!(accel, Some("auto") | None) && caps.has_hevc_amf {
         return Some(vec![
             "-c:v".to_string(),
             "hevc_amf".to_string(),
@@ -606,7 +734,7 @@ fn resolve_precise_video_encoder_args(
         return None;
     }
 
-    // HDR10 / HLG：仅允许 10-bit HEVC 硬编，无 10-bit 硬编时返回 None 自动切回无损流拷贝保护画质
+    // HDR10 / HLG：仅允许 10-bit HEVC 硬编，无 10-bit 硬编或用户禁用硬编时返回 None 自动切回无损流拷贝保护画质
     if is_hdr {
         if force_software {
             return None;
@@ -614,23 +742,27 @@ fn resolve_precise_video_encoder_args(
         return resolve_precise_hdr_encoder_args(caps, hardware_accel);
     }
 
-    if target_ext == "webm" && caps.has_libvpx_vp9 {
-        return Some(vec![
-            "-c:v".to_string(),
-            "libvpx-vp9".to_string(),
-            "-crf".to_string(),
-            "30".to_string(),
-            "-b:v".to_string(),
-            "0".to_string(),
-            "-deadline".to_string(),
-            "realtime".to_string(),
-            "-cpu-used".to_string(),
-            "4".to_string(),
-        ]);
+    if target_ext == "webm" {
+        if caps.has_libvpx_vp9 {
+            return Some(vec![
+                "-c:v".to_string(),
+                "libvpx-vp9".to_string(),
+                "-crf".to_string(),
+                "30".to_string(),
+                "-b:v".to_string(),
+                "0".to_string(),
+                "-deadline".to_string(),
+                "realtime".to_string(),
+                "-cpu-used".to_string(),
+                "4".to_string(),
+            ]);
+        }
+        // WebM 容器不支持 H.264，精简版 FFmpeg 无 libvpx-vp9 时直接回退无损拷贝，避免先报错再降级
+        return None;
     }
 
     if !force_software {
-        match normalize_hardware_accel(hardware_accel).as_deref() {
+        match normalize_hardware_accel(hardware_accel) {
             Some("cuda") if caps.has_h264_nvenc => {
                 return Some(vec![
                     "-c:v".to_string(),
@@ -734,24 +866,49 @@ fn resolve_precise_audio_encoder_args(target_ext: &str) -> Vec<String> {
     }
 }
 
+/// 本地时间片裁剪的输入输出路径与偏移配置。
+#[derive(Debug, Clone, Copy)]
+pub(in crate::app) struct LocalClipInputs<'a> {
+    pub(in crate::app) video_path: Option<&'a Path>,
+    pub(in crate::app) video_offset_secs: f64,
+    pub(in crate::app) audio_path: Option<&'a Path>,
+    pub(in crate::app) audio_offset_secs: f64,
+    pub(in crate::app) output_path: &'a Path,
+}
+
+/// 构建本地 FFmpeg 时间片命令的可选策略参数。
+#[derive(Debug, Clone, Copy)]
+pub(in crate::app) struct LocalClipBuildOptions<'a> {
+    pub(in crate::app) caps: FfmpegCapabilities,
+    pub(in crate::app) probe_info: Option<&'a MediaProbeInfo>,
+    pub(in crate::app) hardware_accel: Option<&'a str>,
+    pub(in crate::app) force_software_video: bool,
+    pub(in crate::app) force_copy_video: bool,
+    pub(in crate::app) transcode_audio_for_fast_fallback: bool,
+}
+
 /// 构建本地文件 FFmpeg 时间片裁剪参数（完全不依赖网络协议，100% 兼容精简版 FFmpeg）。
-///
-/// - `video_offset_secs` / `audio_offset_secs`：各自输入文件的起始时间偏移（如果是完整文件则为 `0.0`，
-///   如果是 `sidx` 截取的局部 `.m4s` 则为该流首个分片的起始时间）。
 pub(in crate::app) fn build_ffmpeg_local_clip_args(
-    video_path: Option<&Path>,
-    video_offset_secs: f64,
-    audio_path: Option<&Path>,
-    audio_offset_secs: f64,
-    output_path: &Path,
+    inputs: LocalClipInputs<'_>,
     clip: &ClipConfig,
-    caps: FfmpegCapabilities,
-    probe_info: Option<&MediaProbeInfo>,
-    hardware_accel: Option<&str>,
-    force_software_video: bool,
-    force_copy_video: bool,
-    transcode_audio_for_fast_fallback: bool,
+    options: LocalClipBuildOptions<'_>,
 ) -> (Vec<String>, bool) {
+    let LocalClipInputs {
+        video_path,
+        video_offset_secs,
+        audio_path,
+        audio_offset_secs,
+        output_path,
+    } = inputs;
+    let LocalClipBuildOptions {
+        caps,
+        probe_info,
+        hardware_accel,
+        force_software_video,
+        force_copy_video,
+        transcode_audio_for_fast_fallback,
+    } = options;
+
     let target_ext = output_path
         .extension()
         .and_then(|value| value.to_str())
@@ -917,21 +1074,46 @@ pub(in crate::app) fn build_ffmpeg_local_clip_args(
     (args, degraded_to_copy)
 }
 
+async fn probe_keyframe_calibrated_window_async(
+    video_path: Option<&Path>,
+    v_probed_start: Option<f64>,
+    effective_video_offset: f64,
+    clip: &ClipConfig,
+) -> Option<(f64, f64)> {
+    if clip.subtitle_danmaku_mode != ClipAssetMode::Clip {
+        return None;
+    }
+    let v_path = video_path?;
+    let target_pts = if v_probed_start.unwrap_or(0.0) <= 0.1 && effective_video_offset > 0.1 {
+        (clip.start - effective_video_offset).max(0.0)
+    } else {
+        clip.start
+    };
+    let kf_pts = probe_nearest_keyframe_pts_before_async(v_path, target_pts).await?;
+    let true_lead_in = (target_pts - kf_pts).max(0.0);
+    let eff_start = (clip.start - true_lead_in).max(0.0);
+    Some((eff_start, clip.end))
+}
+
 /// 使用本地 FFmpeg 对本地音视频文件执行时间片裁剪并实时上报进度。
 pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
     app: &AppHandle,
     store: &DownloadStore,
     task: &DownloadTask,
     request: &DownloadRequest,
-    video_path: Option<&Path>,
-    video_offset_secs: f64,
-    audio_path: Option<&Path>,
-    audio_offset_secs: f64,
-    output_path: &Path,
+    inputs: LocalClipInputs<'_>,
     clip: &ClipConfig,
-    stage_start: f64,
-    stage_end: f64,
+    stage_range: (f64, f64),
 ) -> Result<LocalClipOutcome, String> {
+    let LocalClipInputs {
+        video_path,
+        video_offset_secs,
+        audio_path,
+        audio_offset_secs,
+        output_path,
+    } = inputs;
+    let (stage_start, stage_end) = stage_range;
+
     let caps = ffmpeg_capabilities();
     let (v_probe, a_probe) = tokio::join!(
         async {
@@ -965,6 +1147,14 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
     let effective_video_offset = calibrate_offset(video_offset_secs, v_probed_start);
     let effective_audio_offset = calibrate_offset(audio_offset_secs, a_probed_start);
 
+    let effective_inputs = LocalClipInputs {
+        video_path,
+        video_offset_secs: effective_video_offset,
+        audio_path,
+        audio_offset_secs: effective_audio_offset,
+        output_path,
+    };
+
     let probe_info = merge_probe_info(v_probe, a_probe);
     let is_hdr = probe_info.as_ref().is_some_and(|p| p.is_hdr);
     if let Some(info) = probe_info.as_ref() {
@@ -980,55 +1170,35 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
             );
         }
     }
-    let can_precise_reencode = video_path.is_none()
-        || (!probe_info.as_ref().is_some_and(|p| p.is_dolby_vision)
-            && if is_hdr {
-                caps.supports_precise_hdr_reencode()
-            } else {
-                caps.supports_precise_video_reencode()
-            });
-    let mode_label = if clip.precise && can_precise_reencode {
+
+    let (primary_args, degraded_to_copy) = build_ffmpeg_local_clip_args(
+        effective_inputs,
+        clip,
+        LocalClipBuildOptions {
+            caps,
+            probe_info: probe_info.as_ref(),
+            hardware_accel: request.hardware_accel.as_deref(),
+            force_software_video: false,
+            force_copy_video: false,
+            transcode_audio_for_fast_fallback: false,
+        },
+    );
+    let mode_label = if clip.precise && !degraded_to_copy {
         "精准时间片裁剪"
     } else {
         "极速时间片裁剪"
     };
 
-    let (primary_args, degraded_to_copy) = build_ffmpeg_local_clip_args(
-        video_path,
-        effective_video_offset,
-        audio_path,
-        effective_audio_offset,
-        output_path,
-        clip,
-        caps,
-        probe_info.as_ref(),
-        request.hardware_accel.as_deref(),
-        false,
-        false,
-        false,
-    );
-
-    // 若最终走无损关键帧裁剪（极速模式或因 DOVI/HDR/精简版 FFmpeg 降级），
+    // 若最终走无损关键帧裁剪（极速模式或因 DOVI/HDR/WebM/精简版 FFmpeg 降级），
     // 直接用 ffprobe -show_packets 查本地源视频在目标起点前最近关键帧 PTS，实现 0 误差字幕/弹幕校准
-    let keyframe_calibrated_window = if (!clip.precise || degraded_to_copy)
-        && clip.subtitle_danmaku_mode == ClipAssetMode::Clip
-    {
-        if let Some(v_path) = video_path {
-            let target_pts = if v_probed_start.unwrap_or(0.0) <= 0.1 && effective_video_offset > 0.1 {
-                (clip.start - effective_video_offset).max(0.0)
-            } else {
-                clip.start
-            };
-            if let Some(kf_pts) = probe_nearest_keyframe_pts_before_async(v_path, target_pts).await {
-                let true_lead_in = (target_pts - kf_pts).max(0.0);
-                let eff_start = (clip.start - true_lead_in).max(0.0);
-                Some((eff_start, clip.end))
-            } else {
-                None
-            }
-        } else {
-            None
-        }
+    let mut keyframe_calibrated_window = if !clip.precise || degraded_to_copy {
+        probe_keyframe_calibrated_window_async(
+            video_path,
+            v_probed_start,
+            effective_video_offset,
+            clip,
+        )
+        .await
     } else {
         None
     };
@@ -1037,24 +1207,27 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
         app,
         store,
         task,
-        primary_args,
-        output_path,
-        clip,
-        mode_label,
-        stage_start,
-        stage_end,
+        SingleClipAttemptParams {
+            args: primary_args,
+            output_path,
+            clip,
+            stage_label: mode_label,
+            stage_start,
+            stage_end,
+        },
     )
     .await
     {
-        Ok(()) => {
-            return Ok(LocalClipOutcome {
-                output_path: output_path.to_path_buf(),
-                degraded_to_copy,
-                calibrated_subtitle_window: keyframe_calibrated_window,
-            });
-        }
+        Ok(()) => Ok(LocalClipOutcome {
+            output_path: output_path.to_path_buf(),
+            degraded_to_copy,
+            calibrated_subtitle_window: keyframe_calibrated_window,
+        }),
         Err(first_err) => {
-            if first_err == "任务已暂停" || first_err == "任务已取消" {
+            if first_err == ControlAction::Paused.to_error_message()
+                || first_err == ControlAction::Cancelled.to_error_message()
+                || first_err == ControlAction::Restarting.to_error_message()
+            {
                 return Err(first_err);
             }
 
@@ -1065,33 +1238,42 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                     format!("HDR 10-bit hw encoder failed at runtime ({first_err}), falling back to lossless copy"),
                 );
                 let (hdr_copy_args, _) = build_ffmpeg_local_clip_args(
-                    video_path,
-                    effective_video_offset,
-                    audio_path,
-                    effective_audio_offset,
-                    output_path,
+                    effective_inputs,
                     clip,
-                    caps,
-                    probe_info.as_ref(),
-                    None,
-                    true,
-                    true,
-                    false,
+                    LocalClipBuildOptions {
+                        caps,
+                        probe_info: probe_info.as_ref(),
+                        hardware_accel: None,
+                        force_software_video: true,
+                        force_copy_video: true,
+                        transcode_audio_for_fast_fallback: false,
+                    },
                 );
                 if run_single_ffmpeg_clip_attempt(
                     app,
                     store,
                     task,
-                    hdr_copy_args,
-                    output_path,
-                    clip,
-                    "极速时间片裁剪",
-                    stage_start,
-                    stage_end,
+                    SingleClipAttemptParams {
+                        args: hdr_copy_args,
+                        output_path,
+                        clip,
+                        stage_label: "极速时间片裁剪",
+                        stage_start,
+                        stage_end,
+                    },
                 )
                 .await
                 .is_ok()
                 {
+                    if keyframe_calibrated_window.is_none() {
+                        keyframe_calibrated_window = probe_keyframe_calibrated_window_async(
+                            video_path,
+                            v_probed_start,
+                            effective_video_offset,
+                            clip,
+                        )
+                        .await;
+                    }
                     return Ok(LocalClipOutcome {
                         output_path: output_path.to_path_buf(),
                         degraded_to_copy: true,
@@ -1113,29 +1295,29 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                     format!("local clip hw encoder failed ({first_err}), falling back to libx264"),
                 );
                 let (sw_args, _) = build_ffmpeg_local_clip_args(
-                    video_path,
-                    effective_video_offset,
-                    audio_path,
-                    effective_audio_offset,
-                    output_path,
+                    effective_inputs,
                     clip,
-                    caps,
-                    probe_info.as_ref(),
-                    None,
-                    true,
-                    false,
-                    false,
+                    LocalClipBuildOptions {
+                        caps,
+                        probe_info: probe_info.as_ref(),
+                        hardware_accel: None,
+                        force_software_video: true,
+                        force_copy_video: false,
+                        transcode_audio_for_fast_fallback: false,
+                    },
                 );
                 if run_single_ffmpeg_clip_attempt(
                     app,
                     store,
                     task,
-                    sw_args,
-                    output_path,
-                    clip,
-                    mode_label,
-                    stage_start,
-                    stage_end,
+                    SingleClipAttemptParams {
+                        args: sw_args,
+                        output_path,
+                        clip,
+                        stage_label: mode_label,
+                        stage_start,
+                        stage_end,
+                    },
                 )
                 .await
                 .is_ok()
@@ -1157,33 +1339,42 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                     .unwrap_or_default();
                 if matches!(target_ext.as_str(), "mp4" | "mov") {
                     let (aac_args, deg) = build_ffmpeg_local_clip_args(
-                        video_path,
-                        effective_video_offset,
-                        audio_path,
-                        effective_audio_offset,
-                        output_path,
+                        effective_inputs,
                         clip,
-                        caps,
-                        probe_info.as_ref(),
-                        None,
-                        true,
-                        true,
-                        true,
+                        LocalClipBuildOptions {
+                            caps,
+                            probe_info: probe_info.as_ref(),
+                            hardware_accel: None,
+                            force_software_video: true,
+                            force_copy_video: true,
+                            transcode_audio_for_fast_fallback: true,
+                        },
                     );
                     if run_single_ffmpeg_clip_attempt(
                         app,
                         store,
                         task,
-                        aac_args,
-                        output_path,
-                        clip,
-                        "极速时间片裁剪",
-                        stage_start,
-                        stage_end,
+                        SingleClipAttemptParams {
+                            args: aac_args,
+                            output_path,
+                            clip,
+                            stage_label: "极速时间片裁剪",
+                            stage_start,
+                            stage_end,
+                        },
                     )
                     .await
                     .is_ok()
                     {
+                        if keyframe_calibrated_window.is_none() {
+                            keyframe_calibrated_window = probe_keyframe_calibrated_window_async(
+                                video_path,
+                                v_probed_start,
+                                effective_video_offset,
+                                clip,
+                            )
+                            .await;
+                        }
                         return Ok(LocalClipOutcome {
                             output_path: output_path.to_path_buf(),
                             degraded_to_copy: deg || clip.precise,
@@ -1193,35 +1384,48 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                 }
                 if target_ext != "mkv" {
                     let fallback_mkv = output_path.with_extension("mkv");
+                    let mkv_inputs = LocalClipInputs {
+                        output_path: &fallback_mkv,
+                        ..effective_inputs
+                    };
                     let (mkv_args, deg) = build_ffmpeg_local_clip_args(
-                        video_path,
-                        effective_video_offset,
-                        audio_path,
-                        effective_audio_offset,
-                        &fallback_mkv,
+                        mkv_inputs,
                         clip,
-                        caps,
-                        probe_info.as_ref(),
-                        None,
-                        true,
-                        true,
-                        false,
+                        LocalClipBuildOptions {
+                            caps,
+                            probe_info: probe_info.as_ref(),
+                            hardware_accel: None,
+                            force_software_video: true,
+                            force_copy_video: true,
+                            transcode_audio_for_fast_fallback: false,
+                        },
                     );
                     if run_single_ffmpeg_clip_attempt(
                         app,
                         store,
                         task,
-                        mkv_args,
-                        &fallback_mkv,
-                        clip,
-                        "极速时间片裁剪",
-                        stage_start,
-                        stage_end,
+                        SingleClipAttemptParams {
+                            args: mkv_args,
+                            output_path: &fallback_mkv,
+                            clip,
+                            stage_label: "极速时间片裁剪",
+                            stage_start,
+                            stage_end,
+                        },
                     )
                     .await
                     .is_ok()
                     {
                         let _ = tokio_fs::remove_file(output_path).await;
+                        if keyframe_calibrated_window.is_none() {
+                            keyframe_calibrated_window = probe_keyframe_calibrated_window_async(
+                                video_path,
+                                v_probed_start,
+                                effective_video_offset,
+                                clip,
+                            )
+                            .await;
+                        }
                         return Ok(LocalClipOutcome {
                             output_path: fallback_mkv,
                             degraded_to_copy: deg || clip.precise,
@@ -1236,7 +1440,46 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
     }
 }
 
-/// 在 `yt-dlp` 下载完本地文件后（精简版 FFmpeg 无网络协议时）就地执行本地时间片裁剪并替换原文件。
+/// Windows 友好的三步安全文件替换事务：「备份 -> 替换 -> 删备份（失败自动回滚）」。
+/// 避免先删原文件后因杀软/文件锁导致 `rename` 失败而永久丢失原文件。
+async fn replace_file_safely_async(
+    new_file: &Path,
+    target_file: &Path,
+    extra_source_to_remove: Option<&Path>,
+) -> Result<(), String> {
+    let target_exists = tokio_fs::metadata(target_file).await.is_ok();
+    let backup_path = if target_exists {
+        let file_name = target_file
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "target".to_string());
+        let backup = target_file.with_file_name(format!("{file_name}.clip_bak"));
+        let _ = tokio_fs::remove_file(&backup).await;
+        tokio_fs::rename(target_file, &backup)
+            .await
+            .map_err(|err| format!("备份原输出文件失败: {err}"))?;
+        Some(backup)
+    } else {
+        None
+    };
+
+    if let Err(err) = tokio_fs::rename(new_file, target_file).await {
+        if let Some(backup) = backup_path.as_ref() {
+            let _ = tokio_fs::rename(backup, target_file).await;
+        }
+        return Err(format!("替换时间片输出文件失败: {err}"));
+    }
+
+    if let Some(backup) = backup_path {
+        let _ = tokio_fs::remove_file(backup).await;
+    }
+    if let Some(old_source) = extra_source_to_remove.filter(|p| *p != target_file) {
+        let _ = tokio_fs::remove_file(old_source).await;
+    }
+    Ok(())
+}
+
+/// 在 `yt-dlp` 下载完本地文件后（精简版 FFmpeg 无网络协议时）就地执行本地时间片裁剪并安全替换原文件。
 pub(in crate::app) async fn clip_local_single_file_in_place_async(
     app: &AppHandle,
     store: &DownloadStore,
@@ -1261,19 +1504,24 @@ pub(in crate::app) async fn clip_local_single_file_in_place_async(
     let temp_output = source_path.with_file_name(format!("{stem}.clip_tmp.{ext}"));
     let is_audio_only = request.media_mode == "audio";
 
+    let mut temp_guard = TempFilesGuard::new();
+    temp_guard.track(&temp_output);
+    temp_guard.track(temp_output.with_extension("mkv"));
+
     let outcome = run_ffmpeg_local_clip_with_progress(
         app,
         store,
         task,
         request,
-        if is_audio_only { None } else { Some(source_path.as_path()) },
-        0.0,
-        if is_audio_only { Some(source_path.as_path()) } else { None },
-        0.0,
-        &temp_output,
+        LocalClipInputs {
+            video_path: if is_audio_only { None } else { Some(source_path.as_path()) },
+            video_offset_secs: 0.0,
+            audio_path: if is_audio_only { Some(source_path.as_path()) } else { None },
+            audio_offset_secs: 0.0,
+            output_path: &temp_output,
+        },
         clip,
-        92.0,
-        99.0,
+        (92.0, 99.0),
     )
     .await?;
 
@@ -1289,13 +1537,9 @@ pub(in crate::app) async fn clip_local_single_file_in_place_async(
         source_path.with_extension(final_ext)
     };
 
-    let _ = tokio_fs::remove_file(&source_path).await;
-    if final_target != source_path {
-        let _ = tokio_fs::remove_file(&final_target).await;
-    }
-    tokio_fs::rename(&outcome.output_path, &final_target)
-        .await
-        .map_err(|err| format!("替换时间片输出文件失败: {err}"))?;
+    let extra_source = (final_target != source_path).then_some(source_path.as_path());
+    replace_file_safely_async(&outcome.output_path, &final_target, extra_source).await?;
+    temp_guard.disarm();
 
     Ok(Some(LocalClipOutcome {
         output_path: final_target,
@@ -1363,17 +1607,30 @@ async fn resolve_downloaded_media_file_async(
     best.map(|(_, path)| path)
 }
 
+struct SingleClipAttemptParams<'a> {
+    args: Vec<String>,
+    output_path: &'a Path,
+    clip: &'a ClipConfig,
+    stage_label: &'static str,
+    stage_start: f64,
+    stage_end: f64,
+}
+
 async fn run_single_ffmpeg_clip_attempt(
     app: &AppHandle,
     store: &DownloadStore,
     task: &DownloadTask,
-    args: Vec<String>,
-    output_path: &Path,
-    clip: &ClipConfig,
-    stage_label: &'static str,
-    stage_start: f64,
-    stage_end: f64,
+    params: SingleClipAttemptParams<'_>,
 ) -> Result<(), String> {
+    let SingleClipAttemptParams {
+        args,
+        output_path,
+        clip,
+        stage_label,
+        stage_start,
+        stage_end,
+    } = params;
+
     if let Some(parent) = output_path.parent() {
         tokio_fs::create_dir_all(parent)
             .await
@@ -1389,13 +1646,19 @@ async fn run_single_ffmpeg_clip_attempt(
         .stderr(Stdio::piped());
 
     let mut child = tokio::process::Command::from(std_command)
+        .kill_on_drop(true)
         .spawn()
         .map_err(|err| format!("启动 ffmpeg 时间片裁剪失败: {err}"))?;
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let shared_child = Arc::new(AsyncMutex::new(child));
-    replace_running_process(store, &task.id, shared_child.clone()).await?;
+    if let Err(err) = replace_running_process(store, &task.id, shared_child.clone()).await {
+        let mut guard = shared_child.lock().await;
+        let _ = guard.kill().await;
+        let _ = guard.wait().await;
+        return Err(err);
+    }
 
     emit_internal_ffmpeg_progress(
         app,
@@ -1487,11 +1750,12 @@ async fn run_single_ffmpeg_clip_attempt(
 
     let stderr_lines = stderr_task.await.unwrap_or_default();
 
-    if let Ok(Some(action)) = take_control_action(store, &task.id).await {
+    if let Ok(Some(action)) = take_typed_control_action(store, &task.id).await {
         let _ = tokio_fs::remove_file(output_path).await;
-        return Err(match action.as_str() {
-            "pause" => "任务已暂停".to_string(),
-            _ => "任务已取消".to_string(),
+        return Err(match action {
+            ControlAction::Paused => ControlAction::Paused.to_error_message().to_string(),
+            ControlAction::Cancelled => ControlAction::Cancelled.to_error_message().to_string(),
+            ControlAction::Restarting => ControlAction::Restarting.to_error_message().to_string(),
         });
     }
 
@@ -2132,18 +2396,22 @@ mod tests {
         // 精简版 FFmpeg（无视频编码器）：自动降级为 copy，不带 -headers
         let trimmed_caps = FfmpegCapabilities::default();
         let (trimmed_args, degraded) = build_ffmpeg_local_clip_args(
-            Some(&v),
-            25.0,
-            Some(&a),
-            25.0,
-            &out,
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
             &clip,
-            trimmed_caps,
-            None,
-            None,
-            false,
-            false,
-            false,
+            LocalClipBuildOptions {
+                caps: trimmed_caps,
+                probe_info: None,
+                hardware_accel: None,
+                force_software_video: false,
+                force_copy_video: false,
+                transcode_audio_for_fast_fallback: false,
+            },
         );
         assert!(degraded);
         assert!(!trimmed_args.contains(&"-headers".to_string()));
@@ -2159,18 +2427,22 @@ mod tests {
             ..Default::default()
         };
         let (full_args, degraded_full) = build_ffmpeg_local_clip_args(
-            Some(&v),
-            29.0,
-            Some(&a),
-            25.0,
-            &out,
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 29.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
             &clip,
-            full_caps,
-            None,
-            None,
-            false,
-            false,
-            false,
+            LocalClipBuildOptions {
+                caps: full_caps,
+                probe_info: None,
+                hardware_accel: None,
+                force_software_video: false,
+                force_copy_video: false,
+                transcode_audio_for_fast_fallback: false,
+            },
         );
         assert!(!degraded_full);
         assert!(full_args.contains(&"libx264".to_string()));
@@ -2187,18 +2459,22 @@ mod tests {
             ..Default::default()
         };
         let (dovi_args, dovi_degraded) = build_ffmpeg_local_clip_args(
-            Some(&v),
-            25.0,
-            Some(&a),
-            25.0,
-            &out,
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
             &clip,
-            full_caps,
-            Some(&dovi_probe),
-            None,
-            false,
-            false,
-            false,
+            LocalClipBuildOptions {
+                caps: full_caps,
+                probe_info: Some(&dovi_probe),
+                hardware_accel: None,
+                force_software_video: false,
+                force_copy_video: false,
+                transcode_audio_for_fast_fallback: false,
+            },
         );
         assert!(dovi_degraded);
         assert!(dovi_args.contains(&"copy".to_string()));
@@ -2215,42 +2491,75 @@ mod tests {
             ..Default::default()
         };
         let (hdr_no_hw_args, hdr_no_hw_degraded) = build_ffmpeg_local_clip_args(
-            Some(&v),
-            25.0,
-            Some(&a),
-            25.0,
-            &out,
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
             &clip,
-            full_caps,
-            Some(&hdr_flac_probe),
-            None,
-            false,
-            false,
-            false,
+            LocalClipBuildOptions {
+                caps: full_caps,
+                probe_info: Some(&hdr_flac_probe),
+                hardware_accel: None,
+                force_software_video: false,
+                force_copy_video: false,
+                transcode_audio_for_fast_fallback: false,
+            },
         );
         assert!(hdr_no_hw_degraded);
         assert!(hdr_no_hw_args.contains(&"copy".to_string()));
         assert!(!hdr_no_hw_args.contains(&"libx264".to_string()));
 
-        // HDR10 有 10-bit HEVC 硬编时：走 10-bit hevc_videotoolbox + 色彩三元组透传；MP4 下 FLAC 自动转无损 ALAC，MKV 下直通 copy
+        // HDR10 有 10-bit HEVC 硬编但用户显式关闭硬件加速（disabled）：尊重配置并走无损拷贝
         let hdr_hw_caps = FfmpegCapabilities {
             has_video_decoders: true,
             has_hevc_videotoolbox: true,
+            has_hevc_amf: true,
             ..Default::default()
         };
-        let (hdr_args, hdr_degraded) = build_ffmpeg_local_clip_args(
-            Some(&v),
-            25.0,
-            Some(&a),
-            25.0,
-            &out,
+        let (hdr_disabled_args, hdr_disabled_degraded) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
             &clip,
-            hdr_hw_caps,
-            Some(&hdr_flac_probe),
-            Some("videotoolbox"),
-            false,
-            false,
-            false,
+            LocalClipBuildOptions {
+                caps: hdr_hw_caps,
+                probe_info: Some(&hdr_flac_probe),
+                hardware_accel: Some("disabled"),
+                force_software_video: false,
+                force_copy_video: false,
+                transcode_audio_for_fast_fallback: false,
+            },
+        );
+        assert!(hdr_disabled_degraded);
+        assert!(hdr_disabled_args.contains(&"copy".to_string()));
+        assert!(!hdr_disabled_args.contains(&"hevc_videotoolbox".to_string()));
+        assert!(!hdr_disabled_args.contains(&"hevc_amf".to_string()));
+
+        // HDR10 有 10-bit HEVC 硬编时：走 10-bit hevc_videotoolbox + 色彩三元组透传；MP4 下 FLAC 自动转无损 ALAC，MKV 下直通 copy
+        let (hdr_args, hdr_degraded) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
+            &clip,
+            LocalClipBuildOptions {
+                caps: hdr_hw_caps,
+                probe_info: Some(&hdr_flac_probe),
+                hardware_accel: Some("videotoolbox"),
+                force_software_video: false,
+                force_copy_video: false,
+                transcode_audio_for_fast_fallback: false,
+            },
         );
         assert!(!hdr_degraded);
         assert!(hdr_args.contains(&"hevc_videotoolbox".to_string()));
@@ -2265,20 +2574,131 @@ mod tests {
 
         let out_mkv = PathBuf::from("/tmp/out.mkv");
         let (hdr_mkv_args, _) = build_ffmpeg_local_clip_args(
-            Some(&v),
-            25.0,
-            Some(&a),
-            25.0,
-            &out_mkv,
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out_mkv,
+            },
             &clip,
-            hdr_hw_caps,
-            Some(&hdr_flac_probe),
-            Some("videotoolbox"),
-            false,
-            false,
-            false,
+            LocalClipBuildOptions {
+                caps: hdr_hw_caps,
+                probe_info: Some(&hdr_flac_probe),
+                hardware_accel: Some("videotoolbox"),
+                force_software_video: false,
+                force_copy_video: false,
+                transcode_audio_for_fast_fallback: false,
+            },
         );
         assert!(hdr_mkv_args.contains(&"-c:a".to_string()));
         assert!(hdr_mkv_args.contains(&"copy".to_string()));
+
+        // WebM 容器在精简版 FFmpeg（无 libvpx-vp9）下不回落 H.264，直接降级无损拷贝
+        let out_webm = PathBuf::from("/tmp/out.webm");
+        let (webm_args, webm_degraded) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out_webm,
+            },
+            &clip,
+            LocalClipBuildOptions {
+                caps: full_caps,
+                probe_info: None,
+                hardware_accel: None,
+                force_software_video: false,
+                force_copy_video: false,
+                transcode_audio_for_fast_fallback: false,
+            },
+        );
+        assert!(webm_degraded);
+        assert!(webm_args.contains(&"copy".to_string()));
+        assert!(!webm_args.contains(&"libx264".to_string()));
+    }
+
+    #[test]
+    fn parse_fmp4_sidx_clip_plan_rejects_malformed_size64_version_and_out_of_range() {
+        // 1. 畸形 64-bit box size 溢出（u64::MAX - 15）必须安全返回 None，绝不 Panic
+        let mut overflow_buf = make_box(b"ftyp", &[0; 12]);
+        overflow_buf.extend_from_slice(&1_u32.to_be_bytes());
+        overflow_buf.extend_from_slice(b"sidx");
+        overflow_buf.extend_from_slice(&(u64::MAX - 15).to_be_bytes());
+        overflow_buf.extend_from_slice(&[0; 32]);
+        assert!(parse_fmp4_sidx_clip_plan(&overflow_buf, 0.0, 5.0).is_none());
+
+        // 2. 非法 sidx version = 2 必须返回 None
+        let ftyp = make_box(b"ftyp", &[0; 12]);
+        let mut bad_ver_payload = vec![2_u8, 0, 0, 0];
+        bad_ver_payload.extend_from_slice(&[0; 48]);
+        let mut bad_ver_buf = ftyp.clone();
+        bad_ver_buf.extend_from_slice(&make_box(b"sidx", &bad_ver_payload));
+        assert!(parse_fmp4_sidx_clip_plan(&bad_ver_buf, 0.0, 5.0).is_none());
+
+        // 3. 区间完全越界（超出 sidx 覆盖范围）必须返回 None，而不是静默回退到第 0 片
+        let mut sidx_payload = Vec::new();
+        sidx_payload.extend_from_slice(&0_u32.to_be_bytes());
+        sidx_payload.extend_from_slice(&1_u32.to_be_bytes());
+        sidx_payload.extend_from_slice(&1000_u32.to_be_bytes());
+        sidx_payload.extend_from_slice(&10_000_u32.to_be_bytes()); // earliest_pts = 10s
+        sidx_payload.extend_from_slice(&0_u32.to_be_bytes());
+        sidx_payload.extend_from_slice(&0_u16.to_be_bytes());
+        sidx_payload.extend_from_slice(&1_u16.to_be_bytes());
+        sidx_payload.extend_from_slice(&1000_u32.to_be_bytes());
+        sidx_payload.extend_from_slice(&5000_u32.to_be_bytes()); // 10s..15s
+        sidx_payload.extend_from_slice(&0_u32.to_be_bytes());
+        let mut valid_buf = ftyp;
+        valid_buf.extend_from_slice(&make_box(b"sidx", &sidx_payload));
+        assert!(parse_fmp4_sidx_clip_plan(&valid_buf, 20.0, 25.0).is_none());
+        assert!(parse_fmp4_sidx_clip_plan(&valid_buf, 1.0, 5.0).is_none());
+        assert!(parse_fmp4_sidx_clip_plan(&valid_buf, 11.0, 14.0).is_some());
+    }
+
+    #[test]
+    fn temp_files_guard_and_safe_replace_transaction_work() {
+        let dir = std::env::temp_dir().join(format!("yb_down_clip_tx_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+
+        let auto_del = dir.join("auto_del.m4s");
+        let kept = dir.join("kept.m4s");
+        std::fs::write(&auto_del, b"temp").expect("write auto_del");
+        std::fs::write(&kept, b"keep").expect("write kept");
+        {
+            let mut g1 = TempFilesGuard::new();
+            g1.track(&auto_del);
+            let mut g2 = TempFilesGuard::new();
+            g2.track(&kept);
+            g2.disarm();
+        }
+        assert!(!auto_del.exists());
+        assert!(kept.exists());
+
+        // 三步安全替换：成功替换 + 清理备份
+        let orig = dir.join("video.mp4");
+        let new_clip = dir.join("video.clip_tmp.mp4");
+        std::fs::write(&orig, b"original").expect("write orig");
+        std::fs::write(&new_clip, b"clipped").expect("write new_clip");
+
+        let rt = tokio::runtime::Runtime::new().expect("rt");
+        rt.block_on(async {
+            replace_file_safely_async(&new_clip, &orig, None)
+                .await
+                .expect("replace ok");
+        });
+        assert_eq!(std::fs::read(&orig).expect("read orig"), b"clipped");
+        assert!(!new_clip.exists());
+        assert!(!dir.join("video.mp4.clip_bak").exists());
+
+        // 三步安全替换：新文件不存在触发失败，原文件自动回滚保留
+        let missing_new = dir.join("missing.clip_tmp.mp4");
+        rt.block_on(async {
+            let res = replace_file_safely_async(&missing_new, &orig, None).await;
+            assert!(res.is_err());
+        });
+        assert_eq!(std::fs::read(&orig).expect("orig preserved"), b"clipped");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

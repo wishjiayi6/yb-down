@@ -631,11 +631,19 @@ function closeClipModal() {
 }
 
 function handleClipToggleChange(event: Event) {
+  const input = event.target as HTMLInputElement | null;
   if (clipToggleDisabled.value) {
+    if (input) {
+      input.checked = props.clipEnabled;
+    }
     return;
   }
-  const checked = (event.target as HTMLInputElement | null)?.checked ?? false;
+  const checked = input?.checked ?? false;
   if (checked) {
+    // 保持复选框严格受控：在弹窗内点击“应用时间片”前不改变勾选视觉状态，避免取消弹窗后出现假勾选
+    if (input) {
+      input.checked = props.clipEnabled;
+    }
     openClipModal();
   } else {
     props.onClipSettingsChange({ clipEnabled: false });

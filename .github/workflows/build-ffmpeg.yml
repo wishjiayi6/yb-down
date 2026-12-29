@@ -135,6 +135,7 @@ jobs:
             --enable-gpl \
             --enable-libx264 \
             --enable-libdav1d \
+            --enable-ffnvcodec \
             --enable-nvenc \
             --enable-amf \
             --enable-libmp3lame \
@@ -170,11 +171,16 @@ jobs:
           ./ffmpeg.exe -version
           ./ffprobe.exe -version
 
-          echo "=== 校验纯静态链接（仅允许 Windows 系统 DLL） ==="
+          echo "=== 校验纯静态链接（系统 DLL 白名单校验，零第三方依赖） ==="
           objdump -p ffmpeg.exe | grep "DLL Name:"
           objdump -p ffprobe.exe | grep "DLL Name:"
-          if objdump -p ffmpeg.exe ffprobe.exe | grep -iE "DLL Name:.*(libx264|libdav1d|libwinpthread|libgcc|libstdc\+\+|libmp3lame|libopus|libwebp|msys-)"; then
-            echo "ERROR: 检测到非系统 MSYS2 外部 DLL 依赖，打包中止！" >&2
+          NON_SYS_DLLS="$(objdump -p ffmpeg.exe ffprobe.exe \
+            | awk '/DLL Name:/ {print tolower($3)}' \
+            | sort -u \
+            | grep -Ev '^(kernel32|user32|advapi32|shell32|shlwapi|ole32|oleaut32|ws2_32|bcrypt|gdi32|msvcrt|ucrtbase|ntdll|winmm|vfw32|avicap32|mfplat|dxva2|d3d11|dxgi|secur32|crypt32|psapi|iphlpapi|userenv|rpcrt4|comdlg32|cfgmgr32|api-ms-win-.*|ext-ms-win-.*)\.dll$' || true)"
+          if [ -n "${NON_SYS_DLLS}" ]; then
+            echo "ERROR: 检测到非 Windows 系统 DLL 依赖，打包中止！" >&2
+            echo "${NON_SYS_DLLS}" >&2
             exit 1
           fi
 
@@ -230,7 +236,13 @@ jobs:
     steps:
       - name: Install build-time tools (pkg-config, nasm, meson, ninja)
         run: |
-          brew install pkg-config nasm meson ninja
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install pkg-config nasm
+          python3 -m pip install --user --break-system-packages meson ninja
+          PY_USER_BIN="$(python3 -m site --user-base)/bin"
+          echo "${PY_USER_BIN}" >> "$GITHUB_PATH"
+          "${PY_USER_BIN}/meson" --version
+          "${PY_USER_BIN}/ninja" --version
 
       - name: Resolve FFmpeg version
         id: version
@@ -255,7 +267,7 @@ jobs:
           echo "Resolved FFmpeg version: ${RESOLVED}"
           echo "version=${RESOLVED}" >> "$GITHUB_OUTPUT"
 
-      - name: Build static dependencies (lame, opus, libwebp)
+      - name: Build static dependencies (lame, opus, libwebp, x264, dav1d)
         run: |
           set -euo pipefail
           NCPU="$(sysctl -n hw.ncpu)"
@@ -266,7 +278,7 @@ jobs:
           export CXXFLAGS="-O2 -mmacosx-version-min=12.0"
           export LDFLAGS="-mmacosx-version-min=12.0"
 
-          echo "==> [1/3] Building LAME (static)..."
+          echo "==> [1/5] Building LAME (static)..."
           curl -fL --retry 3 "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz" -o deps-src/lame.tar.gz
           mkdir -p deps-src/lame && tar -xf deps-src/lame.tar.gz -C deps-src/lame --strip-components=1
           (
@@ -285,7 +297,7 @@ jobs:
             make install
           )
 
-          echo "==> [2/3] Building Opus (static)..."
+          echo "==> [2/5] Building Opus (static)..."
           curl -fL --retry 3 "https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz" -o deps-src/opus.tar.gz
           mkdir -p deps-src/opus && tar -xf deps-src/opus.tar.gz -C deps-src/opus --strip-components=1
           (
@@ -300,7 +312,7 @@ jobs:
             make install
           )
 
-          echo "==> [3/3] Building libwebp (static, zero external image deps)..."
+          echo "==> [3/5] Building libwebp (static, zero external image deps)..."
           curl -fL --retry 3 "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.5.0.tar.gz" -o deps-src/libwebp.tar.gz
           mkdir -p deps-src/libwebp && tar -xf deps-src/libwebp.tar.gz -C deps-src/libwebp --strip-components=1
           (
@@ -321,8 +333,8 @@ jobs:
             make install
           )
 
-          echo "==> [4/5] Building x264 (static, for precise clip re-encoding)..."
-          git clone --depth 1 https://code.videolan.org/videolan/x264.git deps-src/x264
+          echo "==> [4/5] Building x264 (static, pinned stable branch for reproducible build)..."
+          git clone --depth 1 --branch stable https://code.videolan.org/videolan/x264.git deps-src/x264
           (
             cd deps-src/x264
             ./configure \

@@ -7,7 +7,7 @@ use tokio::fs as tokio_fs;
 
 use crate::app::download::clip::{
     resolve_clip_config, run_ffmpeg_local_clip_with_progress,
-    try_download_bili_fmp4_clip_range_async,
+    try_download_bili_fmp4_clip_range_async, ClipRangeContext, LocalClipInputs, TempFilesGuard,
 };
 use crate::app::download::ffmpeg_merge::format_download_speed_bytes;
 use crate::app::download::post_assets::run_post_download_assets_with_progress;
@@ -489,6 +489,8 @@ async fn spawn_bilibili_direct_download_process_inner(
             let mut audio_offset_secs = 0.0_f64;
             let mut clipped_video_path = None::<PathBuf>;
             let mut clipped_audio_path = None::<PathBuf>;
+            // RAII 临时文件守卫：无论哪个阶段报错或被暂停/取消早退，离域时 100% 清理 .m4s 与分片元数据
+            let mut temp_guard = TempFilesGuard::new();
 
             if need_video {
                 let video_stream = plan.video_stream.as_ref().unwrap();
@@ -496,12 +498,19 @@ async fn spawn_bilibili_direct_download_process_inner(
                     .video_path
                     .clone()
                     .ok_or_else(|| "缺少视频流目标路径".to_string())?;
+                temp_guard.track(&v_path);
+                temp_guard.track(chunk_progress_file_path(&v_path));
                 let mut candidates = vec![video_stream.url.as_str()];
                 candidates.extend(video_stream.backup_urls.iter().map(String::as_str));
 
                 let mut range_offset = None::<f64>;
                 for url in &candidates {
                     match try_download_bili_fmp4_clip_range_async(
+                        ClipRangeContext {
+                            store,
+                            task_id: &task.id,
+                            cancellation_token: &cancellation_token,
+                        },
                         &request,
                         url,
                         cookie_header,
@@ -516,6 +525,9 @@ async fn spawn_bilibili_direct_download_process_inner(
                         }
                         Ok(None) => break,
                         Err(err) => {
+                            if cancellation_token.is_cancelled() {
+                                return Err(err);
+                            }
                             append_bili_merge_debug_log(
                                 &task,
                                 format!("bili sidx video clip range failed, trying next candidate: {err}"),
@@ -556,12 +568,19 @@ async fn spawn_bilibili_direct_download_process_inner(
                     .audio_path
                     .clone()
                     .ok_or_else(|| "缺少音频流目标路径".to_string())?;
+                temp_guard.track(&a_path);
+                temp_guard.track(chunk_progress_file_path(&a_path));
                 let mut candidates = vec![audio_stream.url.as_str()];
                 candidates.extend(audio_stream.backup_urls.iter().map(String::as_str));
 
                 let mut range_offset = None::<f64>;
                 for url in &candidates {
                     match try_download_bili_fmp4_clip_range_async(
+                        ClipRangeContext {
+                            store,
+                            task_id: &task.id,
+                            cancellation_token: &cancellation_token,
+                        },
                         &request,
                         url,
                         cookie_header,
@@ -576,6 +595,9 @@ async fn spawn_bilibili_direct_download_process_inner(
                         }
                         Ok(None) => break,
                         Err(err) => {
+                            if cancellation_token.is_cancelled() {
+                                return Err(err);
+                            }
                             append_bili_merge_debug_log(
                                 &task,
                                 format!("bili sidx audio clip range failed, trying next candidate: {err}"),
@@ -623,31 +645,23 @@ async fn spawn_bilibili_direct_download_process_inner(
             let _merge_permit =
                 acquire_merge_permit_or_cancel(app, store, &task, &cancellation_token).await?;
 
-            let clip_res = run_ffmpeg_local_clip_with_progress(
+            let outcome = run_ffmpeg_local_clip_with_progress(
                 app,
                 store,
                 &task,
                 &request,
-                clipped_video_path.as_deref(),
-                video_offset_secs,
-                clipped_audio_path.as_deref(),
-                audio_offset_secs,
-                &files.final_path,
+                LocalClipInputs {
+                    video_path: clipped_video_path.as_deref(),
+                    video_offset_secs,
+                    audio_path: clipped_audio_path.as_deref(),
+                    audio_offset_secs,
+                    output_path: &files.final_path,
+                },
                 &clip,
-                75.0,
-                98.0,
+                (75.0, 98.0),
             )
-            .await;
+            .await?;
 
-            for tmp in [clipped_video_path.as_ref(), clipped_audio_path.as_ref()]
-                .into_iter()
-                .flatten()
-            {
-                let _ = tokio_fs::remove_file(tmp).await;
-                let _ = tokio_fs::remove_file(chunk_progress_file_path(tmp)).await;
-            }
-
-            let outcome = clip_res?;
             actual_final_path = outcome.output_path;
             calibrated_clip_window = outcome.calibrated_subtitle_window;
             return Ok(());
