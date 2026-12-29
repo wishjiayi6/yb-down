@@ -225,15 +225,31 @@
 }
 
 .about-update-dialog {
+  width: min(460px, calc(100vw - 48px));
+  padding: 24px 24px 20px;
+  border-radius: 18px;
   text-align: center;
+  gap: 14px;
+  overflow: hidden;
 }
 
 .about-update-dialog-title {
   margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.about-update-dialog .helper-text {
+  margin: 0;
+  min-width: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .about-update-dialog .inline-actions {
   justify-content: center;
+  margin-top: 4px;
 }
 
 /* ============ About · Cards ============ */
@@ -608,6 +624,10 @@
 .about-update-notes {
   margin: 4px 0 0;
   padding: 10px 12px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  text-align: left;
   border-radius: 10px;
   border: 1px solid var(--panel-border-soft);
   background: rgba(126, 165, 219, 0.08);
@@ -619,4 +639,88 @@
   word-break: break-word;
   max-height: 220px;
   overflow-y: auto;
+}
+
+.about-update-progress-wrap {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--panel-border-soft);
+  background: rgba(126, 165, 219, 0.08);
+  text-align: left;
+}
+
+.about-update-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.about-update-progress-stage {
+  color: var(--app-text);
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.about-update-progress-percent {
+  color: var(--accent, #2563eb);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.about-update-progress-bar {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.24);
+}
+
+.about-update-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #38bdf8 0%, #2563eb 100%);
+  transition: width 0.16s ease;
+}
+
+.about-update-progress-fill.indeterminate {
+  width: 38% !important;
+  animation: about-update-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes about-update-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
+}
+
+.about-update-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--muted-text, #64748b);
+  font-variant-numeric: tabular-nums;
+}
+
+.about-update-error {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #dc2626;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }

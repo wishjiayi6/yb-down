@@ -47,8 +47,28 @@ export interface AppUpdateInfo {
   latestVersion: string;
   updateAvailable: boolean;
   downloadUrl?: string | null;
+  sha256?: string | null;
+  directInstaller: boolean;
   notes?: string | null;
   platform: string;
+  message: string;
+}
+
+/** 软件本体更新下载进度事件 */
+export interface AppUpdateProgressEvent {
+  stage: "connecting" | "downloading" | "verifying" | "launching" | "completed" | "cancelled" | "failed";
+  downloadedBytes: number;
+  totalBytes?: number | null;
+  percent: number;
+  speedBytesPerSec: number;
+  message: string;
+}
+
+/** 软件本体更新下载与安装结果 */
+export interface AppUpdateDownloadResult {
+  filePath: string;
+  launched: boolean;
+  shouldExit: boolean;
   message: string;
 }
 
@@ -57,6 +77,28 @@ export interface AppUpdateInfo {
  */
 export function checkAppUpdate() {
   return invoke<AppUpdateInfo>("check_app_update");
+}
+
+/**
+ * 在软件内流式下载新版本安装包并自动启动安装程序。
+ */
+export function downloadAndInstallAppUpdate(params: {
+  url: string;
+  version: string;
+  expectedSha256?: string | null;
+}) {
+  return invoke<AppUpdateDownloadResult>("download_and_install_app_update", {
+    url: params.url,
+    version: params.version,
+    expectedSha256: params.expectedSha256 ?? null
+  });
+}
+
+/**
+ * 取消正在进行的软件本体更新下载。
+ */
+export function cancelAppUpdateDownload() {
+  return invoke<void>("cancel_app_update_download");
 }
 
 /**

@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { getVersion } from "@tauri-apps/api/app";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
+  cancelAppUpdateDownload,
   checkAppUpdate,
+  downloadAndInstallAppUpdate,
   openExternalUrl,
   type AppUpdateInfo,
+  type AppUpdateProgressEvent,
 } from "../../../shared/tauri/tools";
 import bilibiliLogo from "../../../assets/bilibili-logo.svg";
 import projectLogo from "../../../assets/project-logo.png";
@@ -15,19 +19,67 @@ const checkingUpdate = ref(false);
 const updateDialogOpen = ref(false);
 const updateMessage = ref("");
 const updateInfo = ref<AppUpdateInfo | null>(null);
+const updatingApp = ref(false);
+const cancellingAppUpdate = ref(false);
+const updateProgress = ref<AppUpdateProgressEvent | null>(null);
+const updateError = ref("");
+let unlistenAppUpdateProgress: UnlistenFn | null = null;
+
+function formatByteSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  let value = bytes;
+  let unitIdx = 0;
+  while (value >= 1024 && unitIdx < units.length - 1) {
+    value /= 1024;
+    unitIdx += 1;
+  }
+  return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIdx]}`;
+}
+
+const updateProgressPercent = computed(() => {
+  const pct = updateProgress.value?.percent ?? 0;
+  return Math.max(0, Math.min(100, Math.round(pct)));
+});
+
+const updateProgressSizeLabel = computed(() => {
+  const progress = updateProgress.value;
+  if (!progress || progress.downloadedBytes <= 0) return "";
+  if (progress.totalBytes && progress.totalBytes > 0) {
+    return `${formatByteSize(progress.downloadedBytes)} / ${formatByteSize(progress.totalBytes)}`;
+  }
+  return formatByteSize(progress.downloadedBytes);
+});
+
+const updateProgressSpeedLabel = computed(() => {
+  const speed = updateProgress.value?.speedBytesPerSec ?? 0;
+  if (speed <= 0) return "";
+  return `${formatByteSize(speed)}/s`;
+});
 
 function closeUpdateDialog() {
+  if (updatingApp.value) return;
   updateDialogOpen.value = false;
 }
 
 function handleGlobalKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape" && updateDialogOpen.value) {
+  if (event.key === "Escape" && updateDialogOpen.value && !updatingApp.value) {
     closeUpdateDialog();
   }
 }
 
 onMounted(async () => {
   window.addEventListener("keydown", handleGlobalKeydown);
+  try {
+    unlistenAppUpdateProgress = await listen<AppUpdateProgressEvent>(
+      "app-update-progress",
+      (event) => {
+        updateProgress.value = event.payload;
+      }
+    );
+  } catch {
+    // 非 Tauri 环境忽略事件监听
+  }
   try {
     const version = await getVersion();
     if (version?.trim()) {
@@ -40,12 +92,16 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleGlobalKeydown);
+  unlistenAppUpdateProgress?.();
+  unlistenAppUpdateProgress = null;
 });
 
 async function handleCheckAppUpdate() {
-  if (checkingUpdate.value) return;
+  if (checkingUpdate.value || updatingApp.value) return;
   checkingUpdate.value = true;
   updateInfo.value = null;
+  updateProgress.value = null;
+  updateError.value = "";
   try {
     const result = await checkAppUpdate();
     updateInfo.value = result;
@@ -60,13 +116,67 @@ async function handleCheckAppUpdate() {
 }
 
 async function handleDownloadAppUpdate() {
+  const info = updateInfo.value;
+  const url = info?.downloadUrl?.trim();
+  if (!info || !url || updatingApp.value) return;
+
+  if (!info.directInstaller) {
+    try {
+      await openExternalUrl(url);
+      closeUpdateDialog();
+    } catch (error) {
+      updateError.value = `打开下载链接失败：${String(error)}`;
+    }
+    return;
+  }
+
+  updatingApp.value = true;
+  cancellingAppUpdate.value = false;
+  updateError.value = "";
+  updateProgress.value = {
+    stage: "connecting",
+    downloadedBytes: 0,
+    totalBytes: null,
+    percent: 0,
+    speedBytesPerSec: 0,
+    message: "正在连接更新服务器..."
+  };
+  try {
+    const result = await downloadAndInstallAppUpdate({
+      url,
+      version: info.latestVersion,
+      expectedSha256: info.sha256 ?? null
+    });
+    updateMessage.value = result.message;
+  } catch (error) {
+    const errText = String(error);
+    if (!errText.includes("已取消")) {
+      updateError.value = `更新失败：${errText}`;
+    }
+  } finally {
+    updatingApp.value = false;
+    cancellingAppUpdate.value = false;
+  }
+}
+
+async function handleCancelAppUpdate() {
+  if (!updatingApp.value || cancellingAppUpdate.value) return;
+  cancellingAppUpdate.value = true;
+  try {
+    await cancelAppUpdateDownload();
+  } catch {
+    // 忽略取消指令异常
+  }
+}
+
+async function handleOpenExternalUpdateFallback() {
   const url = updateInfo.value?.downloadUrl?.trim();
   if (!url) return;
   try {
     await openExternalUrl(url);
     closeUpdateDialog();
   } catch (error) {
-    updateMessage.value = `打开下载链接失败：${String(error)}`;
+    updateError.value = `打开下载链接失败：${String(error)}`;
   }
 }
 
@@ -291,22 +401,63 @@ const disclaimers = [
           <p class="task-title about-update-dialog-title">检查更新</p>
           <p class="helper-text">{{ updateMessage }}</p>
           <pre v-if="updateInfo?.updateAvailable && updateInfo?.notes" class="about-update-notes">{{ updateInfo.notes }}</pre>
+
+          <div v-if="updatingApp || updateProgress" class="about-update-progress-wrap">
+            <div class="about-update-progress-head">
+              <span class="about-update-progress-stage">{{ updateProgress?.message || "正在准备更新..." }}</span>
+              <span class="about-update-progress-percent">{{ updateProgressPercent }}%</span>
+            </div>
+            <div class="about-update-progress-bar">
+              <div
+                class="about-update-progress-fill"
+                :class="{ indeterminate: updatingApp && !updateProgress?.totalBytes }"
+                :style="{ width: `${updateProgressPercent}%` }"
+              ></div>
+            </div>
+            <div v-if="updateProgressSizeLabel || updateProgressSpeedLabel" class="about-update-progress-meta">
+              <span>{{ updateProgressSizeLabel }}</span>
+              <span>{{ updateProgressSpeedLabel }}</span>
+            </div>
+          </div>
+
+          <p v-if="updateError" class="about-update-error">{{ updateError }}</p>
+
           <div class="inline-actions">
-            <button
-              v-if="updateInfo?.updateAvailable && updateInfo?.downloadUrl"
-              type="button"
-              class="primary-btn"
-              @click="handleDownloadAppUpdate"
-            >
-              下载新版本
-            </button>
-            <button
-              type="button"
-              :class="updateInfo?.updateAvailable && updateInfo?.downloadUrl ? 'ghost-btn' : 'primary-btn'"
-              @click="closeUpdateDialog"
-            >
-              {{ updateInfo?.updateAvailable && updateInfo?.downloadUrl ? "稍后再说" : "确定" }}
-            </button>
+            <template v-if="updatingApp">
+              <button
+                type="button"
+                class="ghost-btn"
+                :disabled="cancellingAppUpdate"
+                @click="handleCancelAppUpdate"
+              >
+                {{ cancellingAppUpdate ? "正在取消..." : "取消下载" }}
+              </button>
+            </template>
+            <template v-else>
+              <button
+                v-if="updateInfo?.updateAvailable && updateInfo?.downloadUrl"
+                type="button"
+                class="primary-btn"
+                @click="handleDownloadAppUpdate"
+              >
+                {{ updateInfo.directInstaller ? (updateError ? "重试更新" : "立即更新") : "前往下载页" }}
+              </button>
+              <button
+                v-if="updateError && updateInfo?.directInstaller && updateInfo?.downloadUrl"
+                type="button"
+                class="ghost-btn"
+                @click="handleOpenExternalUpdateFallback"
+              >
+                浏览器下载
+              </button>
+              <button
+                type="button"
+                :class="updateInfo?.updateAvailable && updateInfo?.downloadUrl ? 'ghost-btn' : 'primary-btn'"
+                @click="closeUpdateDialog"
+              >
+                {{ updateInfo?.updateAvailable && updateInfo?.downloadUrl ? "稍后再说" : "确定" }}
+              </button>
+            </template>
           </div>
         </div>
       </div>

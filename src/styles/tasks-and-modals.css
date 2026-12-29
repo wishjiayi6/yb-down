@@ -427,12 +427,14 @@
 
 .confirm-panel {
   width: min(420px, calc(100vw - 48px));
+  box-sizing: border-box;
   padding: 20px;
   border: 1px solid var(--panel-border);
   border-radius: 0;
   background: var(--panel-bg);
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 

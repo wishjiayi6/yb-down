@@ -23,6 +23,8 @@ pub(super) fn invoke_handler(
         super::toolchain_commands::check_tool_update,
         super::toolchain_commands::install_tool_update,
         super::toolchain_commands::check_app_update,
+        super::toolchain_commands::download_and_install_app_update,
+        super::toolchain_commands::cancel_app_update_download,
         super::toolchain_commands::open_external_url,
         super::toolchain_commands::get_hardware_accels,
         super::toolchain_commands::get_gpu_infos,
