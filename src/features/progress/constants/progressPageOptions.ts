@@ -6,32 +6,32 @@ import type {
 export const biliFailedRetryErrorTypeOptions = [
   {
     value: "chunk-read-failed",
-    label: "分片读取失败",
+    label: "🔌 分片读取失败",
     description: "例如分片读取中断、响应体解码失败、连接被重置。"
   },
   {
     value: "chunk-request-failed",
-    label: "分片请求失败",
+    label: "📡 分片请求失败",
     description: "例如分片请求阶段直接报错，出现 error sending request for url。"
   },
   {
     value: "chunk-response-status",
-    label: "分片响应异常",
+    label: "⚠️ 分片响应异常",
     description: "例如分片请求返回 403、404、5xx 等非预期状态码。"
   },
   {
     value: "direct-response-status",
-    label: "直连资源响应异常",
+    label: "🌐 直连资源响应异常",
     description: "例如 B 站直连资源请求返回 403、404、5xx 等状态码。"
   },
   {
     value: "merge-invalid-input",
-    label: "音视频合并输入无效",
+    label: "🎬 音视频合并输入无效",
     description: "例如 ffmpeg 合并时报 error reading header、Invalid data found when processing input。"
   },
   {
     value: "task-db-locked",
-    label: "任务数据库被锁定",
+    label: "🔒 任务数据库被锁定",
     description: "例如清理旧任务记录失败、初始化任务数据库失败或更新任务顺序失败，并带有 database is locked。"
   }
 ] as const;
@@ -39,27 +39,27 @@ export const biliFailedRetryErrorTypeOptions = [
 export const biliFailedRetryCountOptions = [
   {
     value: "1",
-    label: "1 次"
+    label: "🔂 1 次"
   },
   {
     value: "3",
-    label: "3 次"
+    label: "🔁 3 次"
   },
   {
     value: "5",
-    label: "5 次"
+    label: "🔄 5 次"
   }
 ] as const;
 
 export const youtubeFailedRetryErrorTypeOptions = [
   {
     value: "http-429",
-    label: "429 限流",
+    label: "🚦 429 限流",
     description: "例如请求过多、访问频率过高，被 YouTube 暂时限制。"
   },
   {
     value: "http-403",
-    label: "403 访问拒绝",
+    label: "🚫 403 访问拒绝",
     description: "例如资源访问被拒绝、鉴权不足、请求被风控拦截。"
   }
 ] as const;
