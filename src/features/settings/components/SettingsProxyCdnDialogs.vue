@@ -613,14 +613,14 @@ defineExpose({
             <div class="settings-cdn-node-card-head">
               <span class="settings-proxy-mode-dot"></span>
               <span class="settings-cdn-node-title">{{ item.label }}</span>
+              <code class="settings-cdn-node-host">{{ item.value }}</code>
+            </div>
+            <div class="settings-cdn-node-card-foot">
               <img
                   class="settings-cdn-node-logo"
                   :src="commercialCdnProviderLogos[item.provider].src"
                   :alt="commercialCdnProviderLogos[item.provider].alt"
               />
-              <code class="settings-cdn-node-host">{{ item.value }}</code>
-            </div>
-            <div class="settings-cdn-node-card-foot">
               <p class="settings-cdn-node-desc">{{ item.description }}</p>
               <span
                   v-if="cdnProbingCommercial"
