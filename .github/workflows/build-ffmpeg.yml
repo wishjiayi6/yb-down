@@ -114,7 +114,7 @@ jobs:
             --pkg-config-flags="--static" \
             --extra-cflags="-O2" \
             --extra-ldflags="-static -static-libgcc -static-libstdc++" \
-            --extra-libs="-lmpg123 -lshlwapi -lm -liconv -lpthread" \
+            --extra-libs="-lmpg123 -lshlwapi -lstdc++ -lm -liconv -lpthread" \
             --enable-static \
             --disable-shared \
             --disable-everything \
