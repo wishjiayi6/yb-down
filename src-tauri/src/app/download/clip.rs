@@ -176,6 +176,10 @@ pub(in crate::app) fn is_hw_encoder_device_missing_error(stderr_detail: &str) ->
         || lower.contains("amf failed")
         || lower.contains("no mft found")
         || lower.contains("mftenumex")
+        || lower.contains("-1073741819")
+        || lower.contains("mfx") && lower.contains("failed")
+        || lower.contains("qsv") && lower.contains("failed")
+        || lower.contains("error creating a mfx session")
         || lower.contains("could not find any") && lower.contains("encoder")
         || lower.contains("device creation failed")
         || lower.contains("no nvenc capable devices found")
@@ -1158,8 +1162,12 @@ fn resolve_precise_video_encoder_args(
                     return Some(vec![
                         "-c:v".to_string(),
                         "h264_qsv".to_string(),
+                        "-preset".to_string(),
+                        "veryfast".to_string(),
                         "-global_quality".to_string(),
                         "20".to_string(),
+                        "-pix_fmt".to_string(),
+                        "nv12".to_string(),
                     ]);
                 }
                 if caps.has_h264_amf && !is_hw_encoder_blacklisted("h264_amf") {
@@ -1189,7 +1197,7 @@ fn resolve_precise_video_encoder_args(
                         "-quality".to_string(),
                         "75".to_string(),
                         "-pix_fmt".to_string(),
-                        "yuv420p".to_string(),
+                        "nv12".to_string(),
                     ]);
                 }
             }
@@ -1572,17 +1580,32 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
         && !degraded_to_copy
         && !primary_args.iter().any(|arg| arg == "libx264" || arg == "libvpx-vp9");
     let primary_used_nvenc = primary_video_encoder.as_deref() == Some("h264_nvenc");
+    let primary_used_qsv = primary_video_encoder.as_deref() == Some("h264_qsv");
     let primary_used_mf = primary_video_encoder.as_deref() == Some("h264_mf");
-    let mode_label = if clip.precise && !degraded_to_copy {
-        "精准时间片裁剪"
+    let mode_label: &'static str = if clip.precise && !degraded_to_copy {
+        match primary_video_encoder.as_deref() {
+            Some("h264_nvenc" | "hevc_nvenc") => "精准裁剪 (NVENC)",
+            Some("h264_amf" | "hevc_amf") => "精准裁剪 (AMF)",
+            Some("h264_qsv" | "hevc_qsv") => "精准裁剪 (QSV)",
+            Some("h264_videotoolbox" | "hevc_videotoolbox") => "精准裁剪 (VideoToolbox)",
+            Some("h264_mf") => "精准裁剪 (核显MF)",
+            Some("libx264") => "精准裁剪 (CPU)",
+            _ => "精准时间片裁剪",
+        }
     } else {
         "极速时间片裁剪"
     };
+    eprintln!(
+        "[clip] start mode={mode_label} encoder={:?} precise={} degraded_to_copy={} is_hdr={is_hdr} caps={{nvenc:{},amf:{},mf:{},x264:{}}}",
+        primary_video_encoder, clip.precise, degraded_to_copy,
+        caps.has_h264_nvenc, caps.has_h264_amf, caps.has_h264_mf, caps.has_libx264
+    );
     append_bili_merge_debug_log(
         task,
         format!(
-            "local clip start: mode={mode_label} precise={} degraded_to_copy={} is_hdr={is_hdr} v_offset={effective_video_offset:.3} a_offset={effective_audio_offset:.3} clip={:.3}..{:.3}",
-            clip.precise, degraded_to_copy, clip.start, clip.end
+            "local clip start: mode={mode_label} encoder={:?} precise={} degraded_to_copy={} is_hdr={is_hdr} v_offset={effective_video_offset:.3} a_offset={effective_audio_offset:.3} clip={:.3}..{:.3} caps={{nvenc:{},amf:{},mf:{},x264:{}}}",
+            primary_video_encoder, clip.precise, degraded_to_copy, clip.start, clip.end,
+            caps.has_h264_nvenc, caps.has_h264_amf, caps.has_h264_mf, caps.has_libx264
         ),
     );
 
@@ -1628,6 +1651,10 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                 return Err(first_err);
             }
 
+            eprintln!(
+                "[clip] primary encoder {:?} failed: {first_err}",
+                primary_video_encoder
+            );
             if primary_used_hw_encoder {
                 if let Some(enc) = primary_video_encoder.as_deref() {
                     record_hw_encoder_unavailable_if_device_missing(enc, &first_err);
@@ -1685,12 +1712,71 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                 }
             }
 
-            // 若 Windows 上自动选了 NVENC 但本机是 AMD 显卡，先顺带尝试 AMF 硬编，再回退 CPU libx264
+            // 若 Windows 上 NVENC 不可用且编入了 Intel QSV (libvpl)，优先尝试 h264_qsv（Intel N5095 核显稳定 10x+）
             if clip.precise
                 && !is_hdr
                 && video_path.is_some()
                 && primary_used_nvenc
+                && !primary_used_qsv
+                && caps.has_h264_qsv
+                && !is_hw_encoder_blacklisted("h264_qsv")
+            {
+                append_bili_merge_debug_log(
+                    task,
+                    format!("local clip h264_nvenc failed ({first_err}), trying Intel h264_qsv"),
+                );
+                let qsv_caps = FfmpegCapabilities {
+                    has_h264_nvenc: false,
+                    ..caps
+                };
+                let (qsv_args, _) = build_ffmpeg_local_clip_args(
+                    effective_inputs,
+                    clip,
+                    LocalClipBuildOptions {
+                        caps: qsv_caps,
+                        probe_info: probe_info.as_ref(),
+                        hardware_accel: None,
+                        force_software_video: false,
+                        force_copy_video: false,
+                        transcode_audio_for_fast_fallback: false,
+                    },
+                );
+                match run_single_ffmpeg_clip_attempt(
+                    app,
+                    store,
+                    task,
+                    SingleClipAttemptParams {
+                        args: qsv_args,
+                        output_path,
+                        clip,
+                        stage_label: "精准裁剪 (QSV)",
+                        stage_start,
+                        stage_end,
+                    },
+                )
+                .await
+                {
+                    Ok(()) => {
+                        return Ok(LocalClipOutcome {
+                            output_path: output_path.to_path_buf(),
+                            degraded_to_copy: false,
+                            calibrated_subtitle_window: None,
+                        });
+                    }
+                    Err(qsv_err) => {
+                        eprintln!("[clip] h264_qsv failed: {qsv_err}");
+                        record_hw_encoder_unavailable_if_device_missing("h264_qsv", &qsv_err);
+                    }
+                }
+            }
+
+            // 若 Windows 上自动选了 NVENC/QSV 但本机是 AMD 显卡，先顺带尝试 AMF 硬编，再回退 CPU libx264
+            if clip.precise
+                && !is_hdr
+                && video_path.is_some()
+                && (primary_used_nvenc || primary_used_qsv)
                 && caps.has_h264_amf
+                && !is_hw_encoder_blacklisted("h264_amf")
             {
                 append_bili_merge_debug_log(
                     task,
@@ -1736,6 +1822,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                         });
                     }
                     Err(amf_err) => {
+                        eprintln!("[clip] h264_amf failed: {amf_err}");
                         record_hw_encoder_unavailable_if_device_missing("h264_amf", &amf_err);
                     }
                 }
@@ -1783,7 +1870,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                             args: mf_args,
                             output_path,
                             clip,
-                            stage_label: mode_label,
+                            stage_label: "精准裁剪 (核显MF)",
                             stage_start,
                             stage_end,
                         },
@@ -1798,6 +1885,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                             });
                         }
                         Err(err) => {
+                            eprintln!("[clip] h264_mf (quality) failed: {err}");
                             record_hw_encoder_unavailable_if_device_missing("h264_mf", &err);
                             Some(err)
                         }
@@ -1843,7 +1931,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                                 args: mf_vbr_args,
                                 output_path,
                                 clip,
-                                stage_label: mode_label,
+                                stage_label: "精准裁剪 (核显MF)",
                                 stage_start,
                                 stage_end,
                             },
@@ -1858,6 +1946,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                                 });
                             }
                             Err(vbr_err) => {
+                                eprintln!("[clip] h264_mf (u_vbr) failed: {vbr_err}");
                                 record_hw_encoder_unavailable_if_device_missing("h264_mf", &vbr_err);
                             }
                         }
@@ -1873,6 +1962,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                 && primary_used_hw_encoder
                 && caps.has_libx264
             {
+                eprintln!("[clip] falling back to CPU libx264");
                 append_bili_merge_debug_log(
                     task,
                     format!("local clip hw encoder failed ({first_err}), falling back to libx264"),
@@ -1897,7 +1987,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                         args: sw_args,
                         output_path,
                         clip,
-                        stage_label: mode_label,
+                        stage_label: "精准裁剪 (CPU)",
                         stage_start,
                         stage_end,
                     },
