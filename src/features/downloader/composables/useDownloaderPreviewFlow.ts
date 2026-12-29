@@ -899,7 +899,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         biliParseMode: settings.biliParseMode,
         biliCdnHost: resolveBiliCdnHost(settings),
         biliCollectionParseMode: settings.biliCollectionParseMode,
-        hardwareAccel: item.hardwareAccel,
+        hardwareAccel: item.hardwareAccel === "disabled" ? "auto" : item.hardwareAccel,
         concurrentFragments: resolveConcurrentFragments(
           settings,
           targetUrl,
@@ -1039,7 +1039,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         biliParseMode: settings.biliParseMode,
         biliCdnHost: resolveBiliCdnHost(settings),
         biliCollectionParseMode: settings.biliCollectionParseMode,
-        hardwareAccel: item.hardwareAccel,
+        hardwareAccel: item.hardwareAccel === "disabled" ? "auto" : item.hardwareAccel,
         concurrentFragments: resolveConcurrentFragments(
           settings,
           targetUrl,
@@ -1145,7 +1145,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         biliParseMode,
         biliCdnHost: resolveBiliCdnHost(settings),
         biliCollectionParseMode: settings.biliCollectionParseMode,
-        hardwareAccel: item.hardwareAccel,
+        hardwareAccel: item.hardwareAccel === "disabled" ? "auto" : item.hardwareAccel,
         concurrentFragments: resolveConcurrentFragments(
           settings,
           targetUrl,
@@ -1219,7 +1219,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
           biliParseMode: settings.biliParseMode,
           biliCdnHost: resolveBiliCdnHost(settings),
           biliCollectionParseMode: settings.biliCollectionParseMode,
-          hardwareAccel: item.hardwareAccel,
+          hardwareAccel: item.hardwareAccel === "disabled" ? "auto" : item.hardwareAccel,
           concurrentFragments: resolveConcurrentFragments(
             settings,
             candidateUrl,
@@ -1656,7 +1656,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         ...buildProxyRequest(settings),
         biliParseMode: settings.biliParseMode,
         biliCdnHost: resolveBiliCdnHost(settings),
-        hardwareAccel: item.hardwareAccel,
+        hardwareAccel: item.hardwareAccel === "disabled" ? "auto" : item.hardwareAccel,
         speedLimit: runtimeDownloadPreferences.speedLimit === "unlimited" ? undefined : runtimeDownloadPreferences.speedLimit,
         concurrentFragments: resolveConcurrentFragments(
           settings,

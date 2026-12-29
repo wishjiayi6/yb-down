@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::app::runtime::{configure_background_command, resolve_ffmpeg_command};
 
-const FFPROBE_TIMEOUT: Duration = Duration::from_secs(5);
+const FFPROBE_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// 通过 `ffprobe` 解析得到的统一媒体元数据快照。
 #[derive(Debug, Clone, Default, PartialEq)]

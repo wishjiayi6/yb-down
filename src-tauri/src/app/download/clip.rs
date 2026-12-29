@@ -1,7 +1,8 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 use reqwest::header::{HeaderMap, HeaderValue, COOKIE, RANGE, REFERER, USER_AGENT};
@@ -151,6 +152,41 @@ pub(in crate::app) fn ffmpeg_capabilities() -> FfmpegCapabilities {
             has_hevc_videotoolbox,
         }
     })
+}
+
+fn unavailable_hw_encoders() -> &'static RwLock<HashSet<String>> {
+    static BLACKLIST: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
+    BLACKLIST.get_or_init(|| RwLock::new(HashSet::new()))
+}
+
+fn is_hw_encoder_blacklisted(encoder: &str) -> bool {
+    unavailable_hw_encoders()
+        .read()
+        .map(|set| set.contains(encoder))
+        .unwrap_or(false)
+}
+
+/// 仅当 stderr 明确命中硬件/驱动缺失特征时才拉黑该编码器，绝不因单文件分辨率/格式异常误杀。
+pub(in crate::app) fn is_hw_encoder_device_missing_error(stderr_detail: &str) -> bool {
+    let lower = stderr_detail.to_ascii_lowercase();
+    lower.contains("cannot load nvcuda.dll")
+        || lower.contains("no capable devices found")
+        || lower.contains("nvenc") && lower.contains("failed")
+        || lower.contains("amfrt64.dll")
+        || lower.contains("amf failed")
+        || lower.contains("no mft found")
+        || lower.contains("mftenumex")
+        || lower.contains("could not find any") && lower.contains("encoder")
+        || lower.contains("device creation failed")
+        || lower.contains("no nvenc capable devices found")
+}
+
+fn record_hw_encoder_unavailable_if_device_missing(encoder: &str, stderr_detail: &str) {
+    if is_hw_encoder_device_missing_error(stderr_detail) {
+        if let Ok(mut set) = unavailable_hw_encoders().write() {
+            set.insert(encoder.to_string());
+        }
+    }
 }
 
 /// 判断当前 FFmpeg 是否支持 HTTP/HTTPS 网络拉流（精简版 `--disable-network` 返回 `false`）。
@@ -684,44 +720,81 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
 
             join_set.spawn(async move {
                 let _permit = permit;
-                let mut req_headers = headers_cloned;
-                req_headers.insert(
-                    RANGE,
-                    HeaderValue::from_str(&format!("bytes={part_start}-{part_end}"))
-                        .map_err(|err| format!("构造并发分片 Range 失败: {err}"))?,
-                );
-                let mut resp = tokio::select! {
-                    _ = cancel_cloned.cancelled() => return Err("cancelled".to_string()),
-                    res = client_cloned.get(&url_owned).headers(req_headers).send() => {
-                        res.map_err(|err| format!("下载时间片并发分片失败: {err}"))?
-                    }
-                };
-                if resp.status() != StatusCode::PARTIAL_CONTENT {
-                    return Err(format!("下载时间片并发分片响应异常: {}", resp.status()));
-                }
                 let expected_len = (part_end - part_start + 1) as usize;
-                let mut buf = Vec::with_capacity(expected_len);
-                loop {
-                    let next_chunk = tokio::select! {
+                let mut last_err = String::new();
+                for attempt in 0..3_u8 {
+                    let mut req_headers = headers_cloned.clone();
+                    req_headers.insert(
+                        RANGE,
+                        HeaderValue::from_str(&format!("bytes={part_start}-{part_end}"))
+                            .map_err(|err| format!("构造并发分片 Range 失败: {err}"))?,
+                    );
+                    let resp_res = tokio::select! {
                         _ = cancel_cloned.cancelled() => return Err("cancelled".to_string()),
-                        chunk = resp.chunk() => {
-                            chunk.map_err(|err| format!("读取时间片并发分片失败: {err}"))?
+                        res = client_cloned.get(&url_owned).headers(req_headers).send() => {
+                            res.map_err(|err| format!("下载时间片并发分片失败: {err}"))
                         }
                     };
-                    let Some(chunk) = next_chunk else {
-                        break;
+                    let mut resp = match resp_res {
+                        Ok(r) => r,
+                        Err(err) => {
+                            last_err = err;
+                            if attempt < 2 {
+                                tokio::time::sleep(Duration::from_millis(200 * (attempt as u64 + 1))).await;
+                                continue;
+                            }
+                            return Err(last_err);
+                        }
                     };
-                    buf.extend_from_slice(&chunk);
-                    counter_cloned.fetch_add(chunk.len() as u64, Ordering::Relaxed);
+                    if resp.status() != StatusCode::PARTIAL_CONTENT {
+                        last_err = format!("下载时间片并发分片响应异常: {}", resp.status());
+                        if attempt < 2 && resp.status().is_server_error() {
+                            tokio::time::sleep(Duration::from_millis(200 * (attempt as u64 + 1))).await;
+                            continue;
+                        }
+                        return Err(last_err);
+                    }
+                    let mut buf = Vec::with_capacity(expected_len);
+                    let mut chunk_read_failed = None::<String>;
+                    loop {
+                        let next_chunk = tokio::select! {
+                            _ = cancel_cloned.cancelled() => return Err("cancelled".to_string()),
+                            chunk = resp.chunk() => {
+                                chunk.map_err(|err| format!("读取时间片并发分片失败: {err}"))
+                            }
+                        };
+                        match next_chunk {
+                            Ok(Some(chunk)) => {
+                                buf.extend_from_slice(&chunk);
+                                counter_cloned.fetch_add(chunk.len() as u64, Ordering::Relaxed);
+                            }
+                            Ok(None) => break,
+                            Err(err) => {
+                                // 回滚本次失败尝试已计入的字节数，避免重试时进度虚高
+                                counter_cloned.fetch_sub(buf.len() as u64, Ordering::Relaxed);
+                                chunk_read_failed = Some(err);
+                                break;
+                            }
+                        }
+                    }
+                    if let Some(err) = chunk_read_failed {
+                        last_err = err;
+                        if attempt < 2 {
+                            tokio::time::sleep(Duration::from_millis(200 * (attempt as u64 + 1))).await;
+                            continue;
+                        }
+                        return Err(last_err);
+                    }
+                    let mut f = file_cloned.lock().await;
+                    f.seek(std::io::SeekFrom::Start(file_offset))
+                        .await
+                        .map_err(|err| format!("定位时间片文件偏移失败: {err}"))?;
+                    f.write_all(&buf)
+                        .await
+                        .map_err(|err| format!("写入时间片并发分片失败: {err}"))?;
+                    return Ok::<(), String>(());
                 }
-                let mut f = file_cloned.lock().await;
-                f.seek(std::io::SeekFrom::Start(file_offset))
-                    .await
-                    .map_err(|err| format!("定位时间片文件偏移失败: {err}"))?;
-                f.write_all(&buf)
-                    .await
-                    .map_err(|err| format!("写入时间片并发分片失败: {err}"))?;
-                Ok::<(), String>(())
+                Err(last_err)
             });
         }
 
@@ -906,10 +979,17 @@ fn resolve_precise_hdr_encoder_args(
     if !caps.supports_precise_hdr_reencode() {
         return None;
     }
+    if hardware_accel
+        .map(str::trim)
+        .is_some_and(|v| v.eq_ignore_ascii_case("disabled"))
+    {
+        return None;
+    }
     let accel = normalize_hardware_accel(hardware_accel);
     // 按用户指定优先，其次默认自动按平台可用 10-bit HEVC 硬编选择；绝不使用 8-bit libx264 压 HDR10
     if matches!(accel, Some("videotoolbox") | Some("auto") | None)
         && caps.has_hevc_videotoolbox
+        && !is_hw_encoder_blacklisted("hevc_videotoolbox")
     {
         return Some(vec![
             "-c:v".to_string(),
@@ -924,7 +1004,10 @@ fn resolve_precise_hdr_encoder_args(
             "hvc1".to_string(),
         ]);
     }
-    if matches!(accel, Some("cuda") | Some("auto") | None) && caps.has_hevc_nvenc {
+    if matches!(accel, Some("cuda") | Some("auto") | None)
+        && caps.has_hevc_nvenc
+        && !is_hw_encoder_blacklisted("hevc_nvenc")
+    {
         return Some(vec![
             "-c:v".to_string(),
             "hevc_nvenc".to_string(),
@@ -940,7 +1023,10 @@ fn resolve_precise_hdr_encoder_args(
             "hvc1".to_string(),
         ]);
     }
-    if matches!(accel, Some("qsv") | Some("auto") | None) && caps.has_hevc_qsv {
+    if matches!(accel, Some("qsv") | Some("auto") | None)
+        && caps.has_hevc_qsv
+        && !is_hw_encoder_blacklisted("hevc_qsv")
+    {
         return Some(vec![
             "-c:v".to_string(),
             "hevc_qsv".to_string(),
@@ -954,7 +1040,10 @@ fn resolve_precise_hdr_encoder_args(
             "hvc1".to_string(),
         ]);
     }
-    if matches!(accel, Some("auto") | None) && caps.has_hevc_amf {
+    if matches!(accel, Some("auto") | None)
+        && caps.has_hevc_amf
+        && !is_hw_encoder_blacklisted("hevc_amf")
+    {
         return Some(vec![
             "-c:v".to_string(),
             "hevc_amf".to_string(),
@@ -962,6 +1051,12 @@ fn resolve_precise_hdr_encoder_args(
             "main10".to_string(),
             "-pix_fmt".to_string(),
             "p010le".to_string(),
+            "-rc".to_string(),
+            "cqp".to_string(),
+            "-qp_i".to_string(),
+            "20".to_string(),
+            "-qp_p".to_string(),
+            "20".to_string(),
             "-tag:v".to_string(),
             "hvc1".to_string(),
         ]);
@@ -1007,9 +1102,12 @@ fn resolve_precise_video_encoder_args(
         return None;
     }
 
-    if !force_software {
+    let hw_explicitly_disabled = hardware_accel
+        .map(str::trim)
+        .is_some_and(|v| v.eq_ignore_ascii_case("disabled"));
+    if !force_software && !hw_explicitly_disabled {
         match normalize_hardware_accel(hardware_accel) {
-            Some("cuda") if caps.has_h264_nvenc => {
+            Some("cuda") if caps.has_h264_nvenc && !is_hw_encoder_blacklisted("h264_nvenc") => {
                 return Some(vec![
                     "-c:v".to_string(),
                     "h264_nvenc".to_string(),
@@ -1019,7 +1117,7 @@ fn resolve_precise_video_encoder_args(
                     "20".to_string(),
                 ]);
             }
-            Some("qsv") if caps.has_h264_qsv => {
+            Some("qsv") if caps.has_h264_qsv && !is_hw_encoder_blacklisted("h264_qsv") => {
                 return Some(vec![
                     "-c:v".to_string(),
                     "h264_qsv".to_string(),
@@ -1027,7 +1125,9 @@ fn resolve_precise_video_encoder_args(
                     "20".to_string(),
                 ]);
             }
-            Some("videotoolbox") if caps.has_h264_videotoolbox => {
+            Some("videotoolbox")
+                if caps.has_h264_videotoolbox && !is_hw_encoder_blacklisted("h264_videotoolbox") =>
+            {
                 return Some(vec![
                     "-c:v".to_string(),
                     "h264_videotoolbox".to_string(),
@@ -1036,7 +1136,7 @@ fn resolve_precise_video_encoder_args(
                 ]);
             }
             Some("auto") | None => {
-                if caps.has_h264_videotoolbox {
+                if caps.has_h264_videotoolbox && !is_hw_encoder_blacklisted("h264_videotoolbox") {
                     return Some(vec![
                         "-c:v".to_string(),
                         "h264_videotoolbox".to_string(),
@@ -1044,7 +1144,7 @@ fn resolve_precise_video_encoder_args(
                         "65".to_string(),
                     ]);
                 }
-                if caps.has_h264_nvenc {
+                if caps.has_h264_nvenc && !is_hw_encoder_blacklisted("h264_nvenc") {
                     return Some(vec![
                         "-c:v".to_string(),
                         "h264_nvenc".to_string(),
@@ -1054,7 +1154,7 @@ fn resolve_precise_video_encoder_args(
                         "20".to_string(),
                     ]);
                 }
-                if caps.has_h264_qsv {
+                if caps.has_h264_qsv && !is_hw_encoder_blacklisted("h264_qsv") {
                     return Some(vec![
                         "-c:v".to_string(),
                         "h264_qsv".to_string(),
@@ -1062,20 +1162,34 @@ fn resolve_precise_video_encoder_args(
                         "20".to_string(),
                     ]);
                 }
-                if caps.has_h264_amf {
+                if caps.has_h264_amf && !is_hw_encoder_blacklisted("h264_amf") {
                     return Some(vec![
                         "-c:v".to_string(),
                         "h264_amf".to_string(),
+                        "-quality".to_string(),
+                        "quality".to_string(),
+                        "-rc".to_string(),
+                        "cqp".to_string(),
+                        "-qp_i".to_string(),
+                        "20".to_string(),
+                        "-qp_p".to_string(),
+                        "20".to_string(),
+                        "-pix_fmt".to_string(),
+                        "yuv420p".to_string(),
                     ]);
                 }
-                if caps.has_h264_mf {
+                if caps.has_h264_mf && !is_hw_encoder_blacklisted("h264_mf") {
                     return Some(vec![
                         "-c:v".to_string(),
                         "h264_mf".to_string(),
+                        "-hw_encoding".to_string(),
+                        "1".to_string(),
                         "-rate_control".to_string(),
                         "quality".to_string(),
                         "-quality".to_string(),
                         "75".to_string(),
+                        "-pix_fmt".to_string(),
+                        "yuv420p".to_string(),
                     ]);
                 }
             }
@@ -1450,11 +1564,15 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
             transcode_audio_for_fast_fallback: false,
         },
     );
+    let primary_video_encoder = primary_args
+        .windows(2)
+        .find(|w| w[0] == "-c:v")
+        .map(|w| w[1].clone());
     let primary_used_hw_encoder = clip.precise
         && !degraded_to_copy
         && !primary_args.iter().any(|arg| arg == "libx264" || arg == "libvpx-vp9");
-    let primary_used_nvenc = primary_args.iter().any(|arg| arg == "h264_nvenc");
-    let primary_used_mf = primary_args.iter().any(|arg| arg == "h264_mf");
+    let primary_used_nvenc = primary_video_encoder.as_deref() == Some("h264_nvenc");
+    let primary_used_mf = primary_video_encoder.as_deref() == Some("h264_mf");
     let mode_label = if clip.precise && !degraded_to_copy {
         "精准时间片裁剪"
     } else {
@@ -1508,6 +1626,12 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                 || first_err == ControlAction::Restarting.to_error_message()
             {
                 return Err(first_err);
+            }
+
+            if primary_used_hw_encoder {
+                if let Some(enc) = primary_video_encoder.as_deref() {
+                    record_hw_encoder_unavailable_if_device_missing(enc, &first_err);
+                }
             }
 
             // HDR 10-bit 硬编在老显卡/驱动上运行时失败时，优先平滑降级为纯无损 -c copy（绝不掉进 8-bit libx264）
@@ -1589,7 +1713,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                         transcode_audio_for_fast_fallback: false,
                     },
                 );
-                if run_single_ffmpeg_clip_attempt(
+                match run_single_ffmpeg_clip_attempt(
                     app,
                     store,
                     task,
@@ -1603,67 +1727,141 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                     },
                 )
                 .await
-                .is_ok()
                 {
-                    return Ok(LocalClipOutcome {
-                        output_path: output_path.to_path_buf(),
-                        degraded_to_copy: false,
-                        calibrated_subtitle_window: None,
-                    });
+                    Ok(()) => {
+                        return Ok(LocalClipOutcome {
+                            output_path: output_path.to_path_buf(),
+                            degraded_to_copy: false,
+                            calibrated_subtitle_window: None,
+                        });
+                    }
+                    Err(amf_err) => {
+                        record_hw_encoder_unavailable_if_device_missing("h264_amf", &amf_err);
+                    }
                 }
             }
 
             // 若 Windows 上 NVENC/AMF 均不可用（例如 Intel N5095 等核显），自动尝试 Windows 原生 Media Foundation (h264_mf)
+            // 先尝试 quality 模式，若老核显驱动不支持 quality 模式则自动尝试 u_vbr 备选，确保不落入默认 200kbps 马赛克
             if clip.precise
                 && !is_hdr
                 && video_path.is_some()
                 && primary_used_hw_encoder
-                && !primary_used_mf
                 && caps.has_h264_mf
+                && !is_hw_encoder_blacklisted("h264_mf")
             {
-                append_bili_merge_debug_log(
-                    task,
-                    format!("local clip discrete hw encoder failed ({first_err}), trying Windows h264_mf"),
-                );
-                let mf_caps = FfmpegCapabilities {
-                    has_h264_nvenc: false,
-                    has_h264_qsv: false,
-                    has_h264_amf: false,
-                    ..caps
-                };
-                let (mf_args, _) = build_ffmpeg_local_clip_args(
-                    effective_inputs,
-                    clip,
-                    LocalClipBuildOptions {
-                        caps: mf_caps,
-                        probe_info: probe_info.as_ref(),
-                        hardware_accel: None,
-                        force_software_video: false,
-                        force_copy_video: false,
-                        transcode_audio_for_fast_fallback: false,
-                    },
-                );
-                if run_single_ffmpeg_clip_attempt(
-                    app,
-                    store,
-                    task,
-                    SingleClipAttemptParams {
-                        args: mf_args,
-                        output_path,
+                let mut mf_quality_failed_err = if primary_used_mf {
+                    Some(first_err.clone())
+                } else {
+                    append_bili_merge_debug_log(
+                        task,
+                        format!("local clip discrete hw encoder failed ({first_err}), trying Windows h264_mf"),
+                    );
+                    let mf_caps = FfmpegCapabilities {
+                        has_h264_nvenc: false,
+                        has_h264_qsv: false,
+                        has_h264_amf: false,
+                        ..caps
+                    };
+                    let (mf_args, _) = build_ffmpeg_local_clip_args(
+                        effective_inputs,
                         clip,
-                        stage_label: mode_label,
-                        stage_start,
-                        stage_end,
-                    },
-                )
-                .await
-                .is_ok()
-                {
-                    return Ok(LocalClipOutcome {
-                        output_path: output_path.to_path_buf(),
-                        degraded_to_copy: false,
-                        calibrated_subtitle_window: None,
-                    });
+                        LocalClipBuildOptions {
+                            caps: mf_caps,
+                            probe_info: probe_info.as_ref(),
+                            hardware_accel: None,
+                            force_software_video: false,
+                            force_copy_video: false,
+                            transcode_audio_for_fast_fallback: false,
+                        },
+                    );
+                    match run_single_ffmpeg_clip_attempt(
+                        app,
+                        store,
+                        task,
+                        SingleClipAttemptParams {
+                            args: mf_args,
+                            output_path,
+                            clip,
+                            stage_label: mode_label,
+                            stage_start,
+                            stage_end,
+                        },
+                    )
+                    .await
+                    {
+                        Ok(()) => {
+                            return Ok(LocalClipOutcome {
+                                output_path: output_path.to_path_buf(),
+                                degraded_to_copy: false,
+                                calibrated_subtitle_window: None,
+                            });
+                        }
+                        Err(err) => {
+                            record_hw_encoder_unavailable_if_device_missing("h264_mf", &err);
+                            Some(err)
+                        }
+                    }
+                };
+
+                if let Some(mf_err) = mf_quality_failed_err.take() {
+                    if !is_hw_encoder_blacklisted("h264_mf") {
+                        append_bili_merge_debug_log(
+                            task,
+                            format!("h264_mf quality mode failed ({mf_err}), retrying h264_mf u_vbr"),
+                        );
+                        let mf_caps = FfmpegCapabilities {
+                            has_h264_nvenc: false,
+                            has_h264_qsv: false,
+                            has_h264_amf: false,
+                            ..caps
+                        };
+                        let (mut mf_vbr_args, _) = build_ffmpeg_local_clip_args(
+                            effective_inputs,
+                            clip,
+                            LocalClipBuildOptions {
+                                caps: mf_caps,
+                                probe_info: probe_info.as_ref(),
+                                hardware_accel: None,
+                                force_software_video: false,
+                                force_copy_video: false,
+                                transcode_audio_for_fast_fallback: false,
+                            },
+                        );
+                        if let Some(pos) = mf_vbr_args.iter().position(|a| a == "-rate_control") {
+                            if pos + 3 < mf_vbr_args.len() {
+                                mf_vbr_args[pos + 1] = "u_vbr".to_string();
+                                mf_vbr_args[pos + 2] = "-b:v".to_string();
+                                mf_vbr_args[pos + 3] = "10M".to_string();
+                            }
+                        }
+                        match run_single_ffmpeg_clip_attempt(
+                            app,
+                            store,
+                            task,
+                            SingleClipAttemptParams {
+                                args: mf_vbr_args,
+                                output_path,
+                                clip,
+                                stage_label: mode_label,
+                                stage_start,
+                                stage_end,
+                            },
+                        )
+                        .await
+                        {
+                            Ok(()) => {
+                                return Ok(LocalClipOutcome {
+                                    output_path: output_path.to_path_buf(),
+                                    degraded_to_copy: false,
+                                    calibrated_subtitle_window: None,
+                                });
+                            }
+                            Err(vbr_err) => {
+                                record_hw_encoder_unavailable_if_device_missing("h264_mf", &vbr_err);
+                            }
+                        }
+                    }
                 }
             }
 
@@ -2979,6 +3177,40 @@ mod tests {
         );
         assert!(hdr_mkv_args.contains(&"-c:a".to_string()));
         assert!(hdr_mkv_args.contains(&"copy".to_string()));
+
+        // Windows h264_mf 必须显式带 -hw_encoding 1，防止退化到微软 CPU 软编 MFT
+        let mf_caps = FfmpegCapabilities {
+            has_video_decoders: true,
+            has_h264_mf: true,
+            ..Default::default()
+        };
+        let (mf_args, mf_degraded) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
+            &clip,
+            LocalClipBuildOptions {
+                caps: mf_caps,
+                probe_info: None,
+                hardware_accel: Some("auto"),
+                force_software_video: false,
+                force_copy_video: false,
+                transcode_audio_for_fast_fallback: false,
+            },
+        );
+        assert!(!mf_degraded);
+        assert!(mf_args.contains(&"h264_mf".to_string()));
+        assert!(mf_args.contains(&"-hw_encoding".to_string()));
+        assert!(mf_args.contains(&"1".to_string()));
+
+        // 黑名单仅命中设备/驱动缺失，不误杀超分辨率等单文件错误
+        assert!(is_hw_encoder_device_missing_error("Cannot load nvcuda.dll"));
+        assert!(is_hw_encoder_device_missing_error("No MFT found"));
+        assert!(!is_hw_encoder_device_missing_error("Frame size 7680x4320 exceeds maximum"));
 
         // WebM 容器在精简版 FFmpeg（无 libvpx-vp9）下不回落 H.264，直接降级无损拷贝
         let out_webm = PathBuf::from("/tmp/out.webm");
