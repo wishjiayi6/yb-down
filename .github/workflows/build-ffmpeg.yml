@@ -76,11 +76,19 @@ jobs:
           REQ_VER="${{ inputs.ffmpeg_version }}"
           REQ_VER="$(echo "${REQ_VER}" | tr -d '[:space:]')"
           if [ -z "${REQ_VER}" ] || [ "${REQ_VER}" = "latest" ]; then
-            RESOLVED="$(curl -fsSL https://ffmpeg.org/releases/ \
+            RESOLVED="$(curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors https://ffmpeg.org/releases/ \
               | grep -oE 'ffmpeg-[0-9]+\.[0-9]+(\.[0-9]+)?\.tar\.xz' \
               | sed -E 's/^ffmpeg-//; s/\.tar\.xz$//' \
               | sort -V \
-              | tail -n 1)"
+              | tail -n 1 || true)"
+            if [ -z "${RESOLVED}" ]; then
+              echo "ffmpeg.org 连接受限，改用 GitHub 官方镜像解析最新稳定版..."
+              RESOLVED="$(curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://api.github.com/repos/FFmpeg/FFmpeg/tags?per_page=100" \
+                | grep -oE '"name":\s*"n[0-9]+\.[0-9]+(\.[0-9]+)?"' \
+                | sed -E 's/.*"n([0-9]+\.[0-9]+(\.[0-9]+)?)"/\1/' \
+                | sort -V \
+                | tail -n 1 || true)"
+            fi
           else
             RESOLVED="${REQ_VER#n}"
             RESOLVED="${RESOLVED#v}"
@@ -96,9 +104,14 @@ jobs:
         run: |
           set -euo pipefail
           VER="${{ steps.version.outputs.version }}"
-          curl -fL --retry 3 "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz" -o ffmpeg.tar.xz
           mkdir -p src
-          tar -xf ffmpeg.tar.xz -C src --strip-components=1
+          if curl -fL --retry 5 --retry-delay 5 --retry-all-errors "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz" -o ffmpeg.tar.xz; then
+            tar -xf ffmpeg.tar.xz -C src --strip-components=1
+          else
+            echo "ffmpeg.org 下载失败，自动切换 GitHub 官方镜像下载 n${VER}..."
+            curl -fL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n${VER}.tar.gz" -o ffmpeg.tar.gz
+            tar -xf ffmpeg.tar.gz -C src --strip-components=1
+          fi
 
       - name: Configure & Compile Trimmed FFmpeg (Windows x64)
         run: |
@@ -254,11 +267,19 @@ jobs:
           REQ_VER="${{ inputs.ffmpeg_version }}"
           REQ_VER="$(echo "${REQ_VER}" | tr -d '[:space:]')"
           if [ -z "${REQ_VER}" ] || [ "${REQ_VER}" = "latest" ]; then
-            RESOLVED="$(curl -fsSL https://ffmpeg.org/releases/ \
+            RESOLVED="$(curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors https://ffmpeg.org/releases/ \
               | grep -oE 'ffmpeg-[0-9]+\.[0-9]+(\.[0-9]+)?\.tar\.xz' \
               | sed -E 's/^ffmpeg-//; s/\.tar\.xz$//' \
               | sort -t. -k1,1n -k2,2n -k3,3n \
-              | tail -n 1)"
+              | tail -n 1 || true)"
+            if [ -z "${RESOLVED}" ]; then
+              echo "ffmpeg.org 连接受限，改用 GitHub 官方镜像解析最新稳定版..."
+              RESOLVED="$(curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "https://api.github.com/repos/FFmpeg/FFmpeg/tags?per_page=100" \
+                | grep -oE '"name":\s*"n[0-9]+\.[0-9]+(\.[0-9]+)?"' \
+                | sed -E 's/.*"n([0-9]+\.[0-9]+(\.[0-9]+)?)"/\1/' \
+                | sort -t. -k1,1n -k2,2n -k3,3n \
+                | tail -n 1 || true)"
+            fi
           else
             RESOLVED="${REQ_VER#n}"
             RESOLVED="${RESOLVED#v}"
@@ -380,9 +401,14 @@ jobs:
         run: |
           set -euo pipefail
           VER="${{ steps.version.outputs.version }}"
-          curl -fL --retry 3 "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz" -o ffmpeg.tar.xz
           mkdir -p src
-          tar -xf ffmpeg.tar.xz -C src --strip-components=1
+          if curl -fL --retry 5 --retry-delay 5 --retry-all-errors "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz" -o ffmpeg.tar.xz; then
+            tar -xf ffmpeg.tar.xz -C src --strip-components=1
+          else
+            echo "ffmpeg.org 下载失败，自动切换 GitHub 官方镜像下载 n${VER}..."
+            curl -fL --retry 5 --retry-delay 3 --retry-all-errors "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n${VER}.tar.gz" -o ffmpeg.tar.gz
+            tar -xf ffmpeg.tar.gz -C src --strip-components=1
+          fi
 
       - name: Configure & Compile Trimmed FFmpeg (macOS ${{ matrix.arch }})
         run: |
