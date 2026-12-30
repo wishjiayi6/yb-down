@@ -53,16 +53,21 @@ npm run tauri:dev:mac
 
 ## 打包
 
-Windows：
+Windows（首次或工具缺失时可先运行 `scripts/prepare-windows-tools.ps1` 准备内置工具）：
 
 ```powershell
-npm.cmd run tauri build
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-windows-tools.ps1
+npm.cmd run tauri:build:win:x64
 ```
 
 macOS：
 
 ```bash
-npm run tauri:build:mac
+bash scripts/prepare-macos-tools.sh arm64
+npm run tauri:build:mac:arm64
+
+bash scripts/prepare-macos-tools.sh x64
+npm run tauri:build:mac:x64
 ```
 
 > 若分发未经过 Apple 公证的免费 `.dmg`，macOS 用户首次打开时若提示“已损坏”或“无法验证开发者”，在终端执行以下命令即可正常打开：

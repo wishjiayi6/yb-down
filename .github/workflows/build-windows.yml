@@ -1,0 +1,100 @@
+name: Build Windows (x64)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust dependencies (x64)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: x86_64-pc-windows-msvc
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Prepare Windows tools (x64)
+        shell: pwsh
+        run: ./scripts/prepare-windows-tools.ps1
+
+      - name: Build Tauri Windows bundle (x64)
+        run: npm run tauri:build:win:x64
+
+      - name: Verify Windows bundle (x64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $nsisDir = "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis"
+          $installer = Get-ChildItem -Path $nsisDir -Filter "*.exe" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $installer) {
+            throw "ERROR: Built NSIS installer not found in $nsisDir!"
+          }
+          Write-Host "==> Verifying NSIS installer: $($installer.FullName) ($([math]::Round($installer.Length / 1MB, 2)) MB)"
+
+          $mainBin = "src-tauri/target/x86_64-pc-windows-msvc/release/yb-down.exe"
+          if (-not (Test-Path -LiteralPath $mainBin)) {
+            throw "ERROR: Built main binary not found: $mainBin"
+          }
+
+          $requiredFiles = @(
+            "tools/windows/ffmpeg.exe",
+            "tools/windows/ffprobe.exe",
+            "tools/windows/deno/deno.exe",
+            "tools/windows/yt-dlp/stable/yt-dlp.exe",
+            "tools/windows/yt-dlp/nightly/yt-dlp.exe"
+          )
+          foreach ($file in $requiredFiles) {
+            if (-not (Test-Path -LiteralPath $file)) {
+              throw "ERROR: Missing bundled tool: $file"
+            }
+          }
+          if (-not (Test-Path -LiteralPath "tools/bgutil-ytdlp-pot-provider/server/node_modules")) {
+            throw "ERROR: Missing bgutil-ytdlp-pot-provider node_modules!"
+          }
+
+          Write-Host "==> Running bundled tool smoke tests..."
+          & "tools/windows/ffmpeg.exe" -version | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg.exe smoke test failed" }
+
+          & "tools/windows/ffprobe.exe" -version | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { throw "ffprobe.exe smoke test failed" }
+
+          & "tools/windows/deno/deno.exe" --version | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { throw "deno.exe smoke test failed" }
+
+          & "tools/windows/yt-dlp/stable/yt-dlp.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "yt-dlp stable smoke test failed" }
+
+          & "tools/windows/yt-dlp/nightly/yt-dlp.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "yt-dlp nightly smoke test failed" }
+
+          Write-Host "==> Windows (x64) bundle verification passed!"
+
+      - name: Upload Windows NSIS installer artifact (x64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: yb-down-windows-x64
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          if-no-files-found: error

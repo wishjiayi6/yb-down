@@ -6,6 +6,8 @@
   "scripts": {
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
+    "tauri:build:win": "tauri build -c src-tauri/tauri.windows.x64.conf.json",
+    "tauri:build:win:x64": "tauri build --target x86_64-pc-windows-msvc -c src-tauri/tauri.windows.x64.conf.json",
     "tauri:dev:mac": "tauri dev -c src-tauri/tauri.macos.conf.json",
     "tauri:build:mac": "tauri build -c src-tauri/tauri.macos.conf.json",
     "tauri:build:mac:arm64": "tauri build --target aarch64-apple-darwin -c src-tauri/tauri.macos.arm64.conf.json",
