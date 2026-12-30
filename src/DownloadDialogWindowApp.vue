@@ -103,6 +103,7 @@ provideDownloadDialogHostActions({
   onSubtitleEnabledChange: (_id, value) => emitCurrentDialogAction({ action: "subtitleEnabledChange", value }),
   onSubtitleChange: (_id, value) => emitCurrentDialogAction({ action: "subtitleChange", value }),
   onSubtitleFormatChange: (_id, value) => emitCurrentDialogAction({ action: "subtitleFormatChange", value }),
+  onEmbedSubtitlesModeChange: (_id, value) => emitCurrentDialogAction({ action: "embedSubtitlesModeChange", value }),
   onClipSettingsChange: (_id, value) => emitCurrentDialogAction({ action: "clipSettingsChange", value }),
   onCollectionSelectAllChange: (_id, event) => handleCollectionSelectAllChange(event),
   onCollectionEntryChange: (_id, event, url) => handleCollectionEntryChange(event, url),

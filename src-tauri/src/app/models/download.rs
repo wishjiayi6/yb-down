@@ -176,6 +176,9 @@ pub(in crate::app) struct DownloadRequest {
     pub(in crate::app) selected_subtitles: Option<Vec<String>>,
     /// 字幕输出格式（如 "srt", "vtt", "ass"）
     pub(in crate::app) subtitle_format: Option<String>,
+    /// 视频与字幕自动合并策略（"off" 关闭 | "keep" 合并并保留外挂字幕 | "delete" 合并后清理外挂字幕）
+    #[serde(default)]
+    pub(in crate::app) embed_subtitles_mode: Option<String>,
     /// 音频质量选择（如 "best", "128k"）
     pub(in crate::app) audio_quality: Option<String>,
     /// 视频编码选择（如 "h264", "h265", "av1"）
@@ -378,6 +381,9 @@ pub(in crate::app) struct DownloadTask {
     /// 字幕输出格式
     #[serde(default)]
     pub(in crate::app) subtitle_format: Option<String>,
+    /// 视频与字幕自动合并策略（"off" | "keep" | "delete"）
+    #[serde(default)]
+    pub(in crate::app) embed_subtitles_mode: Option<String>,
     /// 是否下载弹幕
     pub(in crate::app) download_danmaku: bool,
     /// 是否下载缩略图

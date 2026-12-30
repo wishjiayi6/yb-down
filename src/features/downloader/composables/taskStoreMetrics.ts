@@ -332,7 +332,10 @@ export function isExplicitResumeStatusTransition(status?: string, message?: stri
 
 export function shouldResumeElapsedLocally(status?: string, message?: string) {
   const normalizedMessage = normalizeProgressMessageValue(message)?.trim();
-  return status === "running" && isRuntimeSpeedLimitRestartMessage(normalizedMessage);
+  return status === "running" && (
+    isRuntimeSpeedLimitRestartMessage(normalizedMessage)
+    || normalizedMessage === "正在继续剪辑..."
+  );
 }
 
 /**

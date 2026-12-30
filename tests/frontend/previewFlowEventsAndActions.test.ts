@@ -78,6 +78,7 @@ function makeDialog(overrides: Partial<DownloadDialogItem> = {}): DownloadDialog
     thumbnailFormat: "jpg",
     selectedSubtitles: [],
     subtitleFormat: "srt",
+    embedSubtitlesMode: "off",
     clipEnabled: false,
     clipStart: null,
     clipEnd: null,

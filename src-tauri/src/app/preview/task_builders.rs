@@ -175,6 +175,7 @@ pub(in crate::app) fn build_task_from_video_info(
         media_mode: "av".to_string(),
         selected_subtitles: None,
         subtitle_format: None,
+        embed_subtitles_mode: None,
         download_danmaku: false,
         download_thumbnail: false,
         download_subtitles: false,
@@ -266,6 +267,7 @@ pub(in crate::app) fn build_task_from_preview(
         media_mode: "av".to_string(),
         selected_subtitles: None,
         subtitle_format: None,
+        embed_subtitles_mode: None,
         download_danmaku: false,
         download_thumbnail: false,
         download_subtitles: false,
@@ -344,6 +346,7 @@ pub(in crate::app) fn build_task_from_entry(
         media_mode: "av".to_string(),
         selected_subtitles: None,
         subtitle_format: None,
+        embed_subtitles_mode: None,
         download_danmaku: false,
         download_thumbnail: false,
         download_subtitles: false,
@@ -422,6 +425,7 @@ pub(in crate::app) fn build_task_from_selected_entry(
         media_mode: "av".to_string(),
         selected_subtitles: None,
         subtitle_format: None,
+        embed_subtitles_mode: None,
         download_danmaku: false,
         download_thumbnail: false,
         download_subtitles: false,
@@ -496,6 +500,7 @@ pub(in crate::app) fn with_task_preferences(
     task.media_mode = request.media_mode.clone();
     task.selected_subtitles = request.selected_subtitles.clone();
     task.subtitle_format = request.subtitle_format.clone();
+    task.embed_subtitles_mode = request.embed_subtitles_mode.clone();
     task.selected_audio_track = request.selected_audio_track.clone();
     task.download_danmaku = request.download_danmaku;
     task.download_thumbnail = request.download_thumbnail;
@@ -627,6 +632,7 @@ pub(in crate::app) async fn hydrate_download_task(
         selected_thumbnail_format: request.selected_thumbnail_format.clone(),
         selected_subtitles: request.selected_subtitles.clone(),
         subtitle_format: request.subtitle_format.clone(),
+        embed_subtitles_mode: request.embed_subtitles_mode.clone(),
         audio_quality: request.audio_quality.clone(),
         codec: request.codec.clone(),
         audio_codec: request.audio_codec.clone(),
@@ -758,6 +764,7 @@ pub(in crate::app) async fn hydrate_download_task(
         media_mode: task.media_mode.clone(),
         selected_subtitles: task.selected_subtitles.clone(),
         subtitle_format: task.subtitle_format.clone(),
+        embed_subtitles_mode: task.embed_subtitles_mode.clone(),
         download_danmaku: task.download_danmaku,
         download_thumbnail: task.download_thumbnail,
         download_subtitles: task.download_subtitles,

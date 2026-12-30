@@ -119,6 +119,10 @@ pub(super) struct ProcessRegistry {
     pub(super) download_stop_guards: Arc<AsyncMutex<HashMap<String, Arc<AsyncMutex<Child>>>>>,
     pub(super) direct_download_cancellations:
         Arc<AsyncMutex<HashMap<String, tokio_util::sync::CancellationToken>>>,
+    /// 当前正在执行可挂起本地 FFmpeg 剪辑的任务 ID 集合。
+    pub(super) suspendable_ffmpeg_tasks: Arc<AsyncMutex<HashSet<String>>>,
+    /// 已通过系统级挂起（Windows NtSuspendProcess / Unix SIGSTOP）暂停的 FFmpeg 进程 PID 映射。
+    pub(super) suspended_ffmpeg_pids: Arc<AsyncMutex<HashMap<String, u32>>>,
     pub(super) control_actions: Arc<AsyncMutex<HashMap<String, String>>>,
 }
 
@@ -130,6 +134,8 @@ impl Default for ProcessRegistry {
             preview_processes: Arc::new(AsyncMutex::new(HashMap::new())),
             download_stop_guards: Arc::new(AsyncMutex::new(HashMap::new())),
             direct_download_cancellations: Arc::new(AsyncMutex::new(HashMap::new())),
+            suspendable_ffmpeg_tasks: Arc::new(AsyncMutex::new(HashSet::new())),
+            suspended_ffmpeg_pids: Arc::new(AsyncMutex::new(HashMap::new())),
             control_actions: Arc::new(AsyncMutex::new(HashMap::new())),
         }
     }

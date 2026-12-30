@@ -186,7 +186,7 @@ pub(super) fn now_string() -> String {
 ///
 /// 使用 `SystemTime::now()` 获取当前时间，计算与 `UNIX_EPOCH` 的差值，
 /// 返回差值的秒数部分。如果系统时间早于 Unix 纪元（极端情况）则返回 0。
-pub(super) fn now_seconds() -> u64 {
+pub(in crate::app) fn now_seconds() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     SystemTime::now()

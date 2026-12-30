@@ -22,6 +22,8 @@ export type DefaultSubtitlePreset =
   | "live_chat-json3";
 export type BiliSubtitlePreset = "ai_zh";
 export type SubtitleFormat = "srt" | "vtt" | "original";
+
+export type EmbedSubtitlesMode = "off" | "keep" | "delete";
 export type ClipMode = "precise" | "fast";
 export type ClipSubtitleDanmakuMode = "skip" | "full" | "clip";
 
@@ -316,6 +318,7 @@ export interface DownloadTask {
   selectedThumbnailFormat?: string;
   selectedSubtitles?: string[];
   subtitleFormat?: SubtitleFormat;
+  embedSubtitlesMode?: EmbedSubtitlesMode;
   downloadDanmaku?: boolean;
   downloadThumbnail?: boolean;
   downloadSubtitles?: boolean;
@@ -539,6 +542,7 @@ export interface DownloadDialogItem {
   thumbnailFormat: string;
   selectedSubtitles: string[];
   subtitleFormat: SubtitleFormat;
+  embedSubtitlesMode: EmbedSubtitlesMode;
   clipEnabled: boolean;
   clipStart: number | null;
   clipEnd: number | null;
@@ -566,6 +570,7 @@ export type DownloadDialogWindowAction =
   | "subtitleEnabledChange"
   | "subtitleChange"
   | "subtitleFormatChange"
+  | "embedSubtitlesModeChange"
   | "clipSettingsChange"
   | "collectionSelectAllChange"
   | "collectionEntryChange"
@@ -588,6 +593,7 @@ export type DownloadDialogWindowPayload =
   | { id: string; action: "subtitleEnabledChange"; value: boolean }
   | { id: string; action: "subtitleChange"; value: string }
   | { id: string; action: "subtitleFormatChange"; value: SubtitleFormat }
+  | { id: string; action: "embedSubtitlesModeChange"; value: EmbedSubtitlesMode }
   | { id: string; action: "clipSettingsChange"; value: ClipSettingsUpdate }
   | { id: string; action: "collectionSelectAllChange"; value: boolean }
   | { id: string; action: "collectionEntryChange"; entryKey: string; checked: boolean }

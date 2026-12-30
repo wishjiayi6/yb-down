@@ -71,6 +71,7 @@ const {
   thumbnailFormat,
   selectedSubtitles,
   subtitleFormat,
+  embedSubtitlesMode,
   clipEnabled,
   clipStart,
   clipEnd,
@@ -102,6 +103,7 @@ const {
   onSubtitleEnabledChange,
   onSubtitleChange,
   onSubtitleFormatChange,
+  onEmbedSubtitlesModeChange,
   onClipSettingsChange,
   onCollectionSelectAllChange,
   onCollectionEntryChange,
@@ -132,6 +134,7 @@ const {
   "thumbnailFormat",
   "selectedSubtitles",
   "subtitleFormat",
+  "embedSubtitlesMode",
   "clipEnabled",
   "clipStart",
   "clipEnd",
@@ -163,6 +166,7 @@ const {
   "onSubtitleEnabledChange",
   "onSubtitleChange",
   "onSubtitleFormatChange",
+  "onEmbedSubtitlesModeChange",
   "onClipSettingsChange",
   "onCollectionSelectAllChange",
   "onCollectionEntryChange",
@@ -578,10 +582,13 @@ const selectedSubtitleSummary = computed(() => {
   }
   const formatLabel = subtitleFormatOptions.find((opt) => opt.value === props.subtitleFormat)?.label
     || props.subtitleFormat.toUpperCase();
+  const embedSuffix = props.mediaMode !== "audio" && props.embedSubtitlesMode !== "off"
+    ? " · 内嵌"
+    : "";
   if (props.selectedSubtitles.length > 1) {
-    return `(${props.selectedSubtitles.length} · ${formatLabel})`;
+    return `(${props.selectedSubtitles.length} · ${formatLabel}${embedSuffix})`;
   }
-  return `(${formatLabel})`;
+  return `(${formatLabel}${embedSuffix})`;
 });
 const selectedSubtitleTooltip = computed(() => {
   if (!subtitleEnabled.value) {
@@ -1158,12 +1165,15 @@ watch(
       :is-custom-dark-theme="isCustomDarkTheme"
       :is-bilibili-source="isBilibiliSource"
       :is-preview-options-loading="isPreviewOptionsLoading"
+      :show-embed-subtitles-option="mediaMode !== 'audio'"
       :subtitle-format="subtitleFormat"
       :subtitle-format-options="subtitleFormatOptions"
+      :embed-subtitles-mode="embedSubtitlesMode"
       :subtitle-modal-options="subtitleModalOptions"
       :selected-subtitles="selectedSubtitles"
       :on-close="closeSubtitleModal"
       :on-subtitle-format-change="onSubtitleFormatChange"
+      :on-embed-subtitles-mode-change="onEmbedSubtitlesModeChange"
       :on-subtitle-selection="handleSubtitleSelection"
   />
   <DownloadDialogClipModal

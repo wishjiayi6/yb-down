@@ -1,13 +1,17 @@
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use serde::Deserialize;
 use tokio::fs as tokio_fs;
 
 use super::append_yt_dlp_cookie_args;
+use super::clip::{replace_file_safely_async, TempFilesGuard};
 use super::danmaku::is_bilibili_danmaku_file_name;
-use super::post_assets::{matches_task_output_file_name, task_output_title_stem};
+use super::post_assets::{
+    is_download_sidecar_file_name, matches_task_output_file_name, task_output_title_stem,
+};
+use super::runner_helpers::append_bili_merge_debug_log;
 use crate::app::auth::resolve_bili_cookie_header_async;
 use crate::app::models::{DownloadRequest, DownloadTask, SubtitleTrack};
 use crate::app::preview::{
@@ -15,7 +19,8 @@ use crate::app::preview::{
 };
 use crate::app::runtime::{
     append_proxy_args, build_output_template, configure_background_command,
-    configure_bilibili_http_client_builder, configure_yt_dlp_command, resolve_yt_dlp_command,
+    configure_bilibili_http_client_builder, configure_yt_dlp_command, resolve_ffmpeg_command,
+    resolve_yt_dlp_command,
 };
 use crate::app::BILI_USER_AGENT;
 /// 用于表示 `BiliSubtitleFile` 的数据结构。#[derive(Debug, Deserialize)]
@@ -218,9 +223,10 @@ fn resolve_selected_bilibili_subtitle_tracks<'a>(
         }
     };
 
-    if selected_subtitles
-        .iter()
-        .any(|value| value == "__default__")
+    if selected_subtitles.is_empty()
+        || selected_subtitles
+            .iter()
+            .any(|value| value == "__default__")
     {
         if let Some(track) = resolve_default_bilibili_subtitle_track(subtitles, automatic_captions)
         {
@@ -229,18 +235,45 @@ fn resolve_selected_bilibili_subtitle_tracks<'a>(
     }
 
     for value in selected_subtitles {
+        if value == "__default__" {
+            continue;
+        }
         if let Some(language) = value.strip_prefix("manual:") {
             if let Some((resolved_language, track)) =
                 find_bilibili_subtitle_track(subtitles, language)
             {
                 push_track(resolved_language.to_string(), false, track);
+            } else if let Some((resolved_language, track)) =
+                find_bilibili_subtitle_track(automatic_captions, language)
+            {
+                push_track(resolved_language.to_string(), true, track);
             }
         } else if let Some(language) = value.strip_prefix("auto:") {
             if let Some((resolved_language, track)) =
                 find_bilibili_subtitle_track(automatic_captions, language)
             {
                 push_track(resolved_language.to_string(), true, track);
+            } else if let Some((resolved_language, track)) =
+                find_bilibili_subtitle_track(subtitles, language)
+            {
+                push_track(resolved_language.to_string(), false, track);
             }
+        } else if let Some((resolved_language, track)) =
+            find_bilibili_subtitle_track(subtitles, &value)
+        {
+            push_track(resolved_language.to_string(), false, track);
+        } else if let Some((resolved_language, track)) =
+            find_bilibili_subtitle_track(automatic_captions, &value)
+        {
+            push_track(resolved_language.to_string(), true, track);
+        }
+    }
+
+    drop(push_track);
+    if resolved.is_empty() {
+        if let Some(track) = resolve_default_bilibili_subtitle_track(subtitles, automatic_captions)
+        {
+            resolved.push(track);
         }
     }
 
@@ -647,25 +680,13 @@ pub(super) async fn try_download_bilibili_danmaku_with_yt_dlp_async(
     Ok(has_existing_downloaded_danmaku_files_async(task).await)
 }
 
-/// 在下载完成后补齐字幕文件；优先走 yt-dlp，失败时对 B 站回退到官方接口。
-pub(super) async fn ensure_subtitles_downloaded(
+/// 通过 B 站官方接口直接下载字幕并按目标格式转换落盘。
+async fn try_download_bilibili_subtitles_official_async(
     task: &DownloadTask,
     request: &DownloadRequest,
 ) -> Result<(), String> {
-    if !request.download_subtitles || has_existing_downloaded_subtitle_files_async(task).await {
-        return Ok(());
-    }
-
-    if try_download_subtitles_with_yt_dlp_async(task, request).await? {
-        return Ok(());
-    }
-
-    if !is_bilibili_url(&request.url) {
-        return Ok(());
-    }
-
     let Some(video_info) = fetch_bilibili_video_info_official_async(request).await? else {
-        return Ok(());
+        return Err("未获取到 B 站视频字幕信息".to_string());
     };
     let subtitles = video_info.subtitles.as_ref().cloned().unwrap_or_default();
     let automatic_captions = video_info
@@ -766,6 +787,387 @@ pub(super) async fn ensure_subtitles_downloaded(
     Ok(())
 }
 
+/// 在下载完成后补齐字幕文件：
+/// - B 站优先直连官方接口（复用应用内登录态与 WBI 签名，避免 yt-dlp 缺少登录态或 WARNING 提前中断），失败后再回退 yt-dlp；
+/// - 非 B 站站点走 yt-dlp 补下载。
+pub(super) async fn ensure_subtitles_downloaded(
+    task: &DownloadTask,
+    request: &DownloadRequest,
+) -> Result<(), String> {
+    if !request.download_subtitles || has_existing_downloaded_subtitle_files_async(task).await {
+        return Ok(());
+    }
+
+    if is_bilibili_url(&request.url) {
+        match try_download_bilibili_subtitles_official_async(task, request).await {
+            Ok(()) => return Ok(()),
+            Err(official_err) => {
+                match try_download_subtitles_with_yt_dlp_async(task, request).await {
+                    Ok(true) => return Ok(()),
+                    Ok(false) => return Err(official_err),
+                    Err(_) => return Err(official_err),
+                }
+            }
+        }
+    }
+
+    let _ = try_download_subtitles_with_yt_dlp_async(task, request).await?;
+    Ok(())
+}
+
+/// 规范化字幕自动内嵌策略：仅支持 `"keep"`（内嵌并保留外挂字幕）、`"delete"`（内嵌后清理外挂字幕）与 `"off"`（默认关闭）。
+pub(super) fn normalize_embed_subtitles_mode(value: Option<&str>) -> &'static str {
+    match value
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("keep") => "keep",
+        Some("delete") => "delete",
+        _ => "off",
+    }
+}
+
+/// 根据字幕文件名推导 ISO 639-2 语言代码与轨道显示名称，方便播放器字幕菜单识别。
+fn resolve_subtitle_language_meta(file_name: &str, stem: &str) -> (Option<&'static str>, Option<String>) {
+    let trimmed_ext = Path::new(file_name)
+        .file_stem()
+        .and_then(|v| v.to_str())
+        .unwrap_or(file_name);
+    let suffix = trimmed_ext
+        .strip_prefix(stem)
+        .unwrap_or(trimmed_ext)
+        .trim_start_matches('.');
+    let lower = suffix.to_ascii_lowercase();
+    let is_auto = lower.ends_with(".auto") || lower.contains("ai-zh") || lower.contains("ai_zh");
+    let base = lower
+        .strip_suffix(".auto")
+        .unwrap_or(&lower)
+        .trim();
+
+    let (iso, label) = if base.starts_with("zh-tw") || base.starts_with("zh_tw") || base.starts_with("zh-hk") || base.starts_with("zh_hk") || base.starts_with("zh-hant") {
+        (Some("chi"), Some("繁體中文"))
+    } else if base.starts_with("zh") || base == "ai-zh" || base == "ai_zh" {
+        (Some("chi"), Some("简体中文"))
+    } else if base.starts_with("en") {
+        (Some("eng"), Some("English"))
+    } else if base.starts_with("ja") || base.starts_with("jp") {
+        (Some("jpn"), Some("日本語"))
+    } else if base.starts_with("ko") {
+        (Some("kor"), Some("한국어"))
+    } else if base.starts_with("fr") {
+        (Some("fra"), Some("Français"))
+    } else if base.starts_with("de") {
+        (Some("deu"), Some("Deutsch"))
+    } else if base.starts_with("es") {
+        (Some("spa"), Some("Español"))
+    } else if base.starts_with("ru") {
+        (Some("rus"), Some("Русский"))
+    } else if base.starts_with("pt") {
+        (Some("por"), Some("Português"))
+    } else if base.starts_with("it") {
+        (Some("ita"), Some("Italiano"))
+    } else if base.starts_with("ar") {
+        (Some("ara"), Some("العربية"))
+    } else if base.starts_with("vi") {
+        (Some("vie"), Some("Tiếng Việt"))
+    } else if base.starts_with("th") {
+        (Some("tha"), Some("ไทย"))
+    } else if !base.is_empty() {
+        (None, Some(base))
+    } else {
+        (None, None)
+    };
+
+    let title = label.map(|text| {
+        if is_auto {
+            format!("{text} (AI)")
+        } else {
+            text.to_string()
+        }
+    });
+    (iso, title)
+}
+
+/// 构建 FFmpeg 软字幕内嵌封装参数（视频/音频零重编码流拷贝）。
+pub(super) fn build_ffmpeg_embed_subtitles_args(
+    video_path: &Path,
+    subtitle_paths: &[PathBuf],
+    output_path: &Path,
+    stem: &str,
+) -> Result<Vec<String>, String> {
+    if subtitle_paths.is_empty() {
+        return Err("没有可内嵌的字幕文件".to_string());
+    }
+    let ext = video_path
+        .extension()
+        .and_then(|v| v.to_str())
+        .map(|v| v.to_ascii_lowercase())
+        .unwrap_or_default();
+    let sub_codec = match ext.as_str() {
+        "mp4" | "mov" | "m4v" => "mov_text",
+        "mkv" => "copy",
+        "webm" => "webvtt",
+        _ => return Err(format!("当前视频容器 (.{ext}) 不支持自动内嵌软字幕")),
+    };
+
+    let mut args = vec![
+        "-y".to_string(),
+        "-hide_banner".to_string(),
+        "-loglevel".to_string(),
+        "error".to_string(),
+        "-i".to_string(),
+        video_path.to_string_lossy().to_string(),
+    ];
+    for sub_path in subtitle_paths {
+        args.push("-i".to_string());
+        args.push(sub_path.to_string_lossy().to_string());
+    }
+
+    // 保留原视频全部视频轨、音频轨与已有字幕轨，再依次映射新字幕轨
+    args.extend([
+        "-map".to_string(),
+        "0:v?".to_string(),
+        "-map".to_string(),
+        "0:a?".to_string(),
+        "-map".to_string(),
+        "0:s?".to_string(),
+    ]);
+    for idx in 0..subtitle_paths.len() {
+        args.push("-map".to_string());
+        args.push(format!("{}:0", idx + 1));
+    }
+
+    args.extend([
+        "-c:v".to_string(),
+        "copy".to_string(),
+        "-c:a".to_string(),
+        "copy".to_string(),
+        "-c:s".to_string(),
+        sub_codec.to_string(),
+        "-disposition:s:0".to_string(),
+        "default".to_string(),
+    ]);
+
+    for (idx, sub_path) in subtitle_paths.iter().enumerate() {
+        let name = sub_path
+            .file_name()
+            .map(|v| v.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let (iso, title) = resolve_subtitle_language_meta(&name, stem);
+        if let Some(lang) = iso {
+            args.push(format!("-metadata:s:s:{idx}"));
+            args.push(format!("language={lang}"));
+        }
+        if let Some(title_text) = title {
+            args.push(format!("-metadata:s:s:{idx}"));
+            args.push(format!("title={title_text}"));
+        }
+    }
+
+    if matches!(ext.as_str(), "mp4" | "mov" | "m4v") {
+        args.extend(["-movflags".to_string(), "+faststart".to_string()]);
+    }
+
+    args.push(output_path.to_string_lossy().to_string());
+    Ok(args)
+}
+
+const FFMPEG_EMBED_SUBTITLES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// 将输出目录中已下载（并完成时间片裁剪）的字幕文件无损软封装进成品视频中。
+/// 失败时保留原视频与外挂字幕并返回友好错误文案，绝不破坏成品视频。
+pub(super) async fn embed_downloaded_subtitles_into_video_async(
+    task: &DownloadTask,
+    request: &DownloadRequest,
+) -> Result<(), String> {
+    let mode = normalize_embed_subtitles_mode(request.embed_subtitles_mode.as_deref());
+    append_bili_merge_debug_log(
+        task,
+        format!(
+            "[embed_subtitles] enter mode={mode} raw={:?} media_mode={} download_subtitles={} output_dir={}",
+            request.embed_subtitles_mode, request.media_mode, request.download_subtitles, task.output_dir
+        ),
+    );
+    if mode == "off" || request.media_mode == "audio" || !request.download_subtitles {
+        return Ok(());
+    }
+
+    let mut entries = tokio_fs::read_dir(&task.output_dir)
+        .await
+        .map_err(|err| format!("读取下载目录失败: {err}"))?;
+
+    let mut video_candidate: Option<(std::time::SystemTime, PathBuf)> = None;
+    let mut direct_subs: Vec<PathBuf> = Vec::new();
+    let mut json_subs: Vec<PathBuf> = Vec::new();
+
+    while let Some(entry) = entries
+        .next_entry()
+        .await
+        .map_err(|err| format!("读取下载目录失败: {err}"))?
+    {
+        let Ok(ft) = entry.file_type().await else {
+            continue;
+        };
+        if !ft.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let Some(name) = path.file_name().map(|v| v.to_string_lossy().to_string()) else {
+            continue;
+        };
+        if !matches_task_output_file_name(task, &name) {
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+        if lower.ends_with(".info.json") || lower.ends_with(".chunks.json") {
+            continue;
+        }
+        if lower.ends_with(".srt")
+            || lower.ends_with(".vtt")
+            || lower.ends_with(".ass")
+            || lower.ends_with(".ssa")
+        {
+            direct_subs.push(path);
+        } else if lower.ends_with(".json") || lower.ends_with(".bcc") {
+            json_subs.push(path);
+        } else if !is_download_sidecar_file_name(&name)
+            && (lower.ends_with(".mp4")
+                || lower.ends_with(".mkv")
+                || lower.ends_with(".mov")
+                || lower.ends_with(".webm")
+                || lower.ends_with(".m4v"))
+        {
+            if let Ok(modified) = entry.metadata().await.and_then(|m| m.modified()) {
+                match &video_candidate {
+                    Some((cur, _)) if *cur >= modified => {}
+                    _ => video_candidate = Some((modified, path)),
+                }
+            }
+        }
+    }
+
+    let Some((_, video_path)) = video_candidate else {
+        append_bili_merge_debug_log(
+            task,
+            format!(
+                "[embed_subtitles] skip: no matching video found in {} (title_stem={:?}, direct_subs={}, json_subs={})",
+                task.output_dir,
+                task_output_title_stem(task),
+                direct_subs.len(),
+                json_subs.len()
+            ),
+        );
+        return Ok(());
+    };
+
+    let mut temp_guard = TempFilesGuard::new();
+    let mut source_subtitles_to_delete: Vec<PathBuf> = Vec::new();
+    let mut embed_inputs: Vec<PathBuf> = Vec::new();
+
+    if !direct_subs.is_empty() {
+        direct_subs.sort();
+        source_subtitles_to_delete.extend(direct_subs.iter().cloned());
+        embed_inputs.extend(direct_subs);
+    } else if !json_subs.is_empty() {
+        // 用户选了 B 站原始 JSON 字幕时，自动转换为临时 SRT 后再封装
+        json_subs.sort();
+        for json_path in json_subs {
+            if let Ok(text) = tokio_fs::read_to_string(&json_path).await {
+                if let Ok(srt_text) = convert_bili_subtitle_json_to_srt(&text) {
+                    let temp_srt = json_path.with_extension("embed_tmp.srt");
+                    if tokio_fs::write(&temp_srt, srt_text).await.is_ok() {
+                        temp_guard.track(&temp_srt);
+                        embed_inputs.push(temp_srt);
+                        source_subtitles_to_delete.push(json_path);
+                    }
+                }
+            }
+        }
+    }
+
+    if embed_inputs.is_empty() {
+        append_bili_merge_debug_log(
+            task,
+            format!(
+                "[embed_subtitles] skip: no matching subtitle files for video={} (title_stem={:?})",
+                video_path.display(),
+                task_output_title_stem(task)
+            ),
+        );
+        return Ok(());
+    }
+
+    let video_ext = video_path
+        .extension()
+        .and_then(|v| v.to_str())
+        .unwrap_or("mp4");
+    let video_stem = video_path
+        .file_stem()
+        .and_then(|v| v.to_str())
+        .unwrap_or("video");
+    let temp_output = video_path.with_file_name(format!("{video_stem}.sub_embed_tmp.{video_ext}"));
+    temp_guard.track(&temp_output);
+
+    let title_stem = task_output_title_stem(task).unwrap_or_else(|| video_stem.to_string());
+    let args = build_ffmpeg_embed_subtitles_args(&video_path, &embed_inputs, &temp_output, &title_stem)?;
+    append_bili_merge_debug_log(
+        task,
+        format!(
+            "[embed_subtitles] running ffmpeg video={} subs={:?} args={:?}",
+            video_path.display(),
+            embed_inputs,
+            args
+        ),
+    );
+
+    let mut std_cmd = Command::new(resolve_ffmpeg_command());
+    configure_background_command(&mut std_cmd);
+    std_cmd
+        .args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+
+    let output = tokio::time::timeout(
+        FFMPEG_EMBED_SUBTITLES_TIMEOUT,
+        tokio::process::Command::from(std_cmd)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "字幕内嵌封装超时（120秒），已保留原视频与外挂字幕".to_string())?
+    .map_err(|err| format!("启动 ffmpeg 内嵌字幕失败: {err}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        append_bili_merge_debug_log(
+            task,
+            format!(
+                "[embed_subtitles] ffmpeg failed code={:?} stderr={stderr}",
+                output.status.code()
+            ),
+        );
+        return Err(if stderr.is_empty() {
+            format!("字幕内嵌封装失败（退出码 {:?}）", output.status.code())
+        } else {
+            format!("字幕内嵌封装失败: {stderr}")
+        });
+    }
+
+    replace_file_safely_async(&temp_output, &video_path, None).await?;
+    if mode == "delete" {
+        for sub_path in source_subtitles_to_delete {
+            let _ = tokio_fs::remove_file(sub_path).await;
+        }
+    }
+    append_bili_merge_debug_log(
+        task,
+        format!("[embed_subtitles] success video={} mode={mode}", video_path.display()),
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -818,6 +1220,50 @@ mod tests {
 
         assert!(convert_bili_subtitle_json_to_srt(r#"{"body":[]}"#).is_err());
         assert!(convert_bili_subtitle_json_to_vtt("not-json").is_err());
+    }
+
+    #[test]
+    fn embed_subtitles_mode_and_ffmpeg_args_work_across_containers() {
+        assert_eq!(normalize_embed_subtitles_mode(None), "off");
+        assert_eq!(normalize_embed_subtitles_mode(Some("keep")), "keep");
+        assert_eq!(normalize_embed_subtitles_mode(Some("DELETE")), "delete");
+        assert_eq!(normalize_embed_subtitles_mode(Some("other")), "off");
+
+        let subs = vec![
+            PathBuf::from("/tmp/Demo.zh-CN.srt"),
+            PathBuf::from("/tmp/Demo.en.auto.srt"),
+        ];
+        let mp4_args = build_ffmpeg_embed_subtitles_args(
+            Path::new("/tmp/Demo.mp4"),
+            &subs,
+            Path::new("/tmp/Demo.sub_embed_tmp.mp4"),
+            "Demo",
+        )
+        .expect("mp4 args");
+        assert!(mp4_args.contains(&"mov_text".to_string()));
+        assert!(mp4_args.contains(&"language=chi".to_string()));
+        assert!(mp4_args.contains(&"language=eng".to_string()));
+        assert!(mp4_args.contains(&"title=English (AI)".to_string()));
+        assert!(mp4_args.contains(&"+faststart".to_string()));
+
+        let mkv_args = build_ffmpeg_embed_subtitles_args(
+            Path::new("/tmp/Demo.mkv"),
+            &subs,
+            Path::new("/tmp/Demo.sub_embed_tmp.mkv"),
+            "Demo",
+        )
+        .expect("mkv args");
+        assert!(mkv_args.windows(2).any(|w| w[0] == "-c:s" && w[1] == "copy"));
+        assert!(!mkv_args.contains(&"+faststart".to_string()));
+
+        let webm_args = build_ffmpeg_embed_subtitles_args(
+            Path::new("/tmp/Demo.webm"),
+            &subs,
+            Path::new("/tmp/Demo.sub_embed_tmp.webm"),
+            "Demo",
+        )
+        .expect("webm args");
+        assert!(webm_args.contains(&"webvtt".to_string()));
     }
 
     #[test]

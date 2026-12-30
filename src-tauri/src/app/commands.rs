@@ -5,8 +5,9 @@ use crate::app::models::{DownloadRequest, DownloadTask, ProgressPayload};
 use crate::app::runtime::{
     compute_task_download_elapsed_seconds, compute_task_elapsed_seconds,
     compute_task_video_download_elapsed_seconds, delete_task_record_from_db_async,
-    history_db_write_lock, kill_process_by_pid, now_string, prepend_task_record_to_db_async,
-    save_history_async, update_history_metadata_async, update_history_status_async,
+    history_db_write_lock, kill_process_by_pid, now_seconds, now_string,
+    prepend_task_record_to_db_async, resume_process_by_pid, save_history_async,
+    suspend_process_by_pid, update_history_metadata_async, update_history_status_async,
     TASK_SCOPE_HISTORY,
 };
 use crate::app::state::DownloadStore;
@@ -101,6 +102,7 @@ async fn enrich_bilibili_request_metadata_async(
                 selected_thumbnail_format: request.selected_thumbnail_format.clone(),
                 selected_subtitles: request.selected_subtitles.clone(),
                 subtitle_format: request.subtitle_format.clone(),
+                embed_subtitles_mode: request.embed_subtitles_mode.clone(),
                 audio_quality: request.audio_quality.clone(),
                 codec: request.codec.clone(),
                 audio_codec: request.audio_codec.clone(),
@@ -263,6 +265,15 @@ pub(super) async fn cancel_download(
         .await?
         .or_else(|| child.try_lock().ok().and_then(|guard| guard.id()))
         .ok_or_else(|| "未找到正在运行的任务 PID".to_string())?;
+    if let Some(suspended_pid) = state
+        .proc_registry
+        .suspended_ffmpeg_pids
+        .lock()
+        .await
+        .remove(&id)
+    {
+        let _ = resume_process_by_pid(suspended_pid).await;
+    }
     kill_process_by_pid(pid)
         .await
         .map_err(|err| format!("取消任务失败: {err}"))
@@ -415,6 +426,33 @@ pub(super) async fn pause_download(
         .await?
         .or_else(|| child.try_lock().ok().and_then(|guard| guard.id()))
         .ok_or_else(|| "未找到正在运行的任务 PID".to_string())?;
+
+    // 本地 FFmpeg 剪辑进程支持系统级挂起（Windows NtSuspendProcess / macOS SIGSTOP），
+    // 暂停后点击继续可无缝续压，无需从 0% 重新转码。
+    let is_suspendable_ffmpeg = state
+        .proc_registry
+        .suspendable_ffmpeg_tasks
+        .lock()
+        .await
+        .contains(&id);
+    if is_suspendable_ffmpeg {
+        state
+            .proc_registry
+            .suspended_ffmpeg_pids
+            .lock()
+            .await
+            .insert(id.clone(), pid);
+        if suspend_process_by_pid(pid).await.is_ok() {
+            return Ok(());
+        }
+        state
+            .proc_registry
+            .suspended_ffmpeg_pids
+            .lock()
+            .await
+            .remove(&id);
+    }
+
     kill_process_by_pid(pid)
         .await
         .map_err(|err| format!("暂停任务失败: {err}"))?;
@@ -483,6 +521,87 @@ pub(super) async fn resume_download(
 
     if task.status != "paused" && task.status != "failed" && task.status != "cancelled" {
         return Err("只有已暂停、已失败或已取消的任务才能继续下载".to_string());
+    }
+
+    // 若该任务是处于系统级挂起状态的 FFmpeg 剪辑进程，直接解冻恢复无缝续压
+    let suspended_pid = state
+        .proc_registry
+        .suspended_ffmpeg_pids
+        .lock()
+        .await
+        .remove(&id);
+    if let Some(pid) = suspended_pid {
+        clear_control_action(state.inner(), &id).await?;
+        if resume_process_by_pid(pid).await.is_ok() {
+            let resumed_elapsed_seconds = current_history_elapsed_seconds(state.inner(), &id)
+                .await
+                .unwrap_or(task.elapsed_seconds);
+            let resumed_started_at = Some(now_seconds());
+            update_history_status_async(
+                state.inner(),
+                &id,
+                "running",
+                Some("正在继续剪辑...".to_string()),
+                None,
+                Some(resumed_elapsed_seconds),
+                None,
+            )
+            .await?;
+            // 恢复挂起的 FFmpeg 时重新打上 started_at，确保耗时从暂停值继续累计
+            {
+                let mut history = state.tasks.history.lock().await;
+                if let Some(item) = history.iter_mut().find(|item| item.id == id) {
+                    item.started_at = resumed_started_at;
+                    item.elapsed_seconds = resumed_elapsed_seconds;
+                }
+            }
+            {
+                let mut active = state.tasks.active_tasks.lock().await;
+                if let Some(item) = active.iter_mut().find(|item| item.id == id) {
+                    item.started_at = resumed_started_at;
+                    item.elapsed_seconds = resumed_elapsed_seconds;
+                }
+            }
+            let resumed_task = DownloadTask {
+                status: "running".to_string(),
+                last_message: Some("正在继续剪辑...".to_string()),
+                started_at: resumed_started_at,
+                elapsed_seconds: resumed_elapsed_seconds,
+                finished_at: None,
+                ..task.clone()
+            };
+            let _ = app.emit(
+                "download://progress",
+                ProgressPayload {
+                    id: resumed_task.id.clone(),
+                    url: Some(resumed_task.url.clone()),
+                    output_dir: Some(resumed_task.output_dir.clone()),
+                    title: resumed_task.title.clone(),
+                    thumbnail: resumed_task.thumbnail.clone(),
+                    resolution: resumed_task.resolution.clone(),
+                    container: resumed_task.container.clone(),
+                    audio_quality: resumed_task.audio_quality.clone(),
+                    codec: resumed_task.codec.clone(),
+                    audio_codec: resumed_task.audio_codec.clone(),
+                    duration: resumed_task.duration,
+                    total_bytes: resumed_task.total_bytes,
+                    downloaded_bytes: resumed_task.downloaded_bytes,
+                    video_total_bytes: resumed_task.video_total_bytes,
+                    progress: Some(resumed_task.progress),
+                    speed: None,
+                    max_speed: resumed_task.max_speed.clone(),
+                    average_speed: resumed_task.average_speed.clone(),
+                    eta: None,
+                    message: Some("正在继续剪辑...".to_string()),
+                    status: Some("running".to_string()),
+                    elapsed_seconds: Some(resumed_elapsed_seconds),
+                    download_elapsed_seconds: resumed_task.download_elapsed_seconds,
+                    video_download_elapsed_seconds: resumed_task.video_download_elapsed_seconds,
+                    finished_at: None,
+                },
+            );
+            return Ok(resumed_task);
+        }
     }
 
     timing_debug_log(
@@ -769,6 +888,15 @@ pub(super) async fn cancel_download_and_delete(
             .await?
             .or_else(|| child.try_lock().ok().and_then(|guard| guard.id()))
             .ok_or_else(|| "未找到正在运行的任务 PID".to_string())?;
+        if let Some(suspended_pid) = state
+            .proc_registry
+            .suspended_ffmpeg_pids
+            .lock()
+            .await
+            .remove(&id)
+        {
+            let _ = resume_process_by_pid(suspended_pid).await;
+        }
         kill_process_by_pid(pid)
             .await
             .map_err(|err| format!("取消任务失败: {err}"))?;

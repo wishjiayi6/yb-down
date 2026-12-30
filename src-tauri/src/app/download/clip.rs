@@ -567,6 +567,61 @@ fn emit_clip_range_progress(
     );
 }
 
+/// 返回时间片已完成临时流的复用标记文件路径（`<file>.clip_ready`）。
+/// 在 FFmpeg 剪辑阶段暂停后恢复时，凭借该标记可直接跳过网络重下并复用已有流与偏移量。
+pub(in crate::app) fn clip_ready_marker_path(target_path: &Path) -> PathBuf {
+    let mut os = target_path.as_os_str().to_os_string();
+    os.push(".clip_ready");
+    PathBuf::from(os)
+}
+
+pub(in crate::app) async fn write_clip_ready_marker_async(
+    target_path: &Path,
+    offset_secs: f64,
+    clip: &ClipConfig,
+) {
+    let Ok(meta) = tokio_fs::metadata(target_path).await else {
+        return;
+    };
+    let size = meta.len();
+    if size == 0 {
+        return;
+    }
+    let payload = format!(
+        "{offset_secs:.6}|{size}|{:.3}|{:.3}",
+        clip.start, clip.end
+    );
+    let _ = tokio_fs::write(clip_ready_marker_path(target_path), payload).await;
+}
+
+pub(in crate::app) async fn read_clip_ready_marker_async(
+    target_path: &Path,
+    clip: &ClipConfig,
+) -> Option<f64> {
+    let meta = tokio_fs::metadata(target_path).await.ok()?;
+    let actual_size = meta.len();
+    if actual_size == 0 {
+        return None;
+    }
+    let raw = tokio_fs::read_to_string(clip_ready_marker_path(target_path))
+        .await
+        .ok()?;
+    let mut parts = raw.trim().split('|');
+    let offset_secs: f64 = parts.next()?.parse().ok()?;
+    let expected_size: u64 = parts.next()?.parse().ok()?;
+    let saved_start: f64 = parts.next()?.parse().ok()?;
+    let saved_end: f64 = parts.next()?.parse().ok()?;
+    if !offset_secs.is_finite()
+        || offset_secs < 0.0
+        || expected_size != actual_size
+        || (saved_start - clip.start).abs() >= 0.002
+        || (saved_end - clip.end).abs() >= 0.002
+    {
+        return None;
+    }
+    Some(offset_secs)
+}
+
 /// HTTP Range 时间片拉流的任务取消与状态上下文。
 #[derive(Clone, Copy)]
 pub(in crate::app) struct ClipRangeContext<'a> {
@@ -577,16 +632,22 @@ pub(in crate::app) struct ClipRangeContext<'a> {
     pub(in crate::app) progress: Option<ClipRangeProgress<'a>>,
 }
 
+fn resolve_clip_range_workers(concurrent_fragments: Option<u32>, max_workers: usize) -> usize {
+    match concurrent_fragments {
+        None => max_workers,
+        Some(0) | Some(1) => 1,
+        Some(value) => (value as usize).clamp(1, max_workers),
+    }
+}
+
 async fn throttle_clip_range_bytes(
     limiter: &Arc<AsyncMutex<Instant>>,
-    speed_limit_bps: Option<u64>,
+    speed_limit_bps: &Arc<AtomicU64>,
     bytes: usize,
     cancel_token: &CancellationToken,
 ) -> Result<(), String> {
-    let Some(limit_bps) = speed_limit_bps.filter(|bps| *bps > 0) else {
-        return Ok(());
-    };
-    if bytes == 0 {
+    let limit_bps = speed_limit_bps.load(Ordering::Relaxed);
+    if limit_bps == 0 || bytes == 0 {
         return Ok(());
     }
     let sleep_until = {
@@ -630,6 +691,19 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
     } = ctx;
     if cancellation_token.is_cancelled() {
         return Err(resolve_cancelled_control_error(store, task_id).await);
+    }
+
+    // 若上一次在 FFmpeg 剪辑阶段暂停并保留了完整的时间片临时流与标记，直接复用跳过重复下载
+    if let Some(cached_offset) = read_clip_ready_marker_async(target_path, clip).await {
+        if let Some(cfg) = progress_cfg {
+            let cached_size = tokio_fs::metadata(target_path)
+                .await
+                .ok()
+                .map(|m| m.len())
+                .unwrap_or(0);
+            emit_clip_range_progress(store, cfg, cached_size, cached_size.max(1), None);
+        }
+        return Ok(Some(cached_offset));
     }
 
     // 第一步：拉取开头 128 KB 探测 ftyp + moov + sidx（对超长视频自动扩展到 512 KB）
@@ -707,12 +781,13 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
     const CONCURRENT_CLIP_PART_SIZE: u64 = 2 * 1024 * 1024;
     const CONCURRENT_CLIP_MAX_WORKERS: usize = 6;
 
-    let configured_workers = request
-        .concurrent_fragments
-        .filter(|value| *value > 0)
-        .map(|value| (value as usize).clamp(1, CONCURRENT_CLIP_MAX_WORKERS))
-        .unwrap_or(CONCURRENT_CLIP_MAX_WORKERS);
-    let speed_limit_bps = resolve_runtime_speed_limit_bytes_per_second(store, request).await;
+    let configured_workers =
+        resolve_clip_range_workers(request.concurrent_fragments, CONCURRENT_CLIP_MAX_WORKERS);
+    let speed_limit_bps = Arc::new(AtomicU64::new(
+        resolve_runtime_speed_limit_bytes_per_second(store, request)
+            .await
+            .unwrap_or(0),
+    ));
     let rate_limiter = Arc::new(AsyncMutex::new(Instant::now()));
 
     let stage_total_bytes = plan
@@ -766,6 +841,7 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
             let counter_cloned = downloaded_counter.clone();
             let cancel_cloned = local_cancel.clone();
             let limiter_cloned = rate_limiter.clone();
+            let speed_limit_cloned = speed_limit_bps.clone();
 
             join_set.spawn(async move {
                 let _permit = tokio::select! {
@@ -831,7 +907,7 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
                                 counter_cloned.fetch_add(chunk.len() as u64, Ordering::Relaxed);
                                 if let Err(err) = throttle_clip_range_bytes(
                                     &limiter_cloned,
-                                    speed_limit_bps,
+                                    &speed_limit_cloned,
                                     chunk.len(),
                                     &cancel_cloned,
                                 )
@@ -886,6 +962,10 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
                     return Err(resolve_cancelled_control_error(store, task_id).await);
                 }
                 _ = tick.tick() => {
+                    let latest_limit = resolve_runtime_speed_limit_bytes_per_second(store, request)
+                        .await
+                        .unwrap_or(0);
+                    speed_limit_bps.store(latest_limit, Ordering::Relaxed);
                     if let Some(cfg) = progress_cfg {
                         let done = downloaded_counter.load(Ordering::Relaxed);
                         let secs = started_at.elapsed().as_secs_f64().max(0.05);
@@ -960,6 +1040,7 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
 
         let mut downloaded_in_stage = 0_u64;
         let mut last_emit = Instant::now() - Duration::from_secs(1);
+        let mut last_limit_refresh = Instant::now();
         loop {
             let next_chunk = tokio::select! {
                 _ = cancellation_token.cancelled() => {
@@ -984,9 +1065,16 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
                 .await
                 .map_err(|err| format!("写入时间片媒体分片失败: {err}"))?;
             downloaded_in_stage = downloaded_in_stage.saturating_add(chunk.len() as u64);
+            if last_limit_refresh.elapsed() >= Duration::from_millis(150) {
+                last_limit_refresh = Instant::now();
+                let latest_limit = resolve_runtime_speed_limit_bytes_per_second(store, request)
+                    .await
+                    .unwrap_or(0);
+                speed_limit_bps.store(latest_limit, Ordering::Relaxed);
+            }
             if throttle_clip_range_bytes(
                 &rate_limiter,
-                speed_limit_bps,
+                &speed_limit_bps,
                 chunk.len(),
                 cancellation_token,
             )
@@ -1023,6 +1111,7 @@ pub(in crate::app) async fn try_download_http_fmp4_clip_range_async(
         }
     }
     target_guard.disarm();
+    write_clip_ready_marker_async(target_path, plan.segment_start_seconds, clip).await;
 
     Ok(Some(plan.segment_start_seconds))
 }
@@ -1090,6 +1179,10 @@ fn resolve_precise_hdr_encoder_args(
         return None;
     }
     let accel = normalize_hardware_accel(hardware_accel);
+    let allow_auto_windows_gpu = matches!(
+        accel,
+        Some("auto") | Some("d3d11va") | Some("dxva2") | None
+    );
     // 按用户指定优先，其次默认自动按平台可用 10-bit HEVC 硬编选择；绝不使用 8-bit libx264 压 HDR10
     if matches!(accel, Some("videotoolbox") | Some("auto") | None)
         && caps.has_hevc_videotoolbox
@@ -1108,7 +1201,7 @@ fn resolve_precise_hdr_encoder_args(
             "hvc1".to_string(),
         ]);
     }
-    if matches!(accel, Some("cuda") | Some("auto") | None)
+    if (accel == Some("cuda") || allow_auto_windows_gpu)
         && caps.has_hevc_nvenc
         && !is_hw_encoder_blacklisted("hevc_nvenc")
     {
@@ -1127,7 +1220,7 @@ fn resolve_precise_hdr_encoder_args(
             "hvc1".to_string(),
         ]);
     }
-    if matches!(accel, Some("qsv") | Some("auto") | None)
+    if (accel == Some("qsv") || allow_auto_windows_gpu)
         && caps.has_hevc_qsv
         && !is_hw_encoder_blacklisted("hevc_qsv")
     {
@@ -1144,7 +1237,7 @@ fn resolve_precise_hdr_encoder_args(
             "hvc1".to_string(),
         ]);
     }
-    if matches!(accel, Some("auto") | None)
+    if allow_auto_windows_gpu
         && caps.has_hevc_amf
         && !is_hw_encoder_blacklisted("hevc_amf")
     {
@@ -1219,14 +1312,20 @@ fn resolve_precise_video_encoder_args(
                     "p4".to_string(),
                     "-cq".to_string(),
                     "20".to_string(),
+                    "-pix_fmt".to_string(),
+                    "yuv420p".to_string(),
                 ]);
             }
             Some("qsv") if caps.has_h264_qsv && !is_hw_encoder_blacklisted("h264_qsv") => {
                 return Some(vec![
                     "-c:v".to_string(),
                     "h264_qsv".to_string(),
+                    "-preset".to_string(),
+                    "veryfast".to_string(),
                     "-global_quality".to_string(),
                     "20".to_string(),
+                    "-pix_fmt".to_string(),
+                    "nv12".to_string(),
                 ]);
             }
             Some("videotoolbox")
@@ -1239,7 +1338,7 @@ fn resolve_precise_video_encoder_args(
                     "65".to_string(),
                 ]);
             }
-            Some("auto") | None => {
+            Some("auto") | Some("d3d11va") | Some("dxva2") | None => {
                 if caps.has_h264_videotoolbox && !is_hw_encoder_blacklisted("h264_videotoolbox") {
                     return Some(vec![
                         "-c:v".to_string(),
@@ -1256,6 +1355,8 @@ fn resolve_precise_video_encoder_args(
                         "p4".to_string(),
                         "-cq".to_string(),
                         "20".to_string(),
+                        "-pix_fmt".to_string(),
+                        "yuv420p".to_string(),
                     ]);
                 }
                 if caps.has_h264_qsv && !is_hw_encoder_blacklisted("h264_qsv") {
@@ -1801,8 +1902,120 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
                 }
             }
 
-            // HDR 10-bit 硬编在老显卡/驱动上运行时失败时，优先平滑降级为纯无损 -c copy（绝不掉进 8-bit libx264）
+            // HDR 10-bit 硬编在自动模式下顺延尝试 hevc_qsv -> hevc_amf，全部不可用时再平滑降级为纯无损 -c copy（绝不掉进 8-bit libx264）
             if clip.precise && is_hdr && video_path.is_some() && !degraded_to_copy {
+                let primary_used_hevc_nvenc = primary_video_encoder.as_deref() == Some("hevc_nvenc");
+                let primary_used_hevc_qsv = primary_video_encoder.as_deref() == Some("hevc_qsv");
+
+                if primary_used_hevc_nvenc
+                    && caps.has_hevc_qsv
+                    && !is_hw_encoder_blacklisted("hevc_qsv")
+                {
+                    append_bili_merge_debug_log(
+                        task,
+                        format!("HDR hevc_nvenc failed ({first_err}), trying Intel hevc_qsv"),
+                    );
+                    let hdr_qsv_caps = FfmpegCapabilities {
+                        has_hevc_nvenc: false,
+                        ..caps
+                    };
+                    let (hdr_qsv_args, _) = build_ffmpeg_local_clip_args(
+                        effective_inputs,
+                        clip,
+                        LocalClipBuildOptions {
+                            caps: hdr_qsv_caps,
+                            probe_info: probe_info.as_ref(),
+                            hardware_accel: None,
+                            force_software_video: false,
+                            force_copy_video: false,
+                            transcode_audio_for_fast_fallback: false,
+                            aligned_copy_start: None,
+                        },
+                    );
+                    match run_single_ffmpeg_clip_attempt(
+                        app,
+                        store,
+                        task,
+                        SingleClipAttemptParams {
+                            args: hdr_qsv_args,
+                            output_path,
+                            clip,
+                            stage_label: "精准剪辑 (QSV)",
+                            stage_start,
+                            stage_end,
+                        },
+                    )
+                    .await
+                    {
+                        Ok(()) => {
+                            return Ok(LocalClipOutcome {
+                                output_path: output_path.to_path_buf(),
+                                degraded_to_copy: false,
+                                calibrated_subtitle_window: None,
+                            });
+                        }
+                        Err(err) if is_clip_control_error(&err) => return Err(err),
+                        Err(err) => {
+                            record_hw_encoder_unavailable_if_device_missing("hevc_qsv", &err);
+                        }
+                    }
+                }
+
+                if (primary_used_hevc_nvenc || primary_used_hevc_qsv)
+                    && caps.has_hevc_amf
+                    && !is_hw_encoder_blacklisted("hevc_amf")
+                {
+                    append_bili_merge_debug_log(
+                        task,
+                        format!("HDR hw encoder failed ({first_err}), trying AMD hevc_amf"),
+                    );
+                    let hdr_amf_caps = FfmpegCapabilities {
+                        has_hevc_nvenc: false,
+                        has_hevc_qsv: false,
+                        ..caps
+                    };
+                    let (hdr_amf_args, _) = build_ffmpeg_local_clip_args(
+                        effective_inputs,
+                        clip,
+                        LocalClipBuildOptions {
+                            caps: hdr_amf_caps,
+                            probe_info: probe_info.as_ref(),
+                            hardware_accel: None,
+                            force_software_video: false,
+                            force_copy_video: false,
+                            transcode_audio_for_fast_fallback: false,
+                            aligned_copy_start: None,
+                        },
+                    );
+                    match run_single_ffmpeg_clip_attempt(
+                        app,
+                        store,
+                        task,
+                        SingleClipAttemptParams {
+                            args: hdr_amf_args,
+                            output_path,
+                            clip,
+                            stage_label: "精准剪辑 (AMF)",
+                            stage_start,
+                            stage_end,
+                        },
+                    )
+                    .await
+                    {
+                        Ok(()) => {
+                            return Ok(LocalClipOutcome {
+                                output_path: output_path.to_path_buf(),
+                                degraded_to_copy: false,
+                                calibrated_subtitle_window: None,
+                            });
+                        }
+                        Err(err) if is_clip_control_error(&err) => return Err(err),
+                        Err(err) => {
+                            record_hw_encoder_unavailable_if_device_missing("hevc_amf", &err);
+                        }
+                    }
+                }
+
                 append_bili_merge_debug_log(
                     task,
                     format!("HDR 10-bit hw encoder failed at runtime ({first_err}), falling back to lossless copy"),
@@ -2274,7 +2487,7 @@ pub(in crate::app) async fn run_ffmpeg_local_clip_with_progress(
 
 /// Windows 友好的三步安全文件替换事务：「备份 -> 替换 -> 删备份（失败自动回滚）」。
 /// 避免先删原文件后因杀软/文件锁导致 `rename` 失败而永久丢失原文件。
-async fn replace_file_safely_async(
+pub(super) async fn replace_file_safely_async(
     new_file: &Path,
     target_file: &Path,
     extra_source_to_remove: Option<&Path>,
@@ -2498,6 +2711,12 @@ async fn run_single_ffmpeg_clip_attempt(
         let _ = guard.wait().await;
         return Err(err);
     }
+    store
+        .proc_registry
+        .suspendable_ffmpeg_tasks
+        .lock()
+        .await
+        .insert(task.id.clone());
 
     emit_internal_ffmpeg_progress(
         app,
@@ -2557,6 +2776,15 @@ async fn run_single_ffmpeg_clip_attempt(
                         .unwrap_or(0.0)
                 };
                 if trimmed == "progress=end" || last_emit.elapsed() >= Duration::from_millis(250) {
+                    let is_suspended = store
+                        .proc_registry
+                        .suspended_ffmpeg_pids
+                        .lock()
+                        .await
+                        .contains_key(&task.id);
+                    if is_suspended {
+                        continue;
+                    }
                     last_emit = Instant::now();
                     let progress = stage_start + stage_span * ratio;
                     let pct = (ratio * 100.0).clamp(0.0, 100.0);
@@ -2584,6 +2812,18 @@ async fn run_single_ffmpeg_clip_attempt(
             .await
             .map_err(|err| format!("等待 ffmpeg 时间片进程失败: {err}"))?
     };
+    store
+        .proc_registry
+        .suspendable_ffmpeg_tasks
+        .lock()
+        .await
+        .remove(&task.id);
+    store
+        .proc_registry
+        .suspended_ffmpeg_pids
+        .lock()
+        .await
+        .remove(&task.id);
     let _ = remove_process(store, &task.id).await;
     let _ = clear_progress_emit_state(store, &task.id);
 
@@ -3488,6 +3728,78 @@ mod tests {
         assert!(is_clip_control_error(ControlAction::Cancelled.to_error_message()));
         assert!(is_clip_control_error(ControlAction::Restarting.to_error_message()));
         assert!(!is_clip_control_error("ffmpeg 时间片裁剪失败"));
+
+        // d3d11va / dxva2 同样应命中 GPU 编码器，且 NVENC / QSV 均携带显式 pix_fmt 兼容 10-bit SDR 片源
+        let win_gpu_caps = FfmpegCapabilities {
+            has_video_decoders: true,
+            has_h264_nvenc: true,
+            has_h264_qsv: true,
+            has_hevc_nvenc: true,
+            has_libx264: true,
+            ..Default::default()
+        };
+        let (d3d11_sdr_args, d3d11_sdr_deg) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
+            &clip,
+            LocalClipBuildOptions {
+                caps: win_gpu_caps,
+                hardware_accel: Some("d3d11va"),
+                ..Default::default()
+            },
+        );
+        assert!(!d3d11_sdr_deg);
+        assert!(d3d11_sdr_args.contains(&"h264_nvenc".to_string()));
+        assert!(d3d11_sdr_args.contains(&"yuv420p".to_string()));
+
+        let (qsv_explicit_args, _) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
+            &clip,
+            LocalClipBuildOptions {
+                caps: win_gpu_caps,
+                hardware_accel: Some("qsv"),
+                ..Default::default()
+            },
+        );
+        assert!(qsv_explicit_args.contains(&"h264_qsv".to_string()));
+        assert!(qsv_explicit_args.contains(&"nv12".to_string()));
+
+        let (d3d11_hdr_args, d3d11_hdr_deg) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out,
+            },
+            &clip,
+            LocalClipBuildOptions {
+                caps: win_gpu_caps,
+                probe_info: Some(&hdr_flac_probe),
+                hardware_accel: Some("dxva2"),
+                ..Default::default()
+            },
+        );
+        assert!(!d3d11_hdr_deg);
+        assert!(d3d11_hdr_args.contains(&"hevc_nvenc".to_string()));
+
+        // 分片并发数解析：None 为自动(6)，Some(0)/Some(1) 为单连接(1)，其余按上限夹紧
+        assert_eq!(resolve_clip_range_workers(None, 6), 6);
+        assert_eq!(resolve_clip_range_workers(Some(0), 6), 1);
+        assert_eq!(resolve_clip_range_workers(Some(1), 6), 1);
+        assert_eq!(resolve_clip_range_workers(Some(4), 6), 4);
+        assert_eq!(resolve_clip_range_workers(Some(16), 6), 6);
 
         // WebM 容器在精简版 FFmpeg（无 libvpx-vp9）下不回落 H.264，直接降级无损拷贝
         let out_webm = PathBuf::from("/tmp/out.webm");

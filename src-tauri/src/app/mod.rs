@@ -437,6 +437,19 @@ async fn cleanup_active_runtime_before_exit(app: &AppHandle) {
         }
     }
 
+    let suspended_pids: Vec<u32> = store
+        .proc_registry
+        .suspended_ffmpeg_pids
+        .lock()
+        .await
+        .drain()
+        .map(|(_, pid)| pid)
+        .collect();
+    for pid in suspended_pids {
+        let _ = resume_process_by_pid(pid).await;
+        let _ = kill_process_by_pid(pid).await;
+    }
+
     let download_pids: Vec<u32> = store
         .proc_registry.process_ids
         .lock()

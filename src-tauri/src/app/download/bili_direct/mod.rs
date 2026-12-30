@@ -6,9 +6,9 @@ use tauri::AppHandle;
 use tokio::fs as tokio_fs;
 
 use crate::app::download::clip::{
-    resolve_clip_config, run_ffmpeg_local_clip_with_progress,
-    try_download_bili_fmp4_clip_range_async, ClipRangeContext, ClipRangeProgress, LocalClipInputs,
-    TempFilesGuard,
+    clip_ready_marker_path, resolve_clip_config, run_ffmpeg_local_clip_with_progress,
+    try_download_bili_fmp4_clip_range_async, write_clip_ready_marker_async, ClipRangeContext,
+    ClipRangeProgress, LocalClipInputs, TempFilesGuard,
 };
 use crate::app::download::ffmpeg_merge::format_download_speed_bytes;
 use crate::app::download::post_assets::run_post_download_assets_with_progress;
@@ -501,6 +501,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                     .ok_or_else(|| "缺少视频流目标路径".to_string())?;
                 temp_guard.track(&v_path);
                 temp_guard.track(chunk_progress_file_path(&v_path));
+                temp_guard.track(clip_ready_marker_path(&v_path));
                 let mut candidates = vec![video_stream.url.as_str()];
                 candidates.extend(video_stream.backup_urls.iter().map(String::as_str));
 
@@ -573,6 +574,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                         }
                         return Err(err);
                     }
+                    write_clip_ready_marker_async(&v_path, 0.0, &clip).await;
                     video_offset_secs = 0.0;
                 }
                 clipped_video_path = Some(v_path);
@@ -589,6 +591,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                     .ok_or_else(|| "缺少音频流目标路径".to_string())?;
                 temp_guard.track(&a_path);
                 temp_guard.track(chunk_progress_file_path(&a_path));
+                temp_guard.track(clip_ready_marker_path(&a_path));
                 let mut candidates = vec![audio_stream.url.as_str()];
                 candidates.extend(audio_stream.backup_urls.iter().map(String::as_str));
 
@@ -664,6 +667,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                         }
                         return Err(err);
                     }
+                    write_clip_ready_marker_async(&a_path, 0.0, &clip).await;
                     audio_offset_secs = 0.0;
                 }
                 clipped_audio_path = Some(a_path);
@@ -680,11 +684,25 @@ async fn spawn_bilibili_direct_download_process_inner(
                 elapsed_secs,
             );
             crate::app::release_network_download_slot_and_pump(app, store, &task.id).await;
-            let _merge_permit =
-                acquire_merge_permit_or_cancel(app, store, &task, &cancellation_token).await?;
+            let _merge_permit = match acquire_merge_permit_or_cancel(
+                app,
+                store,
+                &task,
+                &cancellation_token,
+            )
+            .await
+            {
+                Ok(permit) => permit,
+                Err(err) => {
+                    if err == ControlAction::Paused.to_error_message() {
+                        temp_guard.disarm();
+                    }
+                    return Err(err);
+                }
+            };
 
             let _ = clear_progress_emit_state(store, &task.id);
-            let outcome = run_ffmpeg_local_clip_with_progress(
+            let outcome = match run_ffmpeg_local_clip_with_progress(
                 app,
                 store,
                 &task,
@@ -699,7 +717,16 @@ async fn spawn_bilibili_direct_download_process_inner(
                 &clip,
                 (0.0, 100.0),
             )
-            .await?;
+            .await
+            {
+                Ok(outcome) => outcome,
+                Err(err) => {
+                    if err == ControlAction::Paused.to_error_message() {
+                        temp_guard.disarm();
+                    }
+                    return Err(err);
+                }
+            };
 
             actual_final_path = outcome.output_path;
             calibrated_clip_window = outcome.calibrated_subtitle_window;

@@ -115,6 +115,7 @@ export function useDownloaderTaskActions(options: UseDownloaderTaskActionsOption
       selectedThumbnailFormat: task.selectedThumbnailFormat,
       selectedSubtitles: task.selectedSubtitles,
       subtitleFormat: task.subtitleFormat,
+      embedSubtitlesMode: task.embedSubtitlesMode,
       audioQuality: task.audioQuality,
       codec: task.codec,
       audioCodec: task.audioCodec,

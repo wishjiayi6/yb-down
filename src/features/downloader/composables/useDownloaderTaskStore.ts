@@ -262,9 +262,18 @@ export function useDownloaderTaskStore(options: UseDownloaderTaskStoreOptions) {
   /**
    * 判断是否应执行cleartransienttransfer状态。
    */
+  function isClipProgressMessage(message?: string) {
+    if (!message) return false;
+    return message.startsWith("精准剪辑") || message.startsWith("极速剪辑");
+  }
+
   function shouldClearTransientTransferState(message?: string) {
     if (!message) return false;
     return isFfmpegProgressMessage(message)
+      || message.startsWith("精准剪辑")
+      || message.startsWith("极速剪辑")
+      || message.startsWith("正在继续剪辑")
+      || message.startsWith("正在分析编码")
       || message.includes("音频转码")
       || message.includes("音频转换")
       || message.includes("音频收尾")
@@ -637,15 +646,16 @@ function hasTransferActuallyStarted(
       && payload.status === "paused"
       && !isRuntimeSpeedLimitRestartMessage(normalizedMessage)
     );
+    const shouldResumeElapsedImmediately = shouldResumeElapsedLocally(
+      payload.status,
+      normalizedMessage
+    );
     const isStaleRunningPayload = Boolean(
       currentTask
       && (currentTask.status === "paused" || currentTask.status === "cancelled")
       && !isExplicitResumeTransition
+      && !shouldResumeElapsedImmediately
       && (!payload.status || payload.status === "running")
-    );
-    const shouldResumeElapsedImmediately = shouldResumeElapsedLocally(
-      payload.status,
-      normalizedMessage
     );
     const transferActuallyStarted = shouldResumeElapsedImmediately
       || hasTransferActuallyStarted(payload, normalizedMessage, currentTask);
@@ -895,9 +905,11 @@ function hasTransferActuallyStarted(
           averageSpeed: payload.averageSpeed
             ?? frozenAverageSpeed
             ?? activeTasks.value[existingIndex].averageSpeed,
-          speed: nextStatus === "finished" || isStaleRunningPayload || shouldClearTransientTransferState(normalizedMessage) || incomingWantsToRollbackStage
+          speed: nextStatus === "finished" || isStaleRunningPayload || incomingWantsToRollbackStage
             ? undefined
-            : (payload.speed ?? activeTasks.value[existingIndex].speed),
+            : shouldClearTransientTransferState(normalizedMessage)
+              ? (isClipProgressMessage(normalizedMessage) ? payload.speed : undefined)
+              : (payload.speed ?? activeTasks.value[existingIndex].speed),
           eta: nextEta,
           etaUpdatedAt: nextEtaUpdatedAt,
           etaSamples: nextEtaSamples,

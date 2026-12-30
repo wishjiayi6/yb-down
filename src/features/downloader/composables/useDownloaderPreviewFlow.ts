@@ -490,6 +490,15 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
       thumbnailFormat: initialDialogOptions.thumbnailFormat,
       selectedSubtitles: initialDialogOptions.selectedSubtitles,
       subtitleFormat: initialDialogOptions.subtitleFormat,
+      embedSubtitlesMode: (() => {
+        try {
+          const saved = window.localStorage?.getItem("yb-down.embed-subtitles-mode");
+          if (saved === "keep" || saved === "delete") return saved;
+        } catch {
+          // ignore
+        }
+        return "off";
+      })(),
       clipEnabled: false,
       clipStart: null,
       clipEnd: null,
@@ -914,6 +923,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         selectedThumbnailFormat: item.thumbnailFormat || undefined,
         selectedSubtitles: item.selectedSubtitles,
         subtitleFormat: item.subtitleFormat,
+        embedSubtitlesMode: item.mediaMode === "audio" ? "off" : item.embedSubtitlesMode,
         audioQuality: item.mediaMode === "video" ? undefined : (item.audioQuality || undefined),
         codec: item.mediaMode === "audio" ? undefined : (item.codec || undefined),
         audioCodec: item.mediaMode === "video" ? undefined : (item.audioCodec || undefined),
@@ -1050,6 +1060,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         selectedThumbnailFormat: item.thumbnailFormat || undefined,
         selectedSubtitles: item.selectedSubtitles,
         subtitleFormat: item.subtitleFormat,
+        embedSubtitlesMode: item.mediaMode === "audio" ? "off" : item.embedSubtitlesMode,
         downloadCollection: false,
         downloadDanmaku: item.downloadDanmaku,
         downloadThumbnail: Boolean(item.thumbnailFormat),
@@ -1160,6 +1171,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         selectedThumbnailFormat: item.thumbnailFormat || undefined,
         selectedSubtitles: item.selectedSubtitles,
         subtitleFormat: item.subtitleFormat,
+        embedSubtitlesMode: item.mediaMode === "audio" ? "off" : item.embedSubtitlesMode,
         audioQuality: relaxSelections ? undefined : (item.audioQuality || undefined),
         codec: relaxSelections ? undefined : (item.codec || undefined),
         audioCodec: relaxSelections ? undefined : (item.audioCodec || undefined),
@@ -1234,6 +1246,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
           selectedThumbnailFormat: item.thumbnailFormat || undefined,
           selectedSubtitles: item.selectedSubtitles,
           subtitleFormat: item.subtitleFormat,
+        embedSubtitlesMode: item.mediaMode === "audio" ? "off" : item.embedSubtitlesMode,
           audioQuality: relaxSelections ? undefined : (item.audioQuality || undefined),
           codec: relaxSelections ? undefined : (item.codec || undefined),
           audioCodec: relaxSelections ? undefined : (item.audioCodec || undefined),
@@ -1670,6 +1683,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
         selectedThumbnailFormat: item.thumbnailFormat || undefined,
         selectedSubtitles: item.selectedSubtitles,
         subtitleFormat: item.subtitleFormat,
+        embedSubtitlesMode: item.mediaMode === "audio" ? "off" : item.embedSubtitlesMode,
         audioQuality: item.mediaMode === "video" ? undefined : (selectedAudioQualityValue || undefined),
         codec: item.mediaMode === "audio" ? undefined : (selectedCodecValue || undefined),
         audioCodec: item.mediaMode === "video" ? undefined : (selectedAudioCodecValue || undefined),
@@ -2167,6 +2181,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     toggleDialogThumbnail,
     updateDialogDownloadDanmaku,
     updateDialogSubtitleFormat,
+    updateDialogEmbedSubtitlesMode,
     toggleDialogSubtitle,
     updateDialogSubtitleValue,
     updateDialogClipSettings,
@@ -2287,6 +2302,7 @@ export function useDownloaderPreviewFlow(options: UseDownloaderPreviewFlowOption
     toggleDialogThumbnail,
     updateDialogDownloadDanmaku,
     updateDialogSubtitleFormat,
+    updateDialogEmbedSubtitlesMode,
     toggleDialogSubtitle,
     updateDialogSubtitleValue,
     updateDialogClipSettings,

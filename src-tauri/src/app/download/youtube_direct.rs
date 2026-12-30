@@ -918,6 +918,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                 let mut single_temp_guard = super::clip::TempFilesGuard::new();
                 single_temp_guard.track(&temp_path);
                 single_temp_guard.track(chunk_progress_file_path(&temp_path));
+                single_temp_guard.track(super::clip::clip_ready_marker_path(&temp_path));
                 let range_res = super::clip::try_download_http_fmp4_clip_range_async(
                     super::clip::ClipRangeContext {
                         store,
@@ -954,7 +955,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         Err(err)
                     }
                     Ok(None) | Err(_) => {
-                        download_youtube_direct_stream_with_refresh(
+                        let fallback_res = download_youtube_direct_stream_with_refresh(
                             app,
                             store,
                             task,
@@ -969,7 +970,11 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                             &temp_path,
                             &cancellation_token,
                         )
-                        .await
+                        .await;
+                        if fallback_res.is_ok() {
+                            super::clip::write_clip_ready_marker_async(&temp_path, 0.0, &clip).await;
+                        }
+                        fallback_res
                     }
                 };
                 match downloaded_ok {
@@ -1031,12 +1036,25 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                                     (0.0, 100.0),
                                 )
                                 .await;
-                                clip_res.map(|outcome| {
-                                    calibrated_clip_window = outcome.calibrated_subtitle_window;
-                                    outcome.output_path
-                                })
+                                match clip_res {
+                                    Ok(outcome) => {
+                                        calibrated_clip_window = outcome.calibrated_subtitle_window;
+                                        Ok(outcome.output_path)
+                                    }
+                                    Err(err) => {
+                                        if !should_cleanup_temp_files_on_error(&err) {
+                                            single_temp_guard.disarm();
+                                        }
+                                        Err(err)
+                                    }
+                                }
                             }
-                            Err(err) => Err(err),
+                            Err(err) => {
+                                if !should_cleanup_temp_files_on_error(&err) {
+                                    single_temp_guard.disarm();
+                                }
+                                Err(err)
+                            }
                         }
                     }
                     Err(err) => {
@@ -1168,7 +1186,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         Err(err)
                     }
                     Ok(None) | Err(_) => {
-                        download_youtube_direct_stream_with_refresh(
+                        let fallback_res = download_youtube_direct_stream_with_refresh(
                             app,
                             store,
                             task,
@@ -1183,7 +1201,11 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                             &video_path,
                             &cancellation_token,
                         )
-                        .await
+                        .await;
+                        if fallback_res.is_ok() {
+                            super::clip::write_clip_ready_marker_async(&video_path, 0.0, &clip).await;
+                        }
+                        fallback_res
                     }
                 }
             } else {
@@ -1284,7 +1306,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                         Err(err)
                     }
                     Ok(None) | Err(_) => {
-                        download_youtube_direct_stream_with_refresh(
+                        let fallback_res = download_youtube_direct_stream_with_refresh(
                             app,
                             store,
                             task,
@@ -1299,7 +1321,11 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                             &audio_path,
                             &cancellation_token,
                         )
-                        .await
+                        .await;
+                        if fallback_res.is_ok() {
+                            super::clip::write_clip_ready_marker_async(&audio_path, 0.0, &clip).await;
+                        }
+                        fallback_res
                     }
                 }
             } else {
@@ -1393,8 +1419,10 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                 let mut muxed_temp_guard = super::clip::TempFilesGuard::new();
                 muxed_temp_guard.track(&video_path);
                 muxed_temp_guard.track(chunk_progress_file_path(&video_path));
+                muxed_temp_guard.track(super::clip::clip_ready_marker_path(&video_path));
                 muxed_temp_guard.track(&audio_path);
                 muxed_temp_guard.track(chunk_progress_file_path(&audio_path));
+                muxed_temp_guard.track(super::clip::clip_ready_marker_path(&audio_path));
                 let _ = clear_progress_emit_state(store, &task.id);
                 let clip_res = super::clip::run_ffmpeg_local_clip_with_progress(
                     app,
@@ -1412,10 +1440,18 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                     (0.0, 100.0),
                 )
                 .await;
-                clip_res.map(|outcome| {
-                    calibrated_clip_window = outcome.calibrated_subtitle_window;
-                    outcome.output_path
-                })
+                match clip_res {
+                    Ok(outcome) => {
+                        calibrated_clip_window = outcome.calibrated_subtitle_window;
+                        Ok(outcome.output_path)
+                    }
+                    Err(err) => {
+                        if !should_cleanup_temp_files_on_error(&err) {
+                            muxed_temp_guard.disarm();
+                        }
+                        Err(err)
+                    }
+                }
             } else {
             let _ = clear_progress_emit_state(store, &task.id);
             emit_internal_ffmpeg_progress(

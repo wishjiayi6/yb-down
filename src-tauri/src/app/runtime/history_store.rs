@@ -609,6 +609,86 @@ pub(in crate::app) async fn kill_process_by_pid(pid: u32) -> Result<(), String> 
     }
 }
 
+#[cfg(target_os = "windows")]
+fn call_nt_suspend_or_resume_process(pid: u32, fn_name: &[u8]) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SUSPEND_RESUME};
+
+    type NtProcessFn = unsafe extern "system" fn(HANDLE) -> i32;
+
+    unsafe {
+        let ntdll = GetModuleHandleA(b"ntdll.dll\0".as_ptr());
+        if ntdll.is_null() {
+            return Err("无法加载 ntdll.dll".to_string());
+        }
+        let proc = GetProcAddress(ntdll, fn_name.as_ptr());
+        let Some(proc_fn) = proc else {
+            return Err("无法定位 ntdll 进程挂起/恢复接口".to_string());
+        };
+        let target_fn: NtProcessFn = std::mem::transmute(proc_fn);
+        let handle = OpenProcess(PROCESS_SUSPEND_RESUME, 0, pid);
+        if handle.is_null() {
+            return Err(format!("打开目标进程失败 (pid={pid})"));
+        }
+        let status = target_fn(handle);
+        CloseHandle(handle);
+        if status == 0 {
+            Ok(())
+        } else {
+            Err(format!("系统调用返回非零状态: 0x{:08x}", status as u32))
+        }
+    }
+}
+
+/// 跨平台挂起指定 PID 的进程（Windows 使用 `NtSuspendProcess`，macOS/Linux 使用 `kill -STOP`）。
+pub(in crate::app) async fn suspend_process_by_pid(pid: u32) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        call_nt_suspend_or_resume_process(pid, b"NtSuspendProcess\0")
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let status = tokio::process::Command::new("kill")
+            .args(["-STOP", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .await
+            .map_err(|err| err.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("挂起进程失败: {pid}"))
+        }
+    }
+}
+
+/// 跨平台恢复已挂起进程的运行（Windows 使用 `NtResumeProcess`，macOS/Linux 使用 `kill -CONT`）。
+pub(in crate::app) async fn resume_process_by_pid(pid: u32) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        call_nt_suspend_or_resume_process(pid, b"NtResumeProcess\0")
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let status = tokio::process::Command::new("kill")
+            .args(["-CONT", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .await
+            .map_err(|err| err.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("恢复进程失败: {pid}"))
+        }
+    }
+}
+
 /// 强类型任务控制动作，替代裸字符串匹配，由编译器穷尽校验防止 `"pause"` / `"paused"` 等拼写错位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::app) enum ControlAction {
@@ -788,6 +868,7 @@ pub(in crate::app) fn build_request_from_task(task: &DownloadTask) -> DownloadRe
         selected_thumbnail_format: None,
         selected_subtitles: task.selected_subtitles.clone(),
         subtitle_format: task.subtitle_format.clone(),
+        embed_subtitles_mode: task.embed_subtitles_mode.clone(),
         audio_quality: task.audio_quality.clone(),
         codec: task.codec.clone(),
         audio_codec: task.audio_codec.clone(),
@@ -906,6 +987,7 @@ pub(in crate::app) async fn update_history_metadata(
         item.media_mode = task.media_mode.clone();
         item.selected_subtitles = task.selected_subtitles.clone();
         item.subtitle_format = task.subtitle_format.clone();
+        item.embed_subtitles_mode = task.embed_subtitles_mode.clone();
         item.selected_audio_track = task.selected_audio_track.clone();
         item.download_danmaku = task.download_danmaku;
         item.download_thumbnail = task.download_thumbnail;
@@ -1141,6 +1223,7 @@ pub(in crate::app) async fn update_history_metadata_async(
         item.media_mode = task.media_mode.clone();
         item.selected_subtitles = task.selected_subtitles.clone();
         item.subtitle_format = task.subtitle_format.clone();
+        item.embed_subtitles_mode = task.embed_subtitles_mode.clone();
         item.selected_audio_track = task.selected_audio_track.clone();
         item.download_danmaku = task.download_danmaku;
         item.download_thumbnail = task.download_thumbnail;

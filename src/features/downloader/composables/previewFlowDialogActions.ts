@@ -3,6 +3,7 @@ import type {
   ClipSettingsUpdate,
   DownloadDialogItem,
   DownloadDialogWindowPayload,
+  EmbedSubtitlesMode,
   SubtitleFormat
 } from "../types";
 import { isYoutubeSourceUrl } from "../utils/sourceUrls";
@@ -155,6 +156,21 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
     updateDialogItem(id, (current) => ({
       ...current,
       subtitleFormat: (value || DEFAULT_SUBTITLE_FORMAT) as SubtitleFormat
+    }));
+  }
+
+  /** 更新对话框中的视频与字幕自动合并策略，并记住上次选择。 */
+  function updateDialogEmbedSubtitlesMode(id: string, value: EmbedSubtitlesMode) {
+    const normalized: EmbedSubtitlesMode =
+      value === "keep" || value === "delete" ? value : "off";
+    try {
+      window.localStorage?.setItem("yb-down.embed-subtitles-mode", normalized);
+    } catch {
+      // ignore storage errors in restricted environments
+    }
+    updateDialogItem(id, (current) => ({
+      ...current,
+      embedSubtitlesMode: normalized
     }));
   }
 
@@ -345,6 +361,9 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
       case "subtitleFormatChange":
         updateDialogSubtitleFormat(payload.id, payload.value);
         break;
+      case "embedSubtitlesModeChange":
+        updateDialogEmbedSubtitlesMode(payload.id, payload.value);
+        break;
       case "clipSettingsChange":
         updateDialogClipSettings(payload.id, payload.value);
         break;
@@ -373,6 +392,7 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
     toggleDialogThumbnail,
     updateDialogDownloadDanmaku,
     updateDialogSubtitleFormat,
+    updateDialogEmbedSubtitlesMode,
     toggleDialogSubtitle,
     updateDialogSubtitleValue,
     updateDialogClipSettings,

@@ -363,6 +363,7 @@ fn build_proxy_only_download_request(
         selected_thumbnail_format: None,
         selected_subtitles: None,
         subtitle_format: None,
+        embed_subtitles_mode: None,
         audio_quality: None,
         codec: None,
         audio_codec: None,

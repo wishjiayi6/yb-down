@@ -13,7 +13,8 @@ use super::danmaku::{
     reformat_downloaded_danmaku_files_async, write_utf8_xml_file_async,
 };
 use super::subtitles::{
-    ensure_subtitles_downloaded, try_download_bilibili_danmaku_with_yt_dlp_async,
+    embed_downloaded_subtitles_into_video_async, ensure_subtitles_downloaded,
+    normalize_embed_subtitles_mode, try_download_bilibili_danmaku_with_yt_dlp_async,
 };
 use super::{append_yt_dlp_cookie_args, emit_download_progress};
 use crate::app::auth::resolve_bili_cookie_header_async;
@@ -377,8 +378,27 @@ pub(super) async fn run_post_download_assets_with_progress(
             if let Some(clip) = should_clip_sub_danmaku {
                 let _ = clip_downloaded_subtitle_files_async(task, &clip).await;
             }
+            let embed_mode =
+                normalize_embed_subtitles_mode(request.embed_subtitles_mode.as_deref());
+            super::runner_helpers::append_bili_merge_debug_log(
+                task,
+                format!(
+                    "[post_assets:subtitle] sub_warn={:?} embed_mode={embed_mode} raw_embed={:?} media_mode={}",
+                    warn, request.embed_subtitles_mode, request.media_mode
+                ),
+            );
+            let embed_warn = if warn.is_none()
+                && request.media_mode != "audio"
+                && embed_mode != "off"
+            {
+                embed_downloaded_subtitles_into_video_async(task, request)
+                    .await
+                    .err()
+            } else {
+                None
+            };
             mark_completed("字幕");
-            warn
+            warn.or(embed_warn)
         },
     );
 

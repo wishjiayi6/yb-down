@@ -505,6 +505,7 @@ pub(in crate::app) async fn stream_video_preview(
             selected_thumbnail_format: None,
             selected_subtitles: None,
             subtitle_format: None,
+            embed_subtitles_mode: None,
             audio_quality: None,
             codec: None,
             audio_codec: None,

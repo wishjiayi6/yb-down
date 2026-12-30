@@ -166,8 +166,8 @@ jobs:
             --enable-parser=h264,hevc,vp8,vp9,av1,aac,aac_latm,ac3,flac,mpegaudio,opus,vorbis,mjpeg,png,webp \
             --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe,av1_metadata,extract_extradata,null \
             \
-            --enable-decoder=h264,hevc,vp8,vp9,av1,libdav1d,aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,mov_text,text \
-            --enable-encoder=libx264,h264_nvenc,hevc_nvenc,h264_qsv,hevc_qsv,h264_amf,hevc_amf,aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,mov_text \
+            --enable-decoder=h264,hevc,vp8,vp9,av1,libdav1d,aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,movtext,text \
+            --enable-encoder=libx264,h264_nvenc,hevc_nvenc,h264_qsv,hevc_qsv,h264_amf,hevc_amf,aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,movtext \
             \
             --enable-filter=aformat,anull,aresample,asetpts,atempo,channelmap,channelsplit,volume,format,null,scale,copy \
             || { echo "=== ffbuild/config.log (last 40 lines) ==="; tail -n 40 ffbuild/config.log; exit 1; }
@@ -203,6 +203,7 @@ jobs:
           echo "=== 校验核心编码器与封装器 ==="
           ./ffmpeg.exe -hide_banner -decoders | grep -E "libdav1d| h264 | hevc "
           ./ffmpeg.exe -hide_banner -encoders | grep -E "libx264|h264_nvenc|hevc_nvenc|h264_qsv|hevc_qsv|h264_amf|hevc_amf|libmp3lame|libopus|libwebp| aac | flac | png | mjpeg "
+          ./ffmpeg.exe -hide_banner -encoders | grep -E " mov_text "
           ./ffmpeg.exe -hide_banner -muxers | grep -E " mp4 | matroska | webm | mp3 | opus | flac | wav "
 
           echo "=== 产物大小 ==="
@@ -465,8 +466,8 @@ jobs:
             --enable-parser=h264,hevc,vp8,vp9,av1,aac,aac_latm,ac3,flac,mpegaudio,opus,vorbis,mjpeg,png,webp \
             --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,vp9_superframe,av1_metadata,extract_extradata,null \
             \
-            --enable-decoder=h264,hevc,vp8,vp9,av1,libdav1d,aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,mov_text,text \
-            --enable-encoder=libx264,h264_videotoolbox,hevc_videotoolbox,aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,mov_text \
+            --enable-decoder=h264,hevc,vp8,vp9,av1,libdav1d,aac,aac_fixed,ac3,eac3,flac,alac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,bmp,gif,subrip,srt,webvtt,ass,ssa,movtext,text \
+            --enable-encoder=libx264,h264_videotoolbox,hevc_videotoolbox,aac,flac,alac,pcm_s16le,libmp3lame,libopus,vorbis,mjpeg,png,libwebp,libwebp_anim,subrip,srt,webvtt,ass,ssa,movtext \
             \
             --enable-filter=aformat,anull,aresample,asetpts,atempo,channelmap,channelsplit,volume,format,null,scale,copy \
             || { echo "=== ffbuild/config.log (last 40 lines) ==="; tail -n 40 ffbuild/config.log; exit 1; }
@@ -503,6 +504,7 @@ jobs:
           echo "=== 校验核心编码器与封装器 ==="
           ./ffmpeg -hide_banner -decoders | grep -E "libdav1d| h264 | hevc "
           ./ffmpeg -hide_banner -encoders | grep -E "libx264|h264_videotoolbox|hevc_videotoolbox|libmp3lame|libopus|libwebp| aac | flac | png | mjpeg "
+          ./ffmpeg -hide_banner -encoders | grep -E " mov_text "
           ./ffmpeg -hide_banner -muxers | grep -E " mp4 | matroska | webm | mp3 | opus | flac | wav "
 
           echo "=== 产物大小 ==="

@@ -215,6 +215,7 @@ test("syncDialogOptionsForPreview handles restricted preview and audio track fal
     thumbnailFormat: "__default__",
     selectedSubtitles: [],
     subtitleFormat: "srt",
+    embedSubtitlesMode: "off",
     clipEnabled: false,
     clipStart: null,
     clipEnd: null,

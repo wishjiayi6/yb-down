@@ -1278,6 +1278,7 @@ pub(in crate::app::preview) async fn resolve_bilibili_favorite_entries_async(
                     selected_thumbnail_format: request.selected_thumbnail_format.clone(),
                     selected_subtitles: request.selected_subtitles.clone(),
                     subtitle_format: request.subtitle_format.clone(),
+                    embed_subtitles_mode: request.embed_subtitles_mode.clone(),
                     audio_quality: request.audio_quality.clone(),
                     codec: request.codec.clone(),
                     audio_codec: request.audio_codec.clone(),
