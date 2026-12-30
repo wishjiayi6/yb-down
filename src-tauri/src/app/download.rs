@@ -1115,14 +1115,22 @@ async fn spawn_download_process_inner(
             if let Some(source_path) = source_path {
                 let final_path = source_path.with_extension(target_audio_format);
                 let convert_started_at = std::time::Instant::now();
-                finalize_direct_single_stream_with_progress_async(
-                    &source_path,
-                    &final_path,
-                    Some((app, store, &task)),
-                )
-                .await?;
-                local_merge_elapsed_seconds = convert_started_at.elapsed().as_secs();
-                Some(final_path.to_string_lossy().to_string())
+                // 精简版 FFmpeg 下开启时间片时，跳过整首全量音频转码，交由下方本地时间片一次性直剪并转码，避免二次有损重编码
+                let defer_audio_convert_to_local_clip =
+                    clip::resolve_clip_config(&request).is_some()
+                        && !clip::ffmpeg_supports_https_protocol();
+                if defer_audio_convert_to_local_clip {
+                    Some(source_path.to_string_lossy().to_string())
+                } else {
+                    finalize_direct_single_stream_with_progress_async(
+                        &source_path,
+                        &final_path,
+                        Some((app, store, &task)),
+                    )
+                    .await?;
+                    local_merge_elapsed_seconds = convert_started_at.elapsed().as_secs();
+                    Some(final_path.to_string_lossy().to_string())
+                }
             } else {
                 output_path.try_lock().ok().and_then(|path| path.clone())
             }
@@ -1133,12 +1141,14 @@ async fn spawn_download_process_inner(
         let mut calibrated_clip_window = None::<(f64, f64)>;
         let output_hint = if let Some(clip) = clip::resolve_clip_config(&request) {
             if !clip::ffmpeg_supports_https_protocol() {
+                let desired_ext = native_audio_convert_target;
                 if let Some(outcome) = clip::clip_local_single_file_in_place_async(
                     app,
                     store,
                     &task,
                     &request,
                     output_hint.as_deref(),
+                    desired_ext,
                     &clip,
                 )
                 .await?

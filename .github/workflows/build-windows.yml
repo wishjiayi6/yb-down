@@ -75,20 +75,23 @@ jobs:
           }
 
           Write-Host "==> Running bundled tool smoke tests..."
-          & "tools/windows/ffmpeg.exe" -version | Select-Object -First 1
-          if ($LASTEXITCODE -ne 0) { throw "ffmpeg.exe smoke test failed" }
+          $ffmpegOut = & "tools/windows/ffmpeg.exe" -version
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg.exe smoke test failed (exit code $LASTEXITCODE)" }
+          $ffmpegOut | Select-Object -First 1
 
-          & "tools/windows/ffprobe.exe" -version | Select-Object -First 1
-          if ($LASTEXITCODE -ne 0) { throw "ffprobe.exe smoke test failed" }
+          $ffprobeOut = & "tools/windows/ffprobe.exe" -version
+          if ($LASTEXITCODE -ne 0) { throw "ffprobe.exe smoke test failed (exit code $LASTEXITCODE)" }
+          $ffprobeOut | Select-Object -First 1
 
-          & "tools/windows/deno/deno.exe" --version | Select-Object -First 1
-          if ($LASTEXITCODE -ne 0) { throw "deno.exe smoke test failed" }
+          $denoOut = & "tools/windows/deno/deno.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "deno.exe smoke test failed (exit code $LASTEXITCODE)" }
+          $denoOut | Select-Object -First 1
 
           & "tools/windows/yt-dlp/stable/yt-dlp.exe" --version
-          if ($LASTEXITCODE -ne 0) { throw "yt-dlp stable smoke test failed" }
+          if ($LASTEXITCODE -ne 0) { throw "yt-dlp stable smoke test failed (exit code $LASTEXITCODE)" }
 
           & "tools/windows/yt-dlp/nightly/yt-dlp.exe" --version
-          if ($LASTEXITCODE -ne 0) { throw "yt-dlp nightly smoke test failed" }
+          if ($LASTEXITCODE -ne 0) { throw "yt-dlp nightly smoke test failed (exit code $LASTEXITCODE)" }
 
           Write-Host "==> Windows (x64) bundle verification passed!"
 

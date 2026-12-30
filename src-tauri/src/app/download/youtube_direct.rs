@@ -921,6 +921,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                 let range_res = super::clip::try_download_http_fmp4_clip_range_async(
                     super::clip::ClipRangeContext {
                         store,
+                        request,
                         task_id: &task.id,
                         cancellation_token: &cancellation_token,
                         progress: Some(super::clip::ClipRangeProgress {
@@ -1138,6 +1139,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                 match super::clip::try_download_http_fmp4_clip_range_async(
                     super::clip::ClipRangeContext {
                         store,
+                        request,
                         task_id: &task.id,
                         cancellation_token: &cancellation_token,
                         progress: Some(super::clip::ClipRangeProgress {
@@ -1253,6 +1255,7 @@ pub(super) async fn try_download_youtube_direct_fast_path(
                 match super::clip::try_download_http_fmp4_clip_range_async(
                     super::clip::ClipRangeContext {
                         store,
+                        request,
                         task_id: &task.id,
                         cancellation_token: &cancellation_token,
                         progress: Some(super::clip::ClipRangeProgress {

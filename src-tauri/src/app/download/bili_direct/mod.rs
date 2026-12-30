@@ -24,7 +24,7 @@ use crate::app::runtime::{
     freeze_history_task_video_download_elapsed_seconds, normalize_elapsed_seconds_value,
     now_string, register_direct_download_cancellation, remove_direct_download_cancellation,
     remove_process, update_history_last_error, update_history_metadata, update_history_status,
-    update_max_speed, upsert_completed_history_task,
+    update_max_speed, upsert_completed_history_task, ControlAction,
 };
 use crate::app::state::DownloadStore;
 
@@ -509,6 +509,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                     match try_download_bili_fmp4_clip_range_async(
                         ClipRangeContext {
                             store,
+                            request: &request,
                             task_id: &task.id,
                             cancellation_token: &cancellation_token,
                             progress: Some(ClipRangeProgress {
@@ -549,7 +550,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                     video_offset_secs = offset;
                 } else {
                     // 无 sidx 索引或 Range 失败时回退到原有直连下载到本地，再由本地 FFmpeg 裁剪
-                    let _ = run_bilibili_direct_stage(
+                    if let Err(err) = run_bilibili_direct_stage(
                         app,
                         store,
                         &task,
@@ -565,7 +566,13 @@ async fn spawn_bilibili_direct_download_process_inner(
                         &cancellation_token,
                         video_stream.total_bytes,
                     )
-                    .await?;
+                    .await
+                    {
+                        if err == ControlAction::Paused.to_error_message() {
+                            temp_guard.disarm();
+                        }
+                        return Err(err);
+                    }
                     video_offset_secs = 0.0;
                 }
                 clipped_video_path = Some(v_path);
@@ -594,6 +601,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                     match try_download_bili_fmp4_clip_range_async(
                         ClipRangeContext {
                             store,
+                            request: &request,
                             task_id: &task.id,
                             cancellation_token: &cancellation_token,
                             progress: Some(ClipRangeProgress {
@@ -633,7 +641,7 @@ async fn spawn_bilibili_direct_download_process_inner(
                 if let Some(offset) = range_offset {
                     audio_offset_secs = offset;
                 } else {
-                    let _ = run_bilibili_direct_stage(
+                    if let Err(err) = run_bilibili_direct_stage(
                         app,
                         store,
                         &task,
@@ -649,7 +657,13 @@ async fn spawn_bilibili_direct_download_process_inner(
                         &cancellation_token,
                         audio_stream.total_bytes,
                     )
-                    .await?;
+                    .await
+                    {
+                        if err == ControlAction::Paused.to_error_message() {
+                            temp_guard.disarm();
+                        }
+                        return Err(err);
+                    }
                     audio_offset_secs = 0.0;
                 }
                 clipped_audio_path = Some(a_path);
