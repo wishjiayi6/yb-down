@@ -121,7 +121,7 @@ pub(in crate::app) fn matches_task_output_file_name(task: &DownloadTask, file_na
         let Some(rest) = file_name.strip_prefix(stem) else {
             return false;
         };
-        let Some(after_dot) = rest.strip_prefix('.') else {
+        let Some(after_dot) = rest.trim_start().strip_prefix('.') else {
             return false;
         };
         // 排除类似 "Episode 1" 误匹配 "Episode 1.5.mp4" 的数字子版本号，
@@ -387,10 +387,7 @@ pub(super) async fn run_post_download_assets_with_progress(
                     warn, request.embed_subtitles_mode, request.media_mode
                 ),
             );
-            let embed_warn = if warn.is_none()
-                && request.media_mode != "audio"
-                && embed_mode != "off"
-            {
+            let embed_warn = if request.media_mode != "audio" && embed_mode != "off" {
                 embed_downloaded_subtitles_into_video_async(task, request)
                     .await
                     .err()
@@ -640,6 +637,8 @@ mod tests {
         };
 
         assert!(matches_task_output_file_name(&task, "Episode 1.mp4"));
+        assert!(matches_task_output_file_name(&task, "Episode 1 .mp4"));
+        assert!(matches_task_output_file_name(&task, "Episode 1 .zh-Hant.vtt"));
         assert!(matches_task_output_file_name(&task, "Episode 1.jpg"));
         assert!(matches_task_output_file_name(&task, "Episode 1.zh-CN.srt"));
         assert!(matches_task_output_file_name(&task, "Episode 1.xml"));

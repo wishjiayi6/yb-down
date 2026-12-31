@@ -194,11 +194,17 @@ export function createPreviewFlowDialogActions(ctx: PreviewFlowDialogActionsCont
     });
   }
 
-  /** 切换对话框中单条字幕的选中状态（支持多选）。 */
+  /** 切换对话框中单条字幕的选中状态（支持多选，以及 "__select_all__" 全选与 "" 全不选）。 */
   function updateDialogSubtitleValue(id: string, value: string) {
     updateDialogItem(id, (current) => {
       if (!value) {
         return { ...current, selectedSubtitles: [] };
+      }
+      if (value === "__select_all__") {
+        const allValues = (current.videoPreview?.subtitleOptions ?? [])
+          .map((opt) => opt.value)
+          .filter(Boolean);
+        return { ...current, selectedSubtitles: allValues };
       }
       const exists = current.selectedSubtitles.includes(value);
       const nextSelected = exists

@@ -3904,4 +3904,137 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn clip_ready_marker_validates_size_and_range() {
+        let dir = std::env::temp_dir().join(format!("yb_down_clip_ready_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let media = dir.join("stream.m4s");
+        std::fs::write(&media, vec![42u8; 2048]).expect("write media");
+
+        let clip = ClipConfig {
+            start: 12.5,
+            end: 45.25,
+            precise: true,
+            subtitle_danmaku_mode: ClipAssetMode::Clip,
+        };
+        let rt = tokio::runtime::Runtime::new().expect("rt");
+        rt.block_on(async {
+            write_clip_ready_marker_async(&media, 10.0, &clip).await;
+            assert!(clip_ready_marker_path(&media).exists());
+            let cached = read_clip_ready_marker_async(&media, &clip).await;
+            assert!((cached.expect("cached offset") - 10.0).abs() < 1e-6);
+
+            // 起止时间变更时绝不误复用旧分片
+            let diff_clip = ClipConfig { end: 50.0, ..clip };
+            assert!(read_clip_ready_marker_async(&media, &diff_clip).await.is_none());
+
+            // 文件大小变化（截断/损坏）时绝不误复用
+            std::fs::write(&media, vec![42u8; 1024]).expect("truncate media");
+            assert!(read_clip_ready_marker_async(&media, &clip).await.is_none());
+        });
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clip_precise_ignores_aligned_copy_start_and_fast_clamps_negative_audio_seek() {
+        let v = PathBuf::from("/tmp/v.m4s");
+        let a = PathBuf::from("/tmp/a.m4s");
+        let out_mp4 = PathBuf::from("/tmp/out.mp4");
+        let out_mp3 = PathBuf::from("/tmp/out.mp3");
+        let caps = FfmpegCapabilities {
+            has_video_decoders: true,
+            has_libx264: true,
+            ..Default::default()
+        };
+
+        // 精准模式应忽略 aligned_copy_start，严格保持精确起止时长
+        let precise_clip = ClipConfig {
+            start: 30.0,
+            end: 45.0,
+            precise: true,
+            subtitle_danmaku_mode: ClipAssetMode::Clip,
+        };
+        let (p_args, _) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 25.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 25.0,
+                output_path: &out_mp4,
+            },
+            &precise_clip,
+            LocalClipBuildOptions {
+                caps,
+                aligned_copy_start: Some(26.0),
+                ..Default::default()
+            },
+        );
+        let p_t = p_args.windows(2).find(|w| w[0] == "-t").map(|w| w[1].as_str());
+        assert_eq!(p_t, Some("15.000"));
+
+        // 极速模式若 aligned_copy_start < audio_offset_secs，音频 -ss 安全夹紧为 0.000，绝不出现负数
+        let fast_clip = ClipConfig { precise: false, ..precise_clip };
+        let (f_args, _) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: Some(&v),
+                video_offset_secs: 20.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 28.0,
+                output_path: &out_mp4,
+            },
+            &fast_clip,
+            LocalClipBuildOptions {
+                caps,
+                aligned_copy_start: Some(26.0),
+                ..Default::default()
+            },
+        );
+        let f_ss: Vec<&str> = f_args
+            .windows(2)
+            .filter(|w| w[0] == "-ss")
+            .map(|w| w[1].as_str())
+            .collect();
+        assert_eq!(f_ss, vec!["10.000", "0.000"]);
+
+        // 仅音频 MP3 裁剪应使用 libmp3lame
+        let (mp3_args, mp3_deg) = build_ffmpeg_local_clip_args(
+            LocalClipInputs {
+                video_path: None,
+                video_offset_secs: 0.0,
+                audio_path: Some(&a),
+                audio_offset_secs: 0.0,
+                output_path: &out_mp3,
+            },
+            &fast_clip,
+            LocalClipBuildOptions {
+                caps,
+                ..Default::default()
+            },
+        );
+        assert!(!mp3_deg);
+        assert!(mp3_args.contains(&"libmp3lame".to_string()));
+    }
+
+    #[test]
+    fn clip_json_subtitle_handles_bili_and_youtube_events() {
+        let bili_json = r#"{"body":[{"from":5.0,"to":8.0,"content":"early"},{"from":9.0,"to":12.5,"content":"overlap"},{"from":15.0,"to":22.0,"content":"end_overlap"}]}"#;
+        let clipped_bili = clip_json_subtitle_content(bili_json, 10.0, 20.0).expect("clipped bili");
+        let parsed: JsonValue = serde_json::from_str(&clipped_bili).expect("json");
+        let body = parsed["body"].as_array().expect("body");
+        assert_eq!(body.len(), 2);
+        assert!((body[0]["from"].as_f64().unwrap() - 0.0).abs() < 1e-6);
+        assert!((body[0]["to"].as_f64().unwrap() - 2.5).abs() < 1e-6);
+        assert!((body[1]["from"].as_f64().unwrap() - 5.0).abs() < 1e-6);
+        assert!((body[1]["to"].as_f64().unwrap() - 10.0).abs() < 1e-6);
+
+        let yt_json = r#"{"events":[{"tStartMs":5000,"dDurationMs":2000},{"tStartMs":12000,"dDurationMs":3000},{"tStartMs":25000,"dDurationMs":2000}]}"#;
+        let clipped_yt = clip_json_subtitle_content(yt_json, 10.0, 20.0).expect("clipped yt");
+        let parsed_yt: JsonValue = serde_json::from_str(&clipped_yt).expect("yt json");
+        let events = parsed_yt["events"].as_array().expect("events");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["tStartMs"].as_i64(), Some(2000));
+        assert_eq!(events[0]["dDurationMs"].as_i64(), Some(3000));
+    }
 }

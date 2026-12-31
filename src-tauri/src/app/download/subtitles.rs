@@ -459,7 +459,19 @@ fn append_subtitle_download_args(command: &mut Command, request: &DownloadReques
             .map(|language| language.trim().to_string())
             .filter(|language| !language.is_empty())
             .collect::<Vec<_>>();
-        subtitle_languages.sort();
+        subtitle_languages.sort_by(|a, b| {
+            let rank = |lang: &str| {
+                let l = lang.to_ascii_lowercase();
+                if l.starts_with("zh") {
+                    0_u8
+                } else if l.starts_with("en") {
+                    1_u8
+                } else {
+                    2_u8
+                }
+            };
+            rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
+        });
         subtitle_languages.dedup();
 
         if use_default_subtitles || !manual_languages.is_empty() {
@@ -510,6 +522,7 @@ fn append_youtube_subtitle_retry_args(command: &mut Command, url: &str) {
     command.args(["--sleep-subtitles", "2"]);
     command.args(["--retries", "3"]);
     command.args(["--extractor-retries", "3"]);
+    command.arg("--ignore-errors");
 }
 
 /// 对 yt-dlp 字幕下载失败日志做摘要，生成更短的错误提示。
@@ -546,8 +559,23 @@ fn is_yt_dlp_subtitle_rate_limited(output: &std::process::Output) -> bool {
         || combined.contains("rate limit")
 }
 
-/// yt-dlp 补下载单次超时时间（45 秒），避免字幕请求异常导致任务永久卡在 99.8%。
-const YT_DLP_SUBTITLE_DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
+/// yt-dlp 补下载基础超时时间（45 秒），多选字幕时按数量动态放宽（上限 180 秒），避免休眠防限流累加触发误杀。
+const YT_DLP_SUBTITLE_DOWNLOAD_BASE_TIMEOUT_SECS: u64 = 45;
+const YT_DLP_SUBTITLE_DOWNLOAD_PER_TRACK_EXTRA_SECS: u64 = 5;
+const YT_DLP_SUBTITLE_DOWNLOAD_MAX_TIMEOUT_SECS: u64 = 180;
+
+fn resolve_yt_dlp_subtitle_download_timeout(request: &DownloadRequest) -> std::time::Duration {
+    let selected = request.selected_subtitles.as_deref().unwrap_or(&[]);
+    let secs = if selected.iter().any(|value| value == "__default__") {
+        90
+    } else {
+        let extra_tracks = selected.len().saturating_sub(1) as u64;
+        YT_DLP_SUBTITLE_DOWNLOAD_BASE_TIMEOUT_SECS
+            .saturating_add(extra_tracks.saturating_mul(YT_DLP_SUBTITLE_DOWNLOAD_PER_TRACK_EXTRA_SECS))
+            .min(YT_DLP_SUBTITLE_DOWNLOAD_MAX_TIMEOUT_SECS)
+    };
+    std::time::Duration::from_secs(secs)
+}
 
 /// 执行一次基于 yt-dlp 的字幕补下载命令。
 async fn run_subtitle_download_with_yt_dlp_async(
@@ -580,11 +608,15 @@ async fn run_subtitle_download_with_yt_dlp_async(
 
     command.arg(&task.url);
 
+    let timeout = resolve_yt_dlp_subtitle_download_timeout(request);
     let mut tokio_command = tokio::process::Command::from(command);
     tokio_command.kill_on_drop(true);
-    match tokio::time::timeout(YT_DLP_SUBTITLE_DOWNLOAD_TIMEOUT, tokio_command.output()).await {
+    match tokio::time::timeout(timeout, tokio_command.output()).await {
         Ok(result) => result.map_err(|err| format!("启动字幕补下载失败: {err}")),
-        Err(_) => Err("字幕下载超时（45秒），已跳过并保留主视频".to_string()),
+        Err(_) => Err(format!(
+            "字幕下载超时（{}秒），已跳过并保留主视频",
+            timeout.as_secs()
+        )),
     }
 }
 
@@ -593,7 +625,7 @@ async fn try_download_subtitles_with_yt_dlp_async(
     task: &DownloadTask,
     request: &DownloadRequest,
 ) -> Result<bool, String> {
-    if !request.download_subtitles || has_existing_downloaded_subtitle_files_async(task).await {
+    if !request.download_subtitles {
         return Ok(false);
     }
 
@@ -794,7 +826,7 @@ pub(super) async fn ensure_subtitles_downloaded(
     task: &DownloadTask,
     request: &DownloadRequest,
 ) -> Result<(), String> {
-    if !request.download_subtitles || has_existing_downloaded_subtitle_files_async(task).await {
+    if !request.download_subtitles {
         return Ok(());
     }
 
@@ -837,6 +869,7 @@ fn resolve_subtitle_language_meta(file_name: &str, stem: &str) -> (Option<&'stat
     let suffix = trimmed_ext
         .strip_prefix(stem)
         .unwrap_or(trimmed_ext)
+        .trim_start()
         .trim_start_matches('.');
     let lower = suffix.to_ascii_lowercase();
     let is_auto = lower.ends_with(".auto") || lower.contains("ai-zh") || lower.contains("ai_zh");
@@ -975,6 +1008,17 @@ pub(super) fn build_ffmpeg_embed_subtitles_args(
 
 const FFMPEG_EMBED_SUBTITLES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
+fn subtitle_sort_priority(file_name: &str, stem: &str) -> (u8, String) {
+    let (iso, _) = resolve_subtitle_language_meta(file_name, stem);
+    let rank = match iso {
+        Some("chi") => 0,
+        Some("eng") => 1,
+        Some(_) => 2,
+        None => 3,
+    };
+    (rank, file_name.to_ascii_lowercase())
+}
+
 /// 将输出目录中已下载（并完成时间片裁剪）的字幕文件无损软封装进成品视频中。
 /// 失败时保留原视频与外挂字幕并返回友好错误文案，绝不破坏成品视频。
 pub(super) async fn embed_downloaded_subtitles_into_video_async(
@@ -1065,10 +1109,31 @@ pub(super) async fn embed_downloaded_subtitles_into_video_async(
     let mut source_subtitles_to_delete: Vec<PathBuf> = Vec::new();
     let mut embed_inputs: Vec<PathBuf> = Vec::new();
 
+    let title_stem = task_output_title_stem(task).unwrap_or_default();
     if !direct_subs.is_empty() {
-        direct_subs.sort();
-        source_subtitles_to_delete.extend(direct_subs.iter().cloned());
-        embed_inputs.extend(direct_subs);
+        direct_subs.sort_by(|a, b| {
+            let a_name = a.file_name().map(|v| v.to_string_lossy().to_string()).unwrap_or_default();
+            let b_name = b.file_name().map(|v| v.to_string_lossy().to_string()).unwrap_or_default();
+            subtitle_sort_priority(&a_name, &title_stem)
+                .cmp(&subtitle_sort_priority(&b_name, &title_stem))
+        });
+        let mut seen_lang_keys = HashSet::<String>::new();
+        for sub_path in direct_subs {
+            let size = tokio_fs::metadata(&sub_path).await.ok().map(|m| m.len()).unwrap_or(0);
+            source_subtitles_to_delete.push(sub_path.clone());
+            if size == 0 {
+                continue;
+            }
+            // 同语种同时存在 .srt 和残留 .vtt 时去重，避免内嵌两条重复字幕轨
+            let lang_key = sub_path
+                .file_stem()
+                .and_then(|v| v.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if seen_lang_keys.insert(lang_key) {
+                embed_inputs.push(sub_path);
+            }
+        }
     } else if !json_subs.is_empty() {
         // 用户选了 B 站原始 JSON 字幕时，自动转换为临时 SRT 后再封装
         json_subs.sort();
@@ -1109,7 +1174,11 @@ pub(super) async fn embed_downloaded_subtitles_into_video_async(
     let temp_output = video_path.with_file_name(format!("{video_stem}.sub_embed_tmp.{video_ext}"));
     temp_guard.track(&temp_output);
 
-    let title_stem = task_output_title_stem(task).unwrap_or_else(|| video_stem.to_string());
+    let title_stem = if title_stem.is_empty() {
+        video_stem.to_string()
+    } else {
+        title_stem
+    };
     let args = build_ffmpeg_embed_subtitles_args(&video_path, &embed_inputs, &temp_output, &title_stem)?;
     append_bili_merge_debug_log(
         task,
@@ -1141,6 +1210,12 @@ pub(super) async fn embed_downloaded_subtitles_into_video_async(
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        eprintln!(
+            "[embed_subtitles] ffmpeg failed code={:?} video={} subs={:?} stderr={stderr}",
+            output.status.code(),
+            video_path.display(),
+            embed_inputs
+        );
         append_bili_merge_debug_log(
             task,
             format!(
@@ -1346,6 +1421,23 @@ mod tests {
         assert!(bili_args.contains(&"all,-danmaku".to_string()));
         assert!(!bili_args.contains(&"--sleep-subtitles".to_string()));
 
+        // 动态字幕超时：单条 45s、多条递增、上限 180s
+        let single_req = DownloadRequest {
+            selected_subtitles: Some(vec!["auto:zh-Hans".to_string()]),
+            ..Default::default()
+        };
+        assert_eq!(resolve_yt_dlp_subtitle_download_timeout(&single_req).as_secs(), 45);
+        let ten_req = DownloadRequest {
+            selected_subtitles: Some((0..10).map(|i| format!("auto:lang{i}")).collect()),
+            ..Default::default()
+        };
+        assert_eq!(resolve_yt_dlp_subtitle_download_timeout(&ten_req).as_secs(), 90);
+        let many_req = DownloadRequest {
+            selected_subtitles: Some((0..50).map(|i| format!("auto:lang{i}")).collect()),
+            ..Default::default()
+        };
+        assert_eq!(resolve_yt_dlp_subtitle_download_timeout(&many_req).as_secs(), 180);
+
         #[cfg(unix)]
         {
             use std::os::unix::process::ExitStatusExt;
@@ -1365,5 +1457,101 @@ mod tests {
             };
             assert!(is_yt_dlp_subtitle_rate_limited(&rate_out));
         }
+    }
+
+    #[test]
+    fn subtitle_language_meta_priority_and_youtube_lang_order_work_with_trailing_space_and_clip() {
+        // 尾随空格文件名（如 yt-dlp --windows-filenames 产出的 "Video .zh-Hant.vtt"）必须正确识别语言与中文优先排序
+        let (iso_hant, title_hant) = resolve_subtitle_language_meta("Video .zh-Hant.vtt", "Video");
+        assert_eq!(iso_hant, Some("chi"));
+        assert_eq!(title_hant.as_deref(), Some("繁體中文"));
+
+        // 时间片带小数后缀文件名也能正确识别语言
+        let (iso_clip, title_clip) = resolve_subtitle_language_meta(
+            "Demo_[00-00-10~00-00-25.500].ai-zh.auto.srt",
+            "Demo_[00-00-10~00-00-25.500]",
+        );
+        assert_eq!(iso_clip, Some("chi"));
+        assert_eq!(title_clip.as_deref(), Some("简体中文 (AI)"));
+
+        // 中文轨优先级高于英文与冷门语言
+        assert!(
+            subtitle_sort_priority("Demo.zh-Hans.srt", "Demo")
+                < subtitle_sort_priority("Demo.en.srt", "Demo")
+        );
+        assert!(
+            subtitle_sort_priority("Demo.en.srt", "Demo")
+                < subtitle_sort_priority("Demo.aa.srt", "Demo")
+        );
+
+        // YouTube 多选字幕命令：中文、英文优先于 aa，并携带 --ignore-errors
+        let mut yt_multi_cmd = Command::new("yt-dlp");
+        let yt_multi_req = DownloadRequest {
+            url: "https://www.youtube.com/watch?v=abc12345678".to_string(),
+            download_subtitles: true,
+            selected_subtitles: Some(vec![
+                "auto:aa".to_string(),
+                "auto:en".to_string(),
+                "auto:zh-Hans".to_string(),
+                "auto:zh-Hant".to_string(),
+            ]),
+            subtitle_format: Some("srt".to_string()),
+            ..Default::default()
+        };
+        append_subtitle_download_args(&mut yt_multi_cmd, &yt_multi_req);
+        append_youtube_subtitle_retry_args(&mut yt_multi_cmd, &yt_multi_req.url);
+        let args: Vec<String> = yt_multi_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        let langs = args
+            .windows(2)
+            .find(|w| w[0] == "--sub-langs")
+            .map(|w| w[1].as_str());
+        assert_eq!(langs, Some("zh-Hans,zh-Hant,en,aa"));
+        assert!(args.contains(&"--ignore-errors".to_string()));
+
+        // B 站字幕轨道选择：支持空列表回退默认、无前缀语言码、以及 manual/auto 跨表兜底
+        let mut manual = HashMap::new();
+        let mut auto = HashMap::new();
+        auto.insert(
+            "ai-zh".to_string(),
+            vec![SubtitleTrack {
+                url: Some("https://aisubtitle.hdslb.com/ai-zh.json".to_string()),
+                ext: Some("json".to_string()),
+            }],
+        );
+        manual.insert(
+            "en".to_string(),
+            vec![SubtitleTrack {
+                url: Some("https://aisubtitle.hdslb.com/en.json".to_string()),
+                ext: Some("json".to_string()),
+            }],
+        );
+
+        let empty_req = DownloadRequest {
+            url: "https://www.bilibili.com/video/BV1xx".to_string(),
+            selected_subtitles: Some(vec![]),
+            ..Default::default()
+        };
+        let resolved_empty = resolve_selected_bilibili_subtitle_tracks(&empty_req, &manual, &auto);
+        assert_eq!(resolved_empty.len(), 1);
+
+        let cross_req = DownloadRequest {
+            url: "https://www.bilibili.com/video/BV1xx".to_string(),
+            selected_subtitles: Some(vec!["manual:ai-zh".to_string(), "en".to_string()]),
+            ..Default::default()
+        };
+        let resolved_cross = resolve_selected_bilibili_subtitle_tracks(&cross_req, &manual, &auto);
+        assert_eq!(resolved_cross.len(), 2);
+
+        // 不支持内嵌的容器应返回友好错误而非 panic
+        let bad_ext_res = build_ffmpeg_embed_subtitles_args(
+            Path::new("/tmp/Demo.flv"),
+            &[PathBuf::from("/tmp/Demo.zh-CN.srt")],
+            Path::new("/tmp/Demo.sub_embed_tmp.flv"),
+            "Demo",
+        );
+        assert!(bad_ext_res.is_err());
     }
 }

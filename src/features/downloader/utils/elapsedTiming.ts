@@ -151,9 +151,12 @@ export function resolveFrozenMergeDownloadElapsed(options: {
     return undefined;
   }
   if (
-    options.alreadyInMergeStage
-    && options.existingDownloadElapsed !== undefined
+    options.existingDownloadElapsed !== undefined
     && options.existingDownloadElapsed > 0
+    && (
+      options.alreadyInMergeStage
+      || options.incomingDownloadElapsed === options.existingDownloadElapsed
+    )
   ) {
     return options.existingDownloadElapsed;
   }
