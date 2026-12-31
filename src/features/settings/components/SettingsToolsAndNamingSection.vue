@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CenteredSelect from "../../download/components/CenteredSelect.vue";
+import SettingsAboutSection from "./SettingsAboutSection.vue";
 import bilibiliNameLogo from "../../../assets/settings/name/bilibili.png";
 import denoToolLogo from "../../../assets/settings/tool/deno.png";
 import ffmpegToolLogo from "../../../assets/settings/tool/ffmpeg.png";
@@ -298,4 +299,6 @@ defineProps<{
       </div>
     </div>
   </div>
+
+  <SettingsAboutSection />
 </template>

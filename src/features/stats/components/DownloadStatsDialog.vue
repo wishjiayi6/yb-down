@@ -32,7 +32,8 @@ registerECharts([
 ]);
 
 const props = defineProps<{
-  onClose: () => void;
+  pageMode?: boolean;
+  onClose?: () => void;
 }>();
 
 const RANGE_OPTIONS: { value: DownloadStatsRange; label: string }[] = [
@@ -860,14 +861,15 @@ function handleKeydown(event: KeyboardEvent) {
   if (event.key === "Escape") {
     if (resetConfirmArmed.value) {
       disarmResetConfirm();
-    } else {
-      props.onClose();
+    } else if (!props.pageMode) {
+      props.onClose?.();
     }
   }
 }
 
 onMounted(() => {
   window.addEventListener("keydown", handleKeydown);
+  window.addEventListener("resize", scheduleResizeCharts);
   if (typeof ResizeObserver !== "undefined") {
     resizeObserver = new ResizeObserver(() => scheduleResizeCharts());
     if (dialogShellEl.value) resizeObserver.observe(dialogShellEl.value);
@@ -887,6 +889,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleKeydown);
+  window.removeEventListener("resize", scheduleResizeCharts);
   disarmResetConfirm();
   if (resizeRafId !== null) {
     window.cancelAnimationFrame(resizeRafId);
@@ -901,13 +904,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div class="stats-dialog-backdrop" @click="onClose">
+  <Teleport to="body" :disabled="Boolean(pageMode)">
+    <div
+      :class="pageMode ? 'stats-page-host' : 'stats-dialog-backdrop'"
+      @click="!pageMode && onClose?.()"
+    >
       <div
         ref="dialogShellEl"
         class="stats-dialog-shell"
-        role="dialog"
-        aria-modal="true"
+        :class="{ 'is-page-mode': pageMode }"
+        :role="pageMode ? 'region' : 'dialog'"
+        :aria-modal="pageMode ? undefined : 'true'"
         aria-label="下载统计"
         @click.stop
       >
@@ -920,32 +927,32 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="stats-dialog-controls">
-            <div class="stats-platform-switcher" role="tablist" aria-label="平台筛选">
-              <button
-                v-for="item in PLATFORM_FILTER_OPTIONS"
-                :key="item.value ?? 'all'"
-                type="button"
-                class="stats-platform-switch-btn"
-                :class="{ active: activePlatformFilter === item.value }"
-                @click="selectPlatformFilter(item.value)"
-              >
-                <img
-                  v-if="item.value === 'bilibili'"
-                  :src="bilibiliLogo"
-                  alt="B站"
-                  class="stats-platform-switch-logo"
-                />
-                <img
-                  v-else-if="item.value === 'youtube'"
-                  :src="youtubeLogo"
-                  alt="YouTube"
-                  class="stats-platform-switch-logo"
-                />
-                <span>{{ item.label }}</span>
-              </button>
-            </div>
+          <div class="stats-platform-switcher" role="tablist" aria-label="平台筛选">
+            <button
+              v-for="item in PLATFORM_FILTER_OPTIONS"
+              :key="item.value ?? 'all'"
+              type="button"
+              class="stats-platform-switch-btn"
+              :class="{ active: activePlatformFilter === item.value }"
+              @click="selectPlatformFilter(item.value)"
+            >
+              <img
+                v-if="item.value === 'bilibili'"
+                :src="bilibiliLogo"
+                alt="B站"
+                class="stats-platform-switch-logo"
+              />
+              <img
+                v-else-if="item.value === 'youtube'"
+                :src="youtubeLogo"
+                alt="YouTube"
+                class="stats-platform-switch-logo"
+              />
+              <span>{{ item.label }}</span>
+            </button>
+          </div>
 
+          <div class="stats-dialog-controls">
             <div class="stats-range-group" role="tablist" aria-label="统计时间范围">
               <button
                 v-for="item in RANGE_OPTIONS"
@@ -978,10 +985,11 @@ onBeforeUnmount(() => {
             </button>
 
             <button
+              v-if="!pageMode"
               type="button"
               class="stats-close-btn"
               aria-label="关闭下载统计"
-              @click="onClose"
+              @click="onClose?.()"
             >
               关闭
             </button>
@@ -994,7 +1002,7 @@ onBeforeUnmount(() => {
           <section class="stats-kpi-grid">
             <article class="stats-kpi-card stats-kpi-card-with-bar">
               <div class="stats-kpi-label-row">
-                <span class="stats-kpi-label">成功下载视频</span>
+                <span class="stats-kpi-label">🎬 成功下载视频</span>
                 <img
                   v-if="activePlatformFilterLogo"
                   :src="activePlatformFilterLogo"
@@ -1035,7 +1043,7 @@ onBeforeUnmount(() => {
 
             <article class="stats-kpi-card">
               <div class="stats-kpi-label-row">
-                <span class="stats-kpi-label">累计下载流量</span>
+                <span class="stats-kpi-label">💾 累计下载流量</span>
                 <img
                   v-if="activePlatformFilterLogo"
                   :src="activePlatformFilterLogo"
@@ -1068,7 +1076,7 @@ onBeforeUnmount(() => {
 
             <article class="stats-kpi-card">
               <div class="stats-kpi-label-row">
-                <span class="stats-kpi-label">累计视频时长</span>
+                <span class="stats-kpi-label">⏱️ 累计视频时长</span>
                 <img
                   v-if="activePlatformFilterLogo"
                   :src="activePlatformFilterLogo"
@@ -1092,7 +1100,7 @@ onBeforeUnmount(() => {
 
             <article class="stats-kpi-card">
               <div class="stats-kpi-label-row">
-                <span class="stats-kpi-label">下载成功率</span>
+                <span class="stats-kpi-label">✅ 下载成功率</span>
                 <span class="stats-kpi-corner-icons">
                   <img
                     v-if="activePlatformFilterLogo"

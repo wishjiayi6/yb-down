@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import bilibiliLogo from "../../../assets/bilibili-logo.svg";
-import aboutNavLogo from "../../../assets/navigation/about.png";
 import logNavLogo from "../../../assets/navigation/log.png";
 import projectLogo from "../../../assets/project-logo.png";
 import searchNavLogo from "../../../assets/navigation/search.png";
@@ -330,8 +329,6 @@ function resolveNavIcon(icon: NavItem["icon"]) {
       return settingsNavLogo;
     case "logs":
       return logNavLogo;
-    case "about":
-      return aboutNavLogo;
     default:
       return "";
   }
@@ -540,6 +537,7 @@ onBeforeUnmount(() => {
                 alt=""
                 class="nav-icon-image"
               />
+              <span v-else-if="item.icon === 'stats'" class="nav-icon-emoji">📊</span>
             </span>
             <span class="nav-label">{{ item.label }}</span>
           </span>

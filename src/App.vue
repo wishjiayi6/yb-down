@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AppSidebar from "./features/app/components/AppSidebar.vue";
 import AppTitleBar from "./features/app/components/AppTitleBar.vue";
 import AutoShutdownDialog from "./features/app/components/AutoShutdownDialog.vue";
@@ -20,9 +20,9 @@ import {
 } from "./features/download/context/downloadDialogContext";
 import ProgressPage from "./features/progress/components/ProgressPage.vue";
 import SearchPage from "./features/search/components/SearchPageRealtimeClean.vue";
-const AboutPage = defineAsyncComponent(() => import("./features/about/components/AboutPage.vue"));
 const LogsPage = defineAsyncComponent(() => import("./features/logs/components/LogsPage.vue"));
 const SettingsPage = defineAsyncComponent(() => import("./features/settings/components/SettingsPage.vue"));
+const StatsPage = defineAsyncComponent(() => import("./features/stats/components/DownloadStatsDialog.vue"));
 import { useAppPageContexts } from "./features/app/composables/useAppPageContexts";
 import TaskContextMenu from "./features/progress/components/TaskContextMenu.vue";
 import { useDownloaderApp } from "./features/downloader/composables/useDownloaderApp";
@@ -40,6 +40,9 @@ const biliQrLoginRequestId = ref(0);
 const biliSmsLoginRequestId = ref(0);
 const FIRST_LAUNCH_NOTICE_STORAGE_KEY = "video_downloader.first_launch_notice_accepted";
 const firstLaunchNoticeVisible = ref(false);
+const appUpdateAvailable = ref(false);
+const contentShellRef = ref<HTMLElement | null>(null);
+const tabScrollTopMap = new Map<string, number>();
 const memoryStats = ref<AppMemoryStats | null>(null);
 const memoryStatsRefreshing = ref(false);
 
@@ -263,6 +266,7 @@ const settingsUpdateCount = computed(() => {
   count += ytDlpUpdateCount.value;
   if (toolUpdates.ffmpeg.updateAvailable) count += 1;
   if (toolUpdates.deno.updateAvailable) count += 1;
+  if (appUpdateAvailable.value) count += 1;
   return count;
 });
 const showSettingsPage = computed(() => currentTab.value === "settings");
@@ -520,10 +524,30 @@ function acceptFirstLaunchNotice() {
 
 function openAboutFromFirstLaunchNotice() {
   acceptFirstLaunchNotice();
-  switchTab("about");
+  switchTab("settings");
 }
 
+function handleAppUpdateAvailableEvent(event: Event) {
+  const detail = (event as CustomEvent<{ available?: boolean }>).detail;
+  appUpdateAvailable.value = Boolean(detail?.available);
+}
+
+watch(currentTab, (nextTab, prevTab) => {
+  const shell = contentShellRef.value;
+  if (!shell) return;
+  if (prevTab) {
+    tabScrollTopMap.set(prevTab, shell.scrollTop);
+  }
+  const targetTop = tabScrollTopMap.get(nextTab) ?? 0;
+  void nextTick(() => {
+    if (contentShellRef.value) {
+      contentShellRef.value.scrollTop = targetTop;
+    }
+  });
+});
+
 onMounted(async () => {
+  window.addEventListener("yb-down:app-update-available", handleAppUpdateAvailableEvent);
   try {
     if (window.localStorage.getItem(FIRST_LAUNCH_NOTICE_STORAGE_KEY) === "1") {
       return;
@@ -545,6 +569,10 @@ onMounted(async () => {
     // 忽略非 Tauri 环境读取异常
   }
   firstLaunchNoticeVisible.value = true;
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("yb-down:app-update-available", handleAppUpdateAvailableEvent);
 });
 
 useAppPageContexts({
@@ -765,7 +793,7 @@ useAppPageContexts({
           @pointerdown.prevent="startSidebarResize"
       ></div>
 
-      <section class="content-shell">
+      <section ref="contentShellRef" class="content-shell">
         <YoutubeVerificationDialog
           :visible="showYoutubeVerificationBanner"
           :dragging="youtubeVerificationDialogDragging"
@@ -792,12 +820,12 @@ useAppPageContexts({
 
         <ProgressPage v-else-if="currentTab === 'progress'" />
 
+        <StatsPage v-else-if="currentTab === 'stats'" page-mode />
+
         <SettingsPage
             v-show="showSettingsPage"
             :page-mode="'settings'"
         />
-
-        <AboutPage v-if="currentTab === 'about'" />
 
         <LogsPage
             v-if="currentTab === 'logs'"

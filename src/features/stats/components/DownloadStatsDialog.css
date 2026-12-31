@@ -1,3 +1,10 @@
+.stats-page-host {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .stats-dialog-backdrop {
   position: fixed;
   inset: 0;
@@ -30,6 +37,26 @@
   box-shadow: var(--shadow-soft);
   overflow: hidden;
   font-variant-numeric: tabular-nums;
+}
+
+.stats-dialog-shell.is-page-mode {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  height: auto;
+  max-height: none;
+  flex: 0 0 auto;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.stats-dialog-shell.is-page-mode .stats-dialog-body {
+  overflow: visible;
+  flex: 0 0 auto;
 }
 
 .stats-dialog-header {
@@ -87,6 +114,7 @@
   align-items: center;
   gap: 3px;
   padding: 3px;
+  margin: 0 auto;
   border-radius: 999px;
   border: 1px solid var(--panel-border);
   background: var(--panel-surface);
@@ -205,6 +233,7 @@
 /* Sleek 6px floating scrollbar for Windows WebView2 */
 .stats-dialog-body {
   flex: 1 1 auto;
+  min-width: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -435,11 +464,16 @@
   transition: width 0.24s ease;
 }
 
+.stats-dialog-body > * {
+  flex-shrink: 0;
+}
+
 /* Charts */
 .stats-chart-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
   padding: 14px 16px 16px;
   border-radius: 16px;
   border: 1px solid var(--panel-border-soft);
@@ -569,6 +603,8 @@
 .stats-chart-canvas-wrap {
   position: relative;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .stats-chart-trend-wrap {
@@ -612,7 +648,9 @@
 .stats-platform-donut-wrap {
   position: relative;
   width: 100%;
+  min-width: 0;
   height: 196px;
+  overflow: hidden;
 }
 
 .stats-donut-center {

@@ -469,8 +469,8 @@ export function createDownloaderState() {
     { key: "search", label: "解析", icon: "search" },
     { key: "progress", label: "任务", icon: "progress" },
     { key: "settings", label: "设置", icon: "settings" },
+    { key: "stats", label: "统计", icon: "stats" },
     { key: "logs", label: "日志", icon: "logs" },
-    { key: "about", label: "关于", icon: "about" },
   ];
 
   const displayTasks = computed(() => [...activeTasks.value, ...history.value]);

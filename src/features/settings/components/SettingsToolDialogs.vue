@@ -403,21 +403,21 @@ defineExpose({
       </div>
       <div class="inline-actions" style="justify-content: center;">
         <button
-            class="ghost-btn tool-update-check-btn"
+            class="ghost-btn"
             type="button"
             :disabled="dialogYtDlpUpdateState().checking || dialogYtDlpUpdateState().updating"
             @click="onRefreshYtDlpChannelUpdate(ytDlpDialogActiveChannel)"
         >
           {{ dialogYtDlpUpdateState().checking ? "检查中..." : "检查更新" }}
-          <span v-if="hasToolUpdateBadge(dialogYtDlpUpdateState())" class="tool-update-new-badge">更新</span>
         </button>
         <button
-            class="primary-btn"
+            class="primary-btn tool-update-check-btn"
             type="button"
             :disabled="dialogYtDlpUpdateState().checking || dialogYtDlpUpdateState().updating || !dialogYtDlpUpdateState().updateAvailable"
             @click="onInstallYtDlpChannelUpdate(ytDlpDialogActiveChannel)"
         >
           {{ dialogYtDlpUpdateState().updating ? (dialogYtDlpUpdateState().installedVersion ? "更新中..." : "安装中...") : (dialogYtDlpUpdateState().installedVersion ? "立即更新" : "立即安装") }}
+          <span v-if="hasToolUpdateBadge(dialogYtDlpUpdateState())" class="tool-update-new-badge">更新</span>
         </button>
       </div>
     </div>
@@ -469,21 +469,21 @@ defineExpose({
       </div>
       <div class="inline-actions" style="justify-content: center;">
         <button
-            class="ghost-btn tool-update-check-btn"
+            class="ghost-btn"
             type="button"
             :disabled="toolUpdates.ffmpeg.checking || toolUpdates.ffmpeg.updating"
             @click="onRefreshToolUpdate('ffmpeg')"
         >
           {{ toolUpdates.ffmpeg.checking ? "检查中..." : "检查更新" }}
-          <span v-if="hasToolUpdateBadge(toolUpdates.ffmpeg)" class="tool-update-new-badge">更新</span>
         </button>
         <button
-            class="primary-btn"
+            class="primary-btn tool-update-check-btn"
             type="button"
             :disabled="toolUpdates.ffmpeg.checking || toolUpdates.ffmpeg.updating || !toolUpdates.ffmpeg.updateAvailable"
             @click="onInstallToolUpdate('ffmpeg')"
         >
           {{ toolUpdates.ffmpeg.updating ? (toolUpdates.ffmpeg.installedVersion ? "更新中..." : "安装中...") : (toolUpdates.ffmpeg.installedVersion ? "立即更新" : "立即安装") }}
+          <span v-if="hasToolUpdateBadge(toolUpdates.ffmpeg)" class="tool-update-new-badge">更新</span>
         </button>
       </div>
     </div>
@@ -535,21 +535,21 @@ defineExpose({
       </div>
       <div class="inline-actions" style="justify-content: center;">
         <button
-            class="ghost-btn tool-update-check-btn"
+            class="ghost-btn"
             type="button"
             :disabled="selectedDenoUpdateState().checking || selectedDenoUpdateState().updating"
             @click="onRefreshToolUpdate('deno')"
         >
           {{ selectedDenoUpdateState().checking ? "检查中..." : "检查更新" }}
-          <span v-if="hasToolUpdateBadge(selectedDenoUpdateState())" class="tool-update-new-badge">更新</span>
         </button>
         <button
-            class="primary-btn"
+            class="primary-btn tool-update-check-btn"
             type="button"
             :disabled="selectedDenoUpdateState().checking || selectedDenoUpdateState().updating || !selectedDenoUpdateState().updateAvailable"
             @click="onInstallToolUpdate('deno')"
         >
           {{ selectedDenoUpdateState().updating ? (selectedDenoUpdateState().installedVersion ? "更新中..." : "安装中...") : (selectedDenoUpdateState().installedVersion ? "立即更新" : "立即安装") }}
+          <span v-if="hasToolUpdateBadge(selectedDenoUpdateState())" class="tool-update-new-badge">更新</span>
         </button>
       </div>
     </div>

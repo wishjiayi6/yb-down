@@ -13,6 +13,7 @@ use super::{
     BILI_DIRECT_WRITE_BUFFER_SIZE,
 };
 use crate::app::download::ffmpeg_merge::{format_download_speed_bytes, format_eta_seconds};
+use crate::app::download::http_chunked::detect_fake_200_error_payload;
 use crate::app::download::runner_helpers::{
     append_bili_merge_debug_log, emit_direct_stage_progress,
 };
@@ -160,6 +161,7 @@ pub(super) async fn download_bilibili_direct_stage_via_http(
     let mut last_display_speed_bytes = 0_u64;
     let mut peak_speed_bytes = 0_u64;
     let mut read_retry_attempted = false;
+    let mut first_packet_checked = false;
     let mut last_housekeeping_elapsed = -1.0_f64;
     let mut slow_since_elapsed = None::<f64>;
     let mut cached_limit_bytes_per_second =
@@ -263,6 +265,7 @@ pub(super) async fn download_bilibili_direct_stage_via_http(
                                 BILI_DIRECT_WRITE_BUFFER_SIZE,
                                 reopened_raw,
                             );
+                            first_packet_checked = false;
                             continue;
                         }
                         let _ = file.flush().await;
@@ -274,6 +277,14 @@ pub(super) async fn download_bilibili_direct_stage_via_http(
         let Some(chunk) = chunk else {
             break;
         };
+
+        if !first_packet_checked && !chunk.is_empty() {
+            first_packet_checked = true;
+            if let Some(reason) = detect_fake_200_error_payload(&chunk) {
+                let _ = file.flush().await;
+                return Err(format!("读取 B 站直连资源失败: {reason}"));
+            }
+        }
 
         file.write_all(&chunk)
             .await

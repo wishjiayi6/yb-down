@@ -1,5 +1,5 @@
 export type DownloadStatus = "idle" | "running" | "finished" | "paused" | "failed" | "cancelled";
-export type ViewTab = "search" | "progress" | "settings" | "logs" | "about";
+export type ViewTab = "search" | "progress" | "stats" | "settings" | "logs";
 export type ProgressSection = "parsing" | "downloading" | "completed" | "failed";
 export type LogType = "operation" | "download";
 export type MediaMode = "av" | "video" | "audio";

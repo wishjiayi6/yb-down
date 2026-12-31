@@ -22,6 +22,62 @@ use crate::app::state::DownloadStore;
 
 /// 默认写盘缓冲大小（512 KB）。
 pub(super) const DEFAULT_WRITE_BUFFER_SIZE: usize = 512 * 1024;
+/// 单分片无数据读超时（防止僵尸连接卡死 99%）。
+const CHUNK_READ_STALL_TIMEOUT: Duration = Duration::from_secs(20);
+/// 单分片慢连接看门狗阈值（仅在未开启用户限速时生效）：持续低于 32 KB/s 且预计剩余 > 10s 时断开重连。
+const CHUNK_SLOW_SPEED_THRESHOLD_BYTES_PER_SEC: u64 = 32 * 1024;
+const CHUNK_SLOW_SUSTAINED_SECONDS: f64 = 8.0;
+const CHUNK_SLOW_REMAINING_ETA_MIN_SECONDS: f64 = 10.0;
+
+/// 检测「假 200 脏响应」：部分公共 Wi-Fi、节点限流或直链过期时仍返回 HTTP 200，
+/// 但正文是 HTML 登录页或极短的纯文本/JSON 报错。在写入首包前拦截，防止损坏已下载断点。
+pub(super) fn detect_fake_200_error_payload(head: &[u8]) -> Option<&'static str> {
+    if head.len() <= 1 {
+        return None;
+    }
+    let trimmed = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
+    let trimmed_ws = trimmed
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .map(|idx| &trimmed[idx..])
+        .unwrap_or(&[]);
+
+    if trimmed_ws.len() >= 5 {
+        let prefix_len = trimmed_ws.len().min(16);
+        let prefix_lower = String::from_utf8_lossy(&trimmed_ws[..prefix_len]).to_ascii_lowercase();
+        const HTML_PREFIXES: [&str; 6] = [
+            "<!doctype html",
+            "<html",
+            "<head",
+            "<body",
+            "<script",
+            "<meta",
+        ];
+        if HTML_PREFIXES
+            .iter()
+            .any(|tag| prefix_lower.starts_with(tag))
+        {
+            return Some(
+                "收到的是网页而非视频数据（可能是公共 Wi-Fi 未认证、节点拦截或直链已过期），已拒绝写入以保护断点",
+            );
+        }
+    }
+
+    if head.len() < 1024 {
+        if let Ok(text) = std::str::from_utf8(head) {
+            let has_binary_ctrl = text.bytes().any(|b| {
+                matches!(b, 0x00..=0x08 | 0x0B..=0x0C | 0x0E..=0x1F)
+            });
+            if !has_binary_ctrl {
+                return Some(
+                    "服务器返回了文本/JSON 错误提示而非视频流（可能是直链过期或触发限流），已拒绝写入以保护断点",
+                );
+            }
+        }
+    }
+
+    None
+}
 
 /// 慢速连接检测与自动切换配置。
 #[derive(Clone, Debug)]
@@ -198,6 +254,7 @@ pub(super) fn load_chunk_progress_file(
     (expected_next == expected_total_bytes).then_some(state)
 }
 
+#[cfg(test)]
 pub(super) fn save_chunk_progress_file(path: &Path, state: &ChunkProgressFile) {
     if let Ok(content) = serde_json::to_string(state) {
         let mut temp = path.as_os_str().to_os_string();
@@ -207,6 +264,19 @@ pub(super) fn save_chunk_progress_file(path: &Path, state: &ChunkProgressFile) {
             let _ = fs::rename(&temp_path, path);
         } else {
             let _ = fs::remove_file(&temp_path);
+        }
+    }
+}
+
+pub(super) async fn save_chunk_progress_file_async(path: &Path, state: &ChunkProgressFile) {
+    if let Ok(content) = serde_json::to_string(state) {
+        let mut temp = path.as_os_str().to_os_string();
+        temp.push(".tmp");
+        let temp_path = PathBuf::from(temp);
+        if tokio_fs::write(&temp_path, content).await.is_ok() {
+            let _ = tokio_fs::rename(&temp_path, path).await;
+        } else {
+            let _ = tokio_fs::remove_file(&temp_path).await;
         }
     }
 }
@@ -404,13 +474,14 @@ pub(super) async fn download_http_chunked_stage(
         })
         .await
         .map_err(|err| format!("预分配文件任务异常: {err}"))??;
-        save_chunk_progress_file(
+        save_chunk_progress_file_async(
             &progress_file_path,
             &ChunkProgressFile {
                 total_bytes,
                 chunks: initial_chunks.clone(),
             },
-        );
+        )
+        .await;
     }
 
     let initial_downloaded_bytes: u64 = initial_chunks.iter().map(|chunk| chunk.downloaded).sum();
@@ -569,10 +640,11 @@ pub(super) async fn download_http_chunked_stage(
     loop {
         if cancellation_token.is_cancelled() {
             stop_workers_gracefully(&stage_token, &mut handles).await;
-            save_chunk_progress_file(
+            save_chunk_progress_file_async(
                 &progress_file_path,
                 &snapshot_chunk_progress(&shared_chunks, &chunk_downloaded_counters),
-            );
+            )
+            .await;
             let _ = remove_process(store, &task.id).await;
             let action = take_control_action(store, &task.id).await?;
             if matches!(action.as_deref(), Some("paused")) {
@@ -601,10 +673,11 @@ pub(super) async fn download_http_chunked_stage(
                         }
                         Ok(Err(err)) => {
                             stop_workers_gracefully(&stage_token, &mut handles).await;
-                            save_chunk_progress_file(
+                            save_chunk_progress_file_async(
                                 &progress_file_path,
                                 &snapshot_chunk_progress(&shared_chunks, &chunk_downloaded_counters),
-                            );
+                            )
+                            .await;
                             if cancellation_token.is_cancelled() {
                                 let _ = remove_process(store, &task.id).await;
                                 let action = take_control_action(store, &task.id).await?;
@@ -617,10 +690,11 @@ pub(super) async fn download_http_chunked_stage(
                         }
                         Err(join_err) => {
                             stop_workers_gracefully(&stage_token, &mut handles).await;
-                            save_chunk_progress_file(
+                            save_chunk_progress_file_async(
                                 &progress_file_path,
                                 &snapshot_chunk_progress(&shared_chunks, &chunk_downloaded_counters),
-                            );
+                            )
+                            .await;
                             if cancellation_token.is_cancelled() {
                                 let _ = remove_process(store, &task.id).await;
                                 let action = take_control_action(store, &task.id).await?;
@@ -647,10 +721,11 @@ pub(super) async fn download_http_chunked_stage(
 
         if cancellation_token.is_cancelled() {
             stop_workers_gracefully(&stage_token, &mut handles).await;
-            save_chunk_progress_file(
+            save_chunk_progress_file_async(
                 &progress_file_path,
                 &snapshot_chunk_progress(&shared_chunks, &chunk_downloaded_counters),
-            );
+            )
+            .await;
             let _ = remove_process(store, &task.id).await;
             let action = take_control_action(store, &task.id).await?;
             return match action.as_deref() {
@@ -661,10 +736,11 @@ pub(super) async fn download_http_chunked_stage(
         }
         if let Some(action) = take_control_action(store, &task.id).await? {
             stop_workers_gracefully(&stage_token, &mut handles).await;
-            save_chunk_progress_file(
+            save_chunk_progress_file_async(
                 &progress_file_path,
                 &snapshot_chunk_progress(&shared_chunks, &chunk_downloaded_counters),
-            );
+            )
+            .await;
             let _ = remove_process(store, &task.id).await;
             if action == "paused" {
                 return Err("任务已暂停".to_string());
@@ -713,10 +789,11 @@ pub(super) async fn download_http_chunked_stage(
 
         if elapsed - last_progress_persist_elapsed >= 1.0 {
             last_progress_persist_elapsed = elapsed;
-            save_chunk_progress_file(
+            save_chunk_progress_file_async(
                 &progress_file_path,
                 &snapshot_chunk_progress(&shared_chunks, &chunk_downloaded_counters),
-            );
+            )
+            .await;
         }
 
         let downloaded_this_run = current_downloaded.saturating_sub(initial_downloaded_bytes);
@@ -771,10 +848,11 @@ pub(super) async fn download_http_chunked_stage(
                     let since = *slow_since_elapsed.get_or_insert(elapsed);
                     if elapsed - since >= failover.sustained_seconds {
                         stop_workers_gracefully(&stage_token, &mut handles).await;
-                        save_chunk_progress_file(
+                        save_chunk_progress_file_async(
                             &progress_file_path,
                             &snapshot_chunk_progress(&shared_chunks, &chunk_downloaded_counters),
-                        );
+                        )
+                        .await;
                         return Err(format!(
                             "{}（{}/s）",
                             failover.message_prefix,
@@ -846,16 +924,17 @@ pub(super) async fn download_http_chunked_stage(
         .map(|counter| counter.load(Ordering::Relaxed))
         .sum();
     if verified_flushed_total < total_bytes {
-        save_chunk_progress_file(
+        save_chunk_progress_file_async(
             &progress_file_path,
             &snapshot_chunk_progress(&shared_chunks, &chunk_downloaded_counters),
-        );
+        )
+        .await;
         return Err(format!(
             "分片完整性校验失败: 实际落盘 {verified_flushed_total}/{total_bytes} 字节"
         ));
     }
 
-    let _ = fs::remove_file(&progress_file_path);
+    let _ = tokio_fs::remove_file(&progress_file_path).await;
 
     let finished_elapsed = started_at.elapsed().as_secs_f64();
     let final_downloaded = shared_downloaded_bytes
@@ -985,6 +1064,8 @@ pub(super) async fn download_single_http_chunk(
 
         let mut response = response;
         let mut attempt_failed = false;
+        let mut first_packet_checked = false;
+        let mut slow_since_elapsed: Option<f64> = None;
         let mut throttle_window_start = std::time::Instant::now();
         let mut throttle_window_bytes = 0_u64;
         let mut last_throttle_limit = 0_u64;
@@ -999,10 +1080,10 @@ pub(super) async fn download_single_http_chunk(
                     }
                     return Err("任务已取消".to_string());
                 }
-                chunk = response.chunk() => {
-                    match chunk {
-                        Ok(chunk) => chunk,
-                        Err(err) => {
+                chunk_result = tokio::time::timeout(CHUNK_READ_STALL_TIMEOUT, response.chunk()) => {
+                    match chunk_result {
+                        Ok(Ok(chunk)) => chunk,
+                        Ok(Err(err)) => {
                             if !write_buf.is_empty() && file.write_all(&write_buf).await.is_ok() {
                                 flushed_bytes = flushed_bytes.saturating_add(write_buf.len() as u64);
                                 write_buf.clear();
@@ -1019,6 +1100,26 @@ pub(super) async fn download_single_http_chunk(
                             attempt_failed = true;
                             break;
                         }
+                        Err(_) => {
+                            if !write_buf.is_empty() && file.write_all(&write_buf).await.is_ok() {
+                                flushed_bytes = flushed_bytes.saturating_add(write_buf.len() as u64);
+                                write_buf.clear();
+                                chunk_downloaded_counter.store(flushed_bytes, Ordering::Relaxed);
+                            } else {
+                                let dropped = write_buf.len() as u64;
+                                write_buf.clear();
+                                shared_downloaded_bytes.fetch_sub(
+                                    dropped.min(shared_downloaded_bytes.load(Ordering::Relaxed)),
+                                    Ordering::Relaxed,
+                                );
+                            }
+                            last_error = format!(
+                                "分片 {chunk_index} 连续 {} 秒无数据响应，已从断点重连",
+                                CHUNK_READ_STALL_TIMEOUT.as_secs()
+                            );
+                            attempt_failed = true;
+                            break;
+                        }
                     }
                 }
             };
@@ -1026,6 +1127,15 @@ pub(super) async fn download_single_http_chunk(
             let Some(chunk) = chunk else {
                 break;
             };
+
+            if !first_packet_checked && !chunk.is_empty() {
+                first_packet_checked = true;
+                if let Some(reason) = detect_fake_200_error_payload(&chunk) {
+                    last_error = format!("分片 {chunk_index} 响应校验失败: {reason}");
+                    attempt_failed = true;
+                    break;
+                }
+            }
 
             let remaining = expected_total_bytes.saturating_sub(received_bytes);
             if remaining == 0 {
@@ -1105,6 +1215,35 @@ pub(super) async fn download_single_http_chunk(
                         peak_speed_bytes = peak_speed_bytes.max(display_speed);
                         last_speed_sample_bytes = received_bytes;
                         last_speed_sample_elapsed = elapsed;
+
+                        // 单分片慢连接看门狗：未限速且还有重试余量时，持续龟速则从断点换一条新连接
+                        let remaining_after = expected_total_bytes.saturating_sub(received_bytes);
+                        if total_limit == 0
+                            && attempt < max_chunk_attempts
+                            && raw_speed < CHUNK_SLOW_SPEED_THRESHOLD_BYTES_PER_SEC
+                            && remaining_after
+                                > (raw_speed.max(1) as f64 * CHUNK_SLOW_REMAINING_ETA_MIN_SECONDS)
+                                    as u64
+                        {
+                            let slow_start = *slow_since_elapsed.get_or_insert(elapsed);
+                            if elapsed - slow_start >= CHUNK_SLOW_SUSTAINED_SECONDS {
+                                if !write_buf.is_empty() && file.write_all(&write_buf).await.is_ok() {
+                                    flushed_bytes =
+                                        flushed_bytes.saturating_add(write_buf.len() as u64);
+                                    write_buf.clear();
+                                    chunk_downloaded_counter
+                                        .store(flushed_bytes, Ordering::Relaxed);
+                                }
+                                last_error = format!(
+                                    "分片 {chunk_index} 连接持续过慢（{}），已从断点重连",
+                                    format_debug_speed(raw_speed)
+                                );
+                                attempt_failed = true;
+                                break;
+                            }
+                        } else {
+                            slow_since_elapsed = None;
+                        }
                     }
                 }
             }
@@ -1328,5 +1467,18 @@ mod tests {
         assert_eq!(load_chunk_progress_file(&path, 1000), None);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detect_fake_200_error_payload_catches_html_and_json_but_allows_media() {
+        assert!(detect_fake_200_error_payload(b"<!DOCTYPE html><html><body>Login</body></html>").is_some());
+        assert!(detect_fake_200_error_payload(b"\xEF\xBB\xBF  <html><head></head></html>").is_some());
+        assert!(detect_fake_200_error_payload(br#"{"code":-403,"message":"expired"}"#).is_some());
+        // Valid MP4 ftyp header (contains 0x00 binary bytes)
+        assert!(detect_fake_200_error_payload(b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00").is_none());
+        // Valid WebM EBML header (invalid UTF-8 + binary control bytes)
+        assert!(detect_fake_200_error_payload(&[0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81]).is_none());
+        // Single byte should not trigger
+        assert!(detect_fake_200_error_payload(b"{").is_none());
     }
 }

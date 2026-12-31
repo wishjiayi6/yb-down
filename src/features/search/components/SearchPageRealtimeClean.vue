@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { listen, type UnlistenFn } from "../../../shared/tauri/events";
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-const DownloadStatsDialog = defineAsyncComponent(
-  () => import("../../stats/components/DownloadStatsDialog.vue")
-);
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import bilibiliLogo from "../../../assets/bilibili-logo.svg";
 import youtubeLogo from "../../../assets/youtube-logo.svg";
 import {
@@ -61,7 +58,6 @@ const searchContextMenu = ref({
   y: 0,
 });
 const clipboardPreviewOpen = ref(false);
-const statsDialogOpen = ref(false);
 const clipboardPreviewLoading = ref(false);
 const clipboardPreviewContent = ref("");
 const clipboardPreviewError = ref("");
@@ -568,23 +564,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-
-    <div class="search-stats-entry-wrap">
-      <button
-        class="search-stats-entry-btn"
-        type="button"
-        title="查看下载统计与流量图表"
-        @click="statsDialogOpen = true"
-      >
-        <span class="search-stats-entry-icon" aria-hidden="true">📊</span>
-        <span class="search-stats-entry-label">下载统计</span>
-      </button>
-    </div>
-
-    <DownloadStatsDialog
-      v-if="statsDialogOpen"
-      :on-close="() => { statsDialogOpen = false; }"
-    />
 
     <Teleport to="body">
       <div

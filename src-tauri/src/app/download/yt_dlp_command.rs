@@ -56,6 +56,12 @@ pub(super) async fn build_yt_dlp_download_command(
         .arg("-o")
         .arg(output_template);
 
+    let extra_args_tokens = request
+        .extra_args
+        .as_deref()
+        .map(split_shell_like)
+        .unwrap_or_default();
+
     if let Some(clip) = clip_config {
         // 仅当当前 FFmpeg 支持网络协议时交由 yt-dlp 直接 --download-sections；
         // 精简版 FFmpeg (--disable-network) 下由下载完成后本地 FFmpeg 就地裁剪。
@@ -63,6 +69,15 @@ pub(super) async fn build_yt_dlp_download_command(
             command
                 .arg("--download-sections")
                 .arg(clip.yt_dlp_section_arg());
+            let has_custom_downloader_args = extra_args_tokens.iter().any(|arg| {
+                arg == "--downloader-args" || arg.starts_with("--downloader-args=")
+            });
+            if !has_custom_downloader_args {
+                // 为 FFmpeg 远程拉流裁剪注入网络断线重连与读写超时，防止网络抖动导致静默截断并误报退出码 0
+                command.arg("--downloader-args").arg(
+                    "ffmpeg_i:-rw_timeout 20000000 -reconnect 1 -reconnect_on_network_error 1 -reconnect_on_http_error 5xx -reconnect_delay_max 8",
+                );
+            }
             if clip.precise {
                 command.arg("--force-keyframes-at-cuts");
             }
@@ -79,11 +94,6 @@ pub(super) async fn build_yt_dlp_download_command(
     let effective_speed_limit_bytes =
         resolve_runtime_speed_limit_bytes_per_second(store, request).await;
     append_speed_limit_bytes_args(&mut command, effective_speed_limit_bytes);
-    let extra_args_tokens = request
-        .extra_args
-        .as_deref()
-        .map(split_shell_like)
-        .unwrap_or_default();
     append_bilibili_network_stability_args(&mut command, &request.url);
     append_youtube_network_stability_args(
         &mut command,
