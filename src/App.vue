@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch 
 import AppSidebar from "./features/app/components/AppSidebar.vue";
 import AppTitleBar from "./features/app/components/AppTitleBar.vue";
 import AutoShutdownDialog from "./features/app/components/AutoShutdownDialog.vue";
+import FirstLaunchNoticeDialog from "./features/app/components/FirstLaunchNoticeDialog.vue";
 import SpeedSwitchToast from "./features/app/components/SpeedSwitchToast.vue";
 import YoutubeVerificationDialog from "./features/app/components/YoutubeVerificationDialog.vue";
 import { useAppSettingsActions } from "./features/app/composables/useAppSettingsActions";
@@ -10,6 +11,7 @@ import { useAppShellPreferences } from "./features/app/composables/useAppShellPr
 import { useAppTooling } from "./features/app/composables/useAppTooling";
 import { useYoutubeVerificationBanner } from "./features/app/composables/useYoutubeVerificationBanner";
 import { getMemoryStats } from "./shared/tauri/environment";
+import { getAppSettings, setAppSettings } from "./shared/tauri/settings";
 import CollectionChoiceDialog from "./features/search/components/CollectionChoiceDialog.vue";
 import DownloadDialog from "./features/download/components/DownloadDialog.vue";
 import {
@@ -36,6 +38,8 @@ const youtubeAccountDialogRequestId = ref(0);
 const biliLoginDialogRequestType = ref<BiliLoginDialogRequestType>(null);
 const biliQrLoginRequestId = ref(0);
 const biliSmsLoginRequestId = ref(0);
+const FIRST_LAUNCH_NOTICE_STORAGE_KEY = "video_downloader.first_launch_notice_accepted";
+const firstLaunchNoticeVisible = ref(false);
 const memoryStats = ref<AppMemoryStats | null>(null);
 const memoryStatsRefreshing = ref(false);
 
@@ -504,6 +508,45 @@ const {
 });
 
 
+function acceptFirstLaunchNotice() {
+  firstLaunchNoticeVisible.value = false;
+  try {
+    window.localStorage.setItem(FIRST_LAUNCH_NOTICE_STORAGE_KEY, "1");
+  } catch {
+    // 忽略本地存储写入异常
+  }
+  void setAppSettings({ firstLaunchNoticeAccepted: true }).catch(() => {});
+}
+
+function openAboutFromFirstLaunchNotice() {
+  acceptFirstLaunchNotice();
+  switchTab("about");
+}
+
+onMounted(async () => {
+  try {
+    if (window.localStorage.getItem(FIRST_LAUNCH_NOTICE_STORAGE_KEY) === "1") {
+      return;
+    }
+  } catch {
+    // 忽略本地存储读取异常
+  }
+  try {
+    const persisted = await getAppSettings();
+    if (persisted && persisted.firstLaunchNoticeAccepted === true) {
+      try {
+        window.localStorage.setItem(FIRST_LAUNCH_NOTICE_STORAGE_KEY, "1");
+      } catch {
+        // 忽略本地存储写入异常
+      }
+      return;
+    }
+  } catch {
+    // 忽略非 Tauri 环境读取异常
+  }
+  firstLaunchNoticeVisible.value = true;
+});
+
 useAppPageContexts({
   activeAccountTab,
   appendLog,
@@ -812,6 +855,12 @@ useAppPageContexts({
     :seconds="autoShutdownCountdownSeconds"
     :on-cancel="cancelAutoShutdownCountdown"
     :on-execute-now="executeAutoShutdownNow"
+  />
+
+  <FirstLaunchNoticeDialog
+    :visible="firstLaunchNoticeVisible"
+    :on-confirm="acceptFirstLaunchNotice"
+    :on-open-about="openAboutFromFirstLaunchNotice"
   />
 
   <SpeedSwitchToast :message="speedSwitchToastMessage" />

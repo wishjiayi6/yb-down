@@ -331,10 +331,12 @@ pub(in crate::app) async fn upsert_completed_history_task(
     };
 
     if inserted_at_front {
-        prepend_task_record_to_db_async(TASK_SCOPE_COMPLETED, &next_task).await
+        prepend_task_record_to_db_async(TASK_SCOPE_COMPLETED, &next_task).await?;
     } else {
-        upsert_task_records_to_db_async(TASK_SCOPE_COMPLETED, &[(sort_order, next_task)]).await
+        upsert_task_records_to_db_async(TASK_SCOPE_COMPLETED, &[(sort_order, next_task.clone())]).await?;
     }
+    super::record_download_stat_event_async(&next_task).await;
+    Ok(())
 }
 
 /// 删除对应的数据记录或文件。
@@ -1367,6 +1369,12 @@ pub(in crate::app) async fn update_history_status(
         next_active_snapshot = Some(item.clone());
     }
     drop(history);
+    // finished 状态统一在 upsert_completed_history_task 中以最终落盘数据记录一次，这里仅记录失败/取消。
+    let stat_snapshot = if matches!(status, "failed" | "cancelled") {
+        next_active_snapshot.clone()
+    } else {
+        None
+    };
     if let Some(task) = next_active_snapshot {
         if is_active_task_status(status) {
             upsert_active_task(store, &task).await;
@@ -1387,6 +1395,9 @@ pub(in crate::app) async fn update_history_status(
         }
     } else {
         remove_active_task_by_id(store, id).await;
+    }
+    if let Some(stat_task) = stat_snapshot {
+        super::record_download_stat_event_async(&stat_task).await;
     }
     if !found_history_entry {
         return Ok(());
@@ -1550,6 +1561,12 @@ pub(in crate::app) async fn update_history_status_async(
         next_active_snapshot = Some(item.clone());
     }
     drop(history);
+    // finished 状态统一在 upsert_completed_history_task 中以最终落盘数据记录一次，这里仅记录失败/取消。
+    let stat_snapshot = if matches!(status, "failed" | "cancelled") {
+        next_active_snapshot.clone()
+    } else {
+        None
+    };
     if let Some(task) = next_active_snapshot {
         if is_active_task_status(status) {
             upsert_active_task(store, &task).await;
@@ -1570,6 +1587,9 @@ pub(in crate::app) async fn update_history_status_async(
         }
     } else {
         remove_active_task_by_id(store, id).await;
+    }
+    if let Some(stat_task) = stat_snapshot {
+        super::record_download_stat_event_async(&stat_task).await;
     }
     if !found_history_entry {
         return Ok(());

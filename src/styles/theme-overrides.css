@@ -1,87 +1,36 @@
 /* ============ Light theme overrides ============ */
 :root[data-theme-background="light"] .about-hero-logo {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(244, 248, 255, 0.88));
-  border-color: rgba(148, 163, 184, 0.24);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.92));
+  border-color: rgba(15, 23, 42, 0.06);
   box-shadow:
-    0 12px 28px rgba(30, 58, 138, 0.1),
+    -6px 8px 22px rgba(0, 174, 236, 0.13),
+    6px 8px 22px rgba(239, 68, 68, 0.11),
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
-:root[data-theme-background="light"] .about-hero-kicker {
-  background: rgba(76, 121, 192, 0.1);
-  border-color: rgba(76, 121, 192, 0.2);
-  color: #3b66a8;
-}
-
-:root[data-theme-background="light"] .about-chip {
-  background: rgba(244, 249, 255, 0.96);
-  color: #4269a4;
-}
-
 :root[data-theme-background="light"] .about-chip-version {
-  background: rgba(219, 234, 254, 0.92);
-  border-color: rgba(96, 165, 250, 0.38);
-  color: #1d4ed8;
-}
-
-:root[data-theme-background="light"] .about-chip-tech {
-  background: rgba(241, 245, 249, 0.96);
-  border-color: rgba(148, 163, 184, 0.28);
-  color: #475569;
-}
-
-:root[data-theme-background="light"] .about-chip-tool .about-chip-label,
-:root[data-theme-background="light"] .about-chip-tool .about-chip-separator {
-  color: #64748b;
-}
-
-:root[data-theme-background="light"] .about-chip-tool .about-chip-value {
+  background: rgba(248, 250, 252, 0.96);
+  border-color: rgba(15, 23, 42, 0.08);
   color: #1e293b;
 }
 
-:root[data-theme-background="light"] .about-card-emoji-bili {
-  background: rgba(0, 161, 214, 0.1);
+:root[data-theme-background="light"] .about-disclaimer {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.06);
 }
 
-:root[data-theme-background="light"] .about-card-emoji-yt {
-  background: rgba(239, 68, 68, 0.09);
+:root[data-theme-background="dark"] .about-disclaimer-sub {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: #fbbf24;
 }
 
-:root[data-theme-background="light"] .about-card-emoji-sources {
-  background: rgba(59, 130, 246, 0.1);
-  color: #2563eb;
+:root[data-theme-background="dark"] .about-engine-tag-bili {
+  color: #38bdf8;
 }
 
-:root[data-theme-background="light"] .about-source-badge {
-  background: rgba(37, 99, 235, 0.1);
-  color: #2563eb;
-}
-
-:root[data-theme-background="light"] .about-pill {
-  background: rgba(244, 249, 255, 0.96);
-  color: #4f78b7;
-  border-color: rgba(124, 167, 230, 0.28);
-}
-
-:root[data-theme-background="light"] .about-source-row {
-  background: rgba(248, 250, 252, 0.96);
-}
-
-:root[data-theme-background="custom"] .about-source-row {
-  border-color: var(--panel-border);
-  background: var(--panel-surface);
-}
-
-:root[data-theme-background="custom"] .about-chip {
-  background: var(--ghost-btn-bg);
-  color: var(--ghost-btn-text);
-  border-color: var(--ghost-btn-border);
-}
-
-:root[data-theme-background="custom"] .about-hero-kicker {
-  background: var(--ghost-btn-bg);
-  color: var(--ghost-btn-text);
-  border: 1px solid var(--ghost-btn-border);
+:root[data-theme-background="dark"] .about-engine-tag-yt {
+  color: #f87171;
 }
 
 :root[data-theme-background="custom"] .about-chip-version {
@@ -90,39 +39,14 @@
   border-color: var(--ghost-btn-border);
 }
 
-:root[data-theme-background="custom"] .about-chip-dot {
-  background: var(--ghost-btn-text);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ghost-btn-text) 22%, transparent);
+:root[data-theme-background="custom"] .about-disclaimer {
+  background: color-mix(in srgb, var(--panel-surface) 78%, transparent);
 }
 
-:root[data-theme-background="custom"] .about-chip-tool {
-  background: var(--ghost-btn-bg);
-  color: var(--ghost-btn-text);
-  border-color: var(--ghost-btn-border);
-}
-
-:root[data-theme-background="light"] .about-disclaimer {
-  background: rgba(255, 253, 250, 0.96);
-}
-
-:root[data-theme-background="light"] .about-disclaimer-icon {
+:root[data-theme-background="custom"] .about-disclaimer-sub {
   background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(245, 158, 11, 0.28);
+  border-color: rgba(245, 158, 11, 0.26);
   color: #d97706;
-}
-
-:root[data-theme-background="light"] .about-disclaimer-list-item {
-  background: rgba(248, 250, 252, 0.92);
-  border-color: rgba(148, 163, 184, 0.18);
-}
-
-:root[data-theme-background="light"] .about-disclaimer-index {
-  background: rgba(37, 99, 235, 0.1);
-  color: #2563eb;
-}
-
-:root[data-theme-background="light"] .about-disclaimer-list-title {
-  color: #1e293b;
 }
 
 .panel-head {

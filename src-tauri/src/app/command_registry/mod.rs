@@ -2,6 +2,7 @@ mod auth;
 mod filesystem;
 pub(crate) mod history;
 mod preview;
+mod stats;
 pub(super) use filesystem::install_panic_hook;
 
 /// 注册所有 Tauri 前端可调用的命令处理器，将各模块的命令统一汇总到 invoke_handler 中。
@@ -68,6 +69,9 @@ pub(super) fn invoke_handler(
         history::delete_failed_files_and_history,
         history::cleanup_history_records,
         history::clear_history,
+        stats::get_download_stats,
+        stats::set_download_stats_recording_enabled,
+        stats::reset_download_stats,
         filesystem::get_app_settings,
         filesystem::set_app_settings,
         filesystem::get_default_output_dir,

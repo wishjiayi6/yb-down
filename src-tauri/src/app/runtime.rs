@@ -14,6 +14,8 @@ mod pot_provider;
 mod proxy;
 #[path = "task_db.rs"]
 pub(in crate::app) mod task_db;
+#[path = "stats_db.rs"]
+pub(in crate::app) mod stats_db;
 #[path = "runtime/output_parse.rs"]
 mod output_parse;
 #[path = "runtime/format_selector.rs"]
@@ -31,6 +33,7 @@ pub(super) use tool_paths::*;
 pub(super) use history_store::*;
 pub(super) use pot_provider::*;
 pub(super) use proxy::*;
+pub(super) use stats_db::*;
 pub(super) use task_db::*;
 
 static ACTIVE_YT_DLP_CHANNEL_CACHE: std::sync::OnceLock<Mutex<String>> = std::sync::OnceLock::new();

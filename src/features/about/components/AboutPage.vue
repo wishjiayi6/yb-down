@@ -180,37 +180,27 @@ async function handleOpenExternalUpdateFallback() {
   }
 }
 
-const featureItems = [
-  "支持 B站单视频、合集视频下载",
-  "支持 B站视频封面、字幕及弹幕下载",
-  "支持 B站 UP 空间、个人收藏夹、番剧、课堂",
-  "支持 B站账号登录、浏览器 Cookie 导入与扫码登录",
-  "支持 B站官方直连与 yt-dlp 双引擎下载",
-  "支持单文件夹 / 合集文件夹与自定义命名规则",
+interface FeatureDetailItem {
+  label: string;
+  desc: string;
+}
+
+const biliFeatureItems: FeatureDetailItem[] = [
+  { label: "全场景解析", desc: "单视频、多P、合集、UP 主空间、收藏夹、番剧与课堂" },
+  { label: "画质与配套", desc: "最高 8K/4K 画质与编码自选，封面、字幕内嵌、弹幕及片段裁剪" },
+  { label: "多方式登录", desc: "扫码登录、短信验证码登录、浏览器及本地 Cookie 导入" },
+  { label: "双引擎加速", desc: "官方直连分片与 yt-dlp 切换，支持商业/自定义 CDN 测速优选" },
+  { label: "归档与预设", desc: "单视频 / 合集目录与自定义命名模板，支持默认参数预设" },
+  { label: "传输与续传", desc: "多任务并发、限速、硬件加速、断点续传与按错误类型自动重试" },
 ];
 
-const techItems = [
-  "支持 YouTube 单视频与播放列表下载",
-  "支持 YouTube 视频封面与多语言字幕下载",
-  "支持 YouTube 账号登录与浏览器 Cookie 导入",
-  "支持 YouTube 频道主页、全部播放列表 / Shorts",
-  "支持 PO Token Provider，有效降低风控拦截",
-  "支持单文件夹 / 合集文件夹与自定义命名规则",
-];
-
-const supportedSources = [
-  {
-    logo: bilibiliLogo,
-    name: "Bilibili",
-    badge: "直连 + yt-dlp",
-    desc: "单视频 · 合集 · UP 主空间 · 收藏夹 · 番剧 · 课堂",
-  },
-  {
-    logo: youtubeLogo,
-    name: "YouTube",
-    badge: "yt-dlp + PO Token",
-    desc: "单视频 · 播放列表 · 频道主页 · Shorts · 登录受限内容",
-  },
+const ytFeatureItems: FeatureDetailItem[] = [
+  { label: "全类型解析", desc: "单视频、播放列表、Shorts 短视频及频道分类筛选解析" },
+  { label: "画质与音轨", desc: "最高 8K/4K（H.264/VP9/AV1）、多音轨切换、字幕内嵌与片段裁剪" },
+  { label: "账号与 Cookie", desc: "内置 WebView 账号登录、浏览器 Cookie 导出及本地文件导入" },
+  { label: "防风控增强", desc: "内置 Deno 与 PO Token Provider（支持诊断），有效降低风控拦截" },
+  { label: "独立预设归档", desc: "支持 YouTube 独立参数预设、单视频 / 合集目录与命名模板" },
+  { label: "代理与节流", desc: "HTTP/SOCKS 代理、合集请求节流策略、并发分片与失败自动重试" },
 ];
 
 const disclaimers = [
@@ -228,13 +218,17 @@ const disclaimers = [
   },
   {
     title: "使用范围",
-    text: "下载内容仅供个人学习与交流，未经原作者授权禁止用于商业、转载或其它用途。请在下载后 24 小时内删除；如需长期观看，请前往 Bilibili、YouTube 等原始平台支持创作者。",
+    text: "下载内容仅供个人学习与交流，未经原作者授权禁止用于商业、转载或其它用途。请在下载后 24 小时内删除；如需长期观看，请前往原始平台支持创作者。",
   },
   {
     title: "责任声明",
     text: "用户应自行遵守 Bilibili、YouTube 及所在国家/地区的法律法规与平台服务条款；因使用本软件而产生的任何版权纠纷、账号风险或其它法律责任，均由使用者自行承担，软件作者概不负责。",
   },
 ];
+
+function formatDisclaimerIndex(index: number): string {
+  return String(index + 1).padStart(2, "0");
+}
 </script>
 
 <template>
@@ -242,128 +236,140 @@ const disclaimers = [
     <!-- Hero -->
     <article class="panel about-hero-panel">
       <div class="about-hero">
-        <div class="about-hero-logo" aria-hidden="true">
-          <img :src="projectLogo" alt="项目 logo" class="about-hero-logo-image" />
+        <div class="about-hero-brand">
+          <div class="about-hero-logo" aria-hidden="true">
+            <img :src="projectLogo" alt="项目 logo" class="about-hero-logo-image" />
+          </div>
+          <div class="about-hero-meta">
+            <div class="about-hero-title-row">
+              <h2 class="about-hero-title">优哔Down</h2>
+              <span class="about-micro-tag">本地解析</span>
+              <span class="about-micro-tag">Tauri + Rust</span>
+            </div>
+            <p class="about-hero-tagline">
+              轻量、高速的 B站与 YouTube 本地音视频下载工具
+            </p>
+          </div>
         </div>
-        <div class="about-hero-meta">
-          <div class="about-hero-title-row">
-            <h2 class="about-hero-title">优哔Down</h2>
-          </div>
-          <div class="about-version-row">
-            <span class="about-chip about-chip-version">
-              <span class="about-chip-dot" aria-hidden="true"></span>
-              <span>当前版本 v{{ appVersion }}</span>
-            </span>
-            <button
-              type="button"
-              class="about-update-btn"
-              :disabled="checkingUpdate"
-              @click="handleCheckAppUpdate"
+
+        <div class="about-hero-actions">
+          <span class="about-chip about-chip-version">
+            <span class="about-chip-dot" aria-hidden="true"></span>
+            <span>当前版本 v{{ appVersion }}</span>
+          </span>
+          <button
+            type="button"
+            class="about-update-btn"
+            :disabled="checkingUpdate"
+            @click="handleCheckAppUpdate"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              class="about-update-btn-icon"
+              :class="{ spinning: checkingUpdate }"
+              aria-hidden="true"
             >
-              <svg
-                viewBox="0 0 16 16"
-                fill="none"
-                class="about-update-btn-icon"
-                :class="{ spinning: checkingUpdate }"
-                aria-hidden="true"
-              >
-                <path
-                  d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                />
-                <path
-                  d="M13.5 2.75v2.75h-2.75"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              <span>{{ checkingUpdate ? "检查中..." : "检查更新" }}</span>
-            </button>
-          </div>
+              <path
+                d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              />
+              <path
+                d="M13.5 2.75v2.75h-2.75"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span>{{ checkingUpdate ? "检查中..." : "检查更新" }}</span>
+          </button>
         </div>
       </div>
     </article>
 
-    <!-- 3-card highlight grid -->
+    <!-- 2-column golden split -->
     <div class="about-cards">
       <article class="panel about-card about-card-bili">
         <header class="about-card-head">
-          <span class="about-card-emoji about-card-emoji-bili" aria-hidden="true">
-            <img :src="bilibiliLogo" alt="" class="about-card-brand-logo" />
-          </span>
-          <div class="about-card-head-meta">
-            <h3 class="about-card-title">B站支持</h3>
-            <span class="about-card-subtitle">Bilibili 全场景解析与高速下载</span>
+          <div class="about-card-head-left">
+            <span class="about-card-emoji about-card-emoji-bili" aria-hidden="true">
+              <img :src="bilibiliLogo" alt="" class="about-card-brand-logo" />
+            </span>
+            <div class="about-card-head-meta">
+              <h3 class="about-card-title">B站支持</h3>
+              <span class="about-card-subtitle">Bilibili 全场景解析与高速下载</span>
+            </div>
+          </div>
+          <div class="about-card-tags">
+            <span class="about-engine-tag about-engine-tag-bili">官方直连</span>
+            <span class="about-engine-tag about-engine-tag-bili">yt-dlp</span>
           </div>
         </header>
         <ul class="about-card-list">
-          <li v-for="text in featureItems" :key="text" class="about-card-list-item">
+          <li v-for="item in biliFeatureItems" :key="item.label" class="about-card-list-item">
             <span class="about-card-check about-card-check-bili" aria-hidden="true">
               <svg viewBox="0 0 16 16" fill="none">
-                <path d="M4 8.3l2.6 2.6L12.2 5.3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                <path
+                  d="M3.5 8.3l3 3 6-6.2"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
             </span>
-            <span>{{ text }}</span>
+            <span class="about-card-item-text">
+              <strong class="about-card-item-key">{{ item.label }}</strong>
+              <span class="about-card-item-sep"> — </span>
+              <span class="about-card-item-desc">{{ item.desc }}</span>
+            </span>
           </li>
         </ul>
       </article>
 
       <article class="panel about-card about-card-yt">
         <header class="about-card-head">
-          <span class="about-card-emoji about-card-emoji-yt" aria-hidden="true">
-            <img :src="youtubeLogo" alt="" class="about-card-brand-logo" />
-          </span>
-          <div class="about-card-head-meta">
-            <h3 class="about-card-title">YouTube 支持</h3>
-            <span class="about-card-subtitle">高画质流合并与防风控增强</span>
+          <div class="about-card-head-left">
+            <span class="about-card-emoji about-card-emoji-yt" aria-hidden="true">
+              <img :src="youtubeLogo" alt="" class="about-card-brand-logo" />
+            </span>
+            <div class="about-card-head-meta">
+              <h3 class="about-card-title">YouTube 支持</h3>
+              <span class="about-card-subtitle">高画质流合并与防风控增强</span>
+            </div>
+          </div>
+          <div class="about-card-tags">
+            <span class="about-engine-tag about-engine-tag-yt">yt-dlp</span>
+            <span class="about-engine-tag about-engine-tag-yt">PO Token</span>
           </div>
         </header>
         <ul class="about-card-list">
-          <li v-for="text in techItems" :key="text" class="about-card-list-item">
+          <li v-for="item in ytFeatureItems" :key="item.label" class="about-card-list-item">
             <span class="about-card-check about-card-check-yt" aria-hidden="true">
               <svg viewBox="0 0 16 16" fill="none">
-                <path d="M4 8.3l2.6 2.6L12.2 5.3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                <path
+                  d="M3.5 8.3l3 3 6-6.2"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
             </span>
-            <span>{{ text }}</span>
-          </li>
-        </ul>
-      </article>
-
-      <article class="panel about-card about-card-sources">
-        <header class="about-card-head">
-          <span class="about-card-emoji about-card-emoji-sources" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" class="about-card-svg-icon">
-              <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8" />
-              <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.8" />
-              <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-            </svg>
-          </span>
-          <div class="about-card-head-meta">
-            <h3 class="about-card-title">支持来源</h3>
-            <span class="about-card-subtitle">原生适配主流视频平台</span>
-          </div>
-        </header>
-        <ul class="about-source-list">
-          <li v-for="source in supportedSources" :key="source.name" class="about-source-row">
-            <img :src="source.logo" :alt="`${source.name} logo`" class="about-source-logo" />
-            <div class="about-source-meta">
-              <div class="about-source-name-row">
-                <span class="about-source-name">{{ source.name }}</span>
-                <span class="about-source-badge">{{ source.badge }}</span>
-              </div>
-              <span class="about-source-desc">{{ source.desc }}</span>
-            </div>
+            <span class="about-card-item-text">
+              <strong class="about-card-item-key">{{ item.label }}</strong>
+              <span class="about-card-item-sep"> — </span>
+              <span class="about-card-item-desc">{{ item.desc }}</span>
+            </span>
           </li>
         </ul>
       </article>
     </div>
 
-    <!-- Disclaimer -->
+    <!-- Disclaimer (de-emphasized 2-column compact grid) -->
     <article class="panel about-disclaimer">
       <header class="about-disclaimer-head">
         <span class="about-disclaimer-icon" aria-hidden="true">
@@ -379,10 +385,11 @@ const disclaimers = [
       <ol class="about-disclaimer-list">
         <li
           v-for="(item, index) in disclaimers"
-          :key="index"
+          :key="item.title"
           class="about-disclaimer-list-item"
+          :class="{ 'about-disclaimer-list-item-full': index === disclaimers.length - 1 }"
         >
-          <span class="about-disclaimer-index" aria-hidden="true">{{ index + 1 }}</span>
+          <span class="about-disclaimer-index" aria-hidden="true">{{ formatDisclaimerIndex(index) }}</span>
           <div class="about-disclaimer-content">
             <strong class="about-disclaimer-list-title">{{ item.title }}</strong>
             <span class="about-disclaimer-list-text">{{ item.text }}</span>
