@@ -17,6 +17,7 @@ import ProgressFailedRetryDialog from "./ProgressFailedRetryDialog.vue";
 import ProgressPacingAndFragmentDialogs from "./ProgressPacingAndFragmentDialogs.vue";
 import ProgressConfirmAndPromptDialogs from "./ProgressConfirmAndPromptDialogs.vue";
 import ProgressHistoryFilterDialog from "./ProgressHistoryFilterDialog.vue";
+import { sharedCollectionStopwatch } from "../utils/collectionGrouping";
 import ProgressDeleteAndCleanupDialogs from "./ProgressDeleteAndCleanupDialogs.vue";
 import ProgressHistoryList from "./ProgressHistoryList.vue";
 import ProgressParseTaskList from "./ProgressParseTaskList.vue";
@@ -1217,6 +1218,31 @@ const deleteDialogDescription = computed(() => (
         : "确定后会删除“已完成下载”列表对应的本地文件，并清空当前列表。"
 ));
 
+const allCollectionPeerTasks = computed(() => {
+  const seen = new Set<string>();
+  const combined: DownloadTask[] = [];
+  for (const item of [...downloadingTasks.value, ...completedTasks.value, ...failedTasks.value]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    combined.push(item);
+  }
+  return combined;
+});
+
+watch(
+  () => allCollectionPeerTasks.value.map((item) => (
+    `${item.id}:${item.collectionGroupId || ""}:${item.status}:${item.downloadedBytes ?? 0}:${item.speed || ""}:${item.lastMessage || ""}`
+  )).join("|"),
+  () => {
+    sharedCollectionStopwatch.syncAll(
+      allCollectionPeerTasks.value,
+      Date.now(),
+      taskDownloadElapsedSeconds
+    );
+  },
+  { immediate: true }
+);
+
 </script>
 
 <template>
@@ -1273,7 +1299,7 @@ const deleteDialogDescription = computed(() => (
       </button>
     </div>
 
-    <div class="progress-content">
+    <div class="progress-content" :class="{ 'is-history-mode': historyMode }">
       <ProgressHistoryList
           v-if="historyMode"
           :history-search="historySearch"
@@ -1321,6 +1347,7 @@ const deleteDialogDescription = computed(() => (
           v-else
           :progress-section="progressSection"
           :visible-tasks="visibleTasks"
+          :all-tasks="allCollectionPeerTasks"
           :rendered-visible-tasks="renderedVisibleTasks"
           :remaining-visible-task-count="remainingVisibleTaskCount"
           :selected-task-id="selectedTaskId"

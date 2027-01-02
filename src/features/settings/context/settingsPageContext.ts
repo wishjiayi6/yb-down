@@ -6,6 +6,8 @@ import type {
   BiliParseMode,
   BiliSmsPrepare,
   BiliSubtitlePreset,
+  CompletedPromptSoundMode,
+  CompletedPromptSoundPreset,
   CustomThemePreset,
   DefaultAudioCodecPreset,
   DefaultAudioQualityPreset,
@@ -46,6 +48,11 @@ export interface SettingsPageContext {
   customThemeBackgroundPositionY: ThemeBackgroundImagePositionY;
   customThemeBackgroundPositionXPercent: number;
   customThemeBackgroundPositionYPercent: number;
+  completedPromptSoundEnabled: boolean;
+  completedPromptSoundMode: CompletedPromptSoundMode;
+  completedPromptSoundPreset: CompletedPromptSoundPreset;
+  completedPromptSoundVolume: number;
+  completedPromptSoundCustomPath: string;
   defaultMediaMode: MediaMode;
   defaultResolutionPreset: DefaultResolutionPreset;
   defaultContainerPreset: DefaultContainerPreset;
@@ -231,6 +238,16 @@ export interface SettingsPageContext {
   onOpenOutputDir: (path?: string) => void | Promise<void>;
   onPickOutputDir: () => void;
   onUseDefaultOutputDir: () => void;
+  onUpdateCompletedPromptSoundEnabled: (value: boolean) => void;
+  onUpdateCompletedPromptSoundMode: (value: CompletedPromptSoundMode) => void;
+  onUpdateCompletedPromptSoundPreset: (value: CompletedPromptSoundPreset) => void;
+  onUpdateCompletedPromptSoundVolume: (value: number) => void;
+  onUpdateCompletedPromptSoundCustomPath: (value: string) => void;
+  onTestCompletedSound: (override?: {
+    preset?: CompletedPromptSoundPreset;
+    volume?: number;
+    customPath?: string;
+  }) => void;
 }
 
 export const SETTINGS_PAGE_CONTEXT_KEY: InjectionKey<SettingsPageContext> = Symbol("SettingsPageContext");

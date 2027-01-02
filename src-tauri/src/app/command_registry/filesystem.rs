@@ -382,6 +382,111 @@ pub(super) async fn choose_theme_background_image() -> Result<Option<String>, St
     }
 }
 
+/// 打开系统文件选择对话框，让用户选择自定义下载完成提示音文件（.mp3 / .wav / .ogg / .m4a）。
+#[tauri::command]
+pub(super) async fn choose_sound_file() -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let script = concat!(
+            "$OutputEncoding = [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ",
+            "Add-Type -AssemblyName System.Windows.Forms; ",
+            "$owner = New-Object System.Windows.Forms.Form; ",
+            "$owner.TopMost = $true; ",
+            "$dialog = New-Object System.Windows.Forms.OpenFileDialog; ",
+            "$dialog.Filter = '音频文件|*.mp3;*.wav;*.ogg;*.m4a;*.aac;*.flac'; ",
+            "$dialog.Multiselect = $false; ",
+            "try { ",
+            "  if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { ",
+            "    Write-Output $dialog.FileName; ",
+            "  } ",
+            "} finally { ",
+            "  $owner.Dispose(); ",
+            "}"
+        );
+        let output = TokioCommand::from(build_async_command("powershell"))
+            .args(["-NoProfile", "-STA", "-Command", script])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .await
+            .map_err(|err| format!("打开音频选择器失败: {err}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                "打开音频选择器失败".to_string()
+            } else {
+                format!("打开音频选择器失败: {stderr}")
+            });
+        }
+        let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        return Ok((!selected.is_empty()).then_some(selected));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let output = TokioCommand::from(build_async_command("osascript"))
+            .args([
+                "-e",
+                "POSIX path of (choose file of type {\"public.audio\"} with prompt \"选择下载完成提示音\")",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .await
+            .map_err(|err| format!("打开音频选择器失败: {err}"))?;
+        if !output.status.success() {
+            return Ok(None);
+        }
+        let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        return Ok((!selected.is_empty()).then_some(selected));
+    }
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        Ok(None)
+    }
+}
+
+/// 读取用户选择的本地音频文件并编码为 Data URL，供前端稳定播放（不受 assetProtocol 目录范围限制）。
+#[tauri::command]
+pub(super) async fn read_audio_file_data_url(path: String) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("音频文件路径不能为空".to_string());
+    }
+    let file_path = PathBuf::from(trimmed);
+    let ext = file_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let mime = match ext.as_str() {
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "m4a" | "aac" => "audio/mp4",
+        "flac" => "audio/flac",
+        _ => return Err("仅支持 .mp3 / .wav / .ogg / .m4a / .aac / .flac 音频文件".to_string()),
+    };
+
+    let metadata = tokio::fs::metadata(&file_path)
+        .await
+        .map_err(|err| format!("读取音频文件失败: {err}"))?;
+    const MAX_AUDIO_BYTES: u64 = 10 * 1024 * 1024;
+    if metadata.len() > MAX_AUDIO_BYTES {
+        return Err("自定义提示音文件不能超过 10MB".to_string());
+    }
+
+    let bytes = tokio::fs::read(&file_path)
+        .await
+        .map_err(|err| format!("读取音频文件失败: {err}"))?;
+    let encoded = STANDARD.encode(bytes);
+    Ok(format!("data:{mime};base64,{encoded}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

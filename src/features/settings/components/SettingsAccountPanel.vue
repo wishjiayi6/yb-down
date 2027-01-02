@@ -187,6 +187,7 @@ watch(
   (loggedIn) => {
     if (!loggedIn) return;
     closeBiliQrDialog();
+    closeBiliSmsDialog();
   }
 );
 </script>

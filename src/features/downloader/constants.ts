@@ -14,7 +14,7 @@ export const DEFAULT_SUBTITLE_FORMAT = "srt";
 export const MAX_HISTORY_TASKS = 10000;
 
 /** 日志最大行数限制 */
-export const MAX_LOG_LINES = 500;
+export const MAX_LOG_LINES = 1000;
 
 /** 进度列表中可见任务的最大数量 */
 export const MAX_VISIBLE_PROGRESS_TASKS = 200;

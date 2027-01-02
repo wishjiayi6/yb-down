@@ -10,6 +10,7 @@
     "devUrl": "http://localhost:1430"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "优哔Down",

@@ -7,6 +7,7 @@ import type { Ref } from "vue";
 import type {
   BiliSubtitlePreset,
   CompletedPromptSoundMode,
+  CompletedPromptSoundPreset,
   CompletedPromptWindowMode,
   ConcurrentFragmentsSettingOption,
   CustomThemePreset,
@@ -65,6 +66,9 @@ export interface SettingsState {
   completedPromptWindowMode: CompletedPromptWindowMode;
   completedPromptSoundEnabled: boolean;
   completedPromptSoundMode: CompletedPromptSoundMode;
+  completedPromptSoundPreset: CompletedPromptSoundPreset;
+  completedPromptSoundVolume: number;
+  completedPromptSoundCustomPath: string;
   completedAutoShutdownEnabled: boolean;
   defaultMediaMode: MediaMode;
   defaultResolutionPreset: DefaultResolutionPreset;
@@ -166,6 +170,9 @@ export interface PersistedAppSettings {
   completedPromptWindowMode: CompletedPromptWindowMode;
   completedPromptSoundEnabled: boolean;
   completedPromptSoundMode: CompletedPromptSoundMode;
+  completedPromptSoundPreset: CompletedPromptSoundPreset;
+  completedPromptSoundVolume: number;
+  completedPromptSoundCustomPath: string;
   completedAutoShutdownEnabled: boolean;
   defaultMediaMode: MediaMode;
   defaultResolutionPreset: DefaultResolutionPreset;
@@ -797,6 +804,9 @@ export function buildPersistedSettingsSnapshot(
     completedPromptWindowMode: settings.completedPromptWindowMode,
     completedPromptSoundEnabled: settings.completedPromptSoundEnabled,
     completedPromptSoundMode: settings.completedPromptSoundMode,
+    completedPromptSoundPreset: settings.completedPromptSoundPreset,
+    completedPromptSoundVolume: Math.min(100, Math.max(0, Math.round(settings.completedPromptSoundVolume))),
+    completedPromptSoundCustomPath: settings.completedPromptSoundCustomPath,
     completedAutoShutdownEnabled: false,
     defaultMediaMode: settings.defaultMediaMode,
     defaultResolutionPreset: settings.defaultResolutionPreset,

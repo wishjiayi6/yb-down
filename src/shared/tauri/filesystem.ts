@@ -32,11 +32,35 @@ export function chooseThemeBackgroundImage() {
 }
 
 /**
+ * 弹出系统文件选择对话框，让用户选择自定义下载完成提示音（.mp3 / .wav / .ogg / .m4a）。
+ * 调用后端 `choose_sound_file` 命令。
+ */
+export function chooseSoundFile() {
+  return invoke<string | null>("choose_sound_file");
+}
+
+/**
+ * 读取本地自定义提示音文件并返回 Data URL。
+ * 调用后端 `read_audio_file_data_url` 命令。
+ */
+export function readAudioFileDataUrl(path: string) {
+  return invoke<string>("read_audio_file_data_url", { path });
+}
+
+/**
  * 将一条日志追加到当天日期命名的日志文件。
  * 调用后端 `append_daily_log` 命令。
  */
 export function appendDailyLog(line: string) {
   return invoke("append_daily_log", { line });
+}
+
+/**
+ * 清空本地日志文件（清空当天日志内容并删除历史 .log 文件）。
+ * 调用后端 `clear_daily_log_files` 命令。
+ */
+export function clearDailyLogFiles() {
+  return invoke<number>("clear_daily_log_files");
 }
 
 /**

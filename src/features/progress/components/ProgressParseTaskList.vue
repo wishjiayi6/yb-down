@@ -54,5 +54,14 @@ defineProps<{
       </article>
     </div>
   </div>
-  <p v-else class="placeholder progress-empty-state">当前没有正在解析的任务。</p>
+  <div v-else class="progress-empty-state progress-empty-card">
+    <div class="progress-empty-halo tone-info">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7.5" />
+        <path d="m20 20-3.8-3.8" />
+      </svg>
+    </div>
+    <p class="progress-empty-title">当前没有正在解析的任务</p>
+    <p class="progress-empty-desc">在解析页粘贴视频或合集链接后，解析进度将实时显示在这里</p>
+  </div>
 </template>

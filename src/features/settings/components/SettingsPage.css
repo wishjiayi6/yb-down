@@ -1003,6 +1003,7 @@
   position: relative;
   display: grid;
   gap: 0.9rem;
+  border-radius: 0;
 }
 
 .settings-naming-truncate-body {
@@ -1646,7 +1647,7 @@
   flex-direction: column;
   gap: 16px;
   padding: 20px 22px 18px;
-  border-radius: 16px;
+  border-radius: 0;
   border: 1px solid var(--panel-border-soft);
   background: var(--panel-card-bg);
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);

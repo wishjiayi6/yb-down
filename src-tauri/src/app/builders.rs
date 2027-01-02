@@ -849,6 +849,55 @@ fn dedupe_collection_task_output_names(tasks: &mut [DownloadTask]) {
     }
 }
 
+fn stamp_collection_group_metadata(request: &DownloadRequest, tasks: &mut [DownloadTask]) {
+    if tasks.len() <= 1 {
+        return;
+    }
+    let group_id = format!("col-{}", uuid::Uuid::new_v4());
+    let total_count = tasks.len() as u32;
+    let fallback_title = request
+        .preview
+        .as_ref()
+        .and_then(|preview| preview.collection_title.as_deref())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned)
+        .or_else(|| {
+            tasks.iter().find_map(|task| {
+                task.collection_title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(ToOwned::to_owned)
+            })
+        })
+        .or_else(|| {
+            tasks.first().and_then(|task| {
+                task.title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(ToOwned::to_owned)
+            })
+        })
+        .unwrap_or_else(|| "合集下载".to_string());
+
+    for (index, task) in tasks.iter_mut().enumerate() {
+        task.collection_group_id = Some(group_id.clone());
+        task.collection_order = Some(index as u32);
+        task.collection_total_count = Some(total_count);
+        if task
+            .collection_title
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .is_empty()
+        {
+            task.collection_title = Some(fallback_title.clone());
+        }
+    }
+}
+
 /// 根据合集条目批量构建下载任务列表。
 pub(super) async fn build_collection_tasks(
     request: &DownloadRequest,
@@ -872,6 +921,7 @@ pub(super) async fn build_collection_tasks(
             })
             .collect();
         dedupe_collection_task_output_names(&mut tasks);
+        stamp_collection_group_metadata(request, &mut tasks);
         return Ok(tasks);
     }
 
@@ -896,6 +946,7 @@ pub(super) async fn build_collection_tasks(
         )],
     };
     dedupe_collection_task_output_names(&mut tasks);
+    stamp_collection_group_metadata(request, &mut tasks);
     Ok(tasks)
 }
 

@@ -637,7 +637,7 @@ defineExpose({
               @click="namingAutoTruncateDraft = true"
           >
             <span class="settings-naming-truncate-option-head">
-              <strong>自动安全截断</strong>
+              <strong>✂️ 自动安全截断</strong>
               <span v-if="namingAutoTruncateDraft" class="settings-naming-truncate-check" aria-hidden="true">✓</span>
             </span>
             <small>
@@ -651,7 +651,7 @@ defineExpose({
               @click="namingAutoTruncateDraft = false"
           >
             <span class="settings-naming-truncate-option-head">
-              <strong>不自动截断</strong>
+              <strong>♾️ 不自动截断</strong>
               <span v-if="!namingAutoTruncateDraft" class="settings-naming-truncate-check" aria-hidden="true">✓</span>
             </span>
             <small>

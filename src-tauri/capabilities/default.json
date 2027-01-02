@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default permissions for the app",
-  "windows": ["main", "download-dialog-*", "youtube-verify-dialog"],
+  "windows": ["main", "download-dialog-*", "youtube-verify-dialog", "completion-toast-*"],
   "permissions": [
     "core:default",
     "core:webview:allow-create-webview-window",

@@ -1,17 +1,17 @@
-/* === B 站手机验证码登录弹窗（专属美化） === */
-.bili-auth-dialog-sms {
+/* === B 站手机验证码登录弹窗（去套娃现代美化版） === */
+.bili-auth-dialog.bili-auth-dialog-sms {
   position: fixed;
-  width: min(468px, calc(100vw - 40px));
-  gap: 14px;
-  padding: 20px 22px 22px;
-  border: 1px solid var(--panel-border);
-  border-radius: 20px;
-  background:
-    radial-gradient(circle at top right, rgba(0, 161, 214, 0.12), transparent 52%),
-    radial-gradient(circle at bottom left, rgba(45, 212, 191, 0.1), transparent 52%),
-    var(--panel-bg);
-  box-shadow: 0 22px 48px rgba(15, 23, 42, 0.16), 0 4px 14px rgba(15, 23, 42, 0.08);
-  overflow: hidden;
+  width: min(420px, calc(100vw - 40px));
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 0;
+  background: var(--panel-card-bg);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.14), 0 4px 14px rgba(15, 23, 42, 0.06);
+  /* 严禁使用 overflow: hidden，避免裁切极验弹出的拼图/点选浮层 */
+  overflow: visible;
   color: var(--app-text);
 }
 
@@ -24,36 +24,41 @@
   user-select: none;
 }
 
+/* 顶部标题栏 */
 .bili-auth-dialog-sms-head {
+  display: flex;
   align-items: center;
-  padding: 2px 2px 12px;
-  border-bottom: 1px solid var(--panel-border-soft);
-  cursor: move;
+  justify-content: space-between;
   gap: 12px;
+  padding: 18px 24px 15px;
+  border-bottom: 1px solid var(--panel-border-soft);
+  border-radius: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--parse-panel-bg) 82%, var(--panel-card-bg)) 0%, var(--panel-card-bg) 100%);
+  cursor: move;
 }
 
 .bili-auth-dialog-sms-title {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
 }
 
 .bili-auth-dialog-sms-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, rgba(0, 161, 214, 0.16), rgba(37, 99, 235, 0.12));
-  border: 1px solid rgba(0, 161, 214, 0.28);
-  color: #0284c7;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #2563eb 11%, var(--panel-surface));
+  color: #2563eb;
   flex: none;
 }
 
 .bili-auth-dialog-sms-badge svg {
-  width: 16px;
-  height: 16px;
+  width: 19px;
+  height: 19px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -61,13 +66,39 @@
   stroke-linejoin: round;
 }
 
+.bili-auth-dialog-sms-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .bili-auth-dialog-sms-head h3 {
   margin: 0;
   text-align: left;
-  font-size: 16.5px;
+  font-size: 17px;
   font-weight: 700;
-  letter-spacing: 0.2px;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
   color: var(--heading-text);
+}
+
+.bili-auth-dialog-sms-subtitle {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted-text);
+}
+
+.bili-auth-dialog-sms-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #00aeec;
+  flex: none;
 }
 
 .bili-auth-dialog-sms .bili-auth-dialog-close {
@@ -78,87 +109,302 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border: none;
   border-radius: 10px;
-  font-size: 18px;
-  line-height: 1;
-  background: var(--button-surface);
-  border: 1px solid var(--button-border);
-  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+  background: transparent;
+  color: var(--muted-text);
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.15s ease;
+}
+
+.bili-auth-dialog-sms .bili-auth-dialog-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .bili-auth-dialog-sms .bili-auth-dialog-close:hover {
-  border-color: var(--panel-border);
-  background: var(--parse-close-bg);
-  transform: rotate(90deg);
+  background: color-mix(in srgb, var(--heading-text) 8%, transparent);
+  color: var(--heading-text);
+  transform: none;
 }
 
+.bili-auth-dialog-sms .bili-auth-dialog-close:active {
+  transform: scale(0.94);
+}
+
+/* 去套娃主体容器：直接无框纵向排布 */
 .bili-auth-dialog-sms .bili-auth-panel {
-  margin-top: 0;
-  padding: 18px 18px 16px;
-  border: 1px solid var(--panel-border-soft);
-  border-radius: 16px;
-  background: var(--panel-surface);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-  gap: 14px;
+  margin: 0;
+  padding: 20px 24px 24px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  gap: 0;
 }
 
 .bili-auth-dialog-sms .bili-auth-form-grid {
-  gap: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
 }
 
-.bili-auth-dialog-sms .bili-auth-phone-row,
-.bili-auth-dialog-sms .bili-auth-code-row {
-  gap: 10px;
+/* 一体式手机号组合输入框 */
+.bili-sms-phone-combo {
+  display: flex;
   align-items: center;
+  height: 44px;
+  padding: 0 10px 0 12px;
+  border-radius: 12px;
+  background: var(--parse-panel-bg);
+  border: 1px solid var(--panel-border-soft);
+  box-sizing: border-box;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
-.bili-auth-dialog-sms .bili-auth-phone-row input,
-.bili-auth-dialog-sms .bili-auth-code-row input {
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 12px;
+.bili-sms-phone-combo:focus-within {
   background: var(--field-bg);
-  border: 1px solid var(--field-border);
-  color: var(--field-text);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.bili-sms-country-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: 0 0 auto;
+}
+
+.bili-sms-country-plus {
   font-size: 14px;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  font-weight: 600;
+  color: var(--heading-text);
+  user-select: none;
 }
 
 .bili-auth-dialog-sms .bili-auth-country-code {
-  height: 44px;
-  padding: 0 10px;
-  text-align: center;
-  letter-spacing: 0.4px;
-  font-weight: 700;
-  font-size: 14px;
+  width: 34px;
+  height: 36px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--heading-text);
-  background: var(--field-bg);
-  border: 1px solid var(--field-border);
-  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  box-shadow: none;
 }
 
-.bili-auth-dialog-sms .bili-auth-phone-row input:focus,
-.bili-auth-dialog-sms .bili-auth-code-row input:focus {
+.bili-auth-dialog-sms .bili-auth-country-code:focus {
   outline: none;
-  border-color: rgba(0, 161, 214, 0.62);
-  box-shadow: 0 0 0 3px rgba(0, 161, 214, 0.14);
-  background: var(--field-bg);
+  border: none;
+  box-shadow: none;
+  background: transparent;
 }
 
+.bili-sms-combo-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 10px 0 6px;
+  background: var(--panel-border);
+  flex: none;
+}
+
+.bili-auth-dialog-sms .bili-sms-phone-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--heading-text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none;
+}
+
+.bili-auth-dialog-sms .bili-sms-phone-input::placeholder {
+  color: var(--muted-text);
+}
+
+.bili-auth-dialog-sms .bili-sms-phone-input:focus {
+  outline: none;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+.bili-sms-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin-left: 6px;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted-text) 18%, transparent);
+  color: var(--soft-text);
+  cursor: pointer;
+  flex: none;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.bili-sms-clear-btn svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bili-sms-clear-btn:hover {
+  background: color-mix(in srgb, var(--muted-text) 32%, transparent);
+  color: var(--heading-text);
+}
+
+.bili-sms-clear-btn:active {
+  transform: scale(0.92);
+}
+
+/* 极验（Geetest）人机验证微模块 */
 .bili-auth-dialog-sms .bili-auth-geetest-block {
-  padding: 13px 14px 11px;
-  border: 1px solid var(--panel-border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
   border-radius: 14px;
-  background: var(--field-bg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  background: var(--parse-panel-bg);
+  border: 1px solid var(--panel-border-soft);
+  overflow: visible;
+}
+
+.bili-auth-dialog-sms .bili-auth-geetest-empty {
+  align-items: center;
+  padding: 14px 12px;
+}
+
+.bili-auth-dialog-sms .bili-auth-geetest-row {
+  display: flex;
+  align-items: center;
   gap: 10px;
 }
 
-.bili-auth-dialog-sms .bili-auth-geetest-block .bili-auth-inline-tip {
+.bili-auth-dialog-sms .bili-auth-geetest-slot {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 安全美化极验静止按钮外观（随应用主题变化），不触碰浮层与交互 z-index */
+.bili-auth-dialog-sms .geetest_holder .geetest_btn,
+.bili-auth-dialog-sms .geetest_holder .geetest_radar_btn,
+.bili-auth-dialog-sms .geetest_holder .geetest_wait,
+.bili-auth-dialog-sms .geetest_holder .geetest_success_btn {
+  border-radius: 10px !important;
+  background-image: none !important;
+  background-color: var(--field-bg) !important;
+  border-color: var(--panel-border) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+}
+
+.bili-auth-dialog-sms .geetest_holder .geetest_radar_btn:hover {
+  background-image: none !important;
+  background-color: var(--panel-surface) !important;
+  border-color: var(--panel-border) !important;
+}
+
+.bili-auth-dialog-sms .geetest_holder .geetest_radar_tip,
+.bili-auth-dialog-sms .geetest_holder .geetest_radar_tip_content,
+.bili-auth-dialog-sms .geetest_holder .geetest_reset_tip_content {
+  color: var(--heading-text) !important;
+}
+
+.bili-auth-dialog-sms .geetest_holder .geetest_success_radar_tip_content {
+  color: #10b981 !important;
+}
+
+.bili-auth-dialog-sms .geetest_holder .geetest_logo,
+.bili-auth-dialog-sms .geetest_holder .geetest_success_logo {
+  opacity: 0.72;
+}
+
+.bili-auth-dialog-sms .bili-auth-refresh-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  border-radius: 10px;
+  background: var(--panel-surface);
+  border: 1px solid var(--panel-border-soft);
   color: var(--soft-text);
-  text-align: center;
-  font-size: 12.5px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  cursor: pointer;
+  flex: none;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.15s ease;
+}
+
+.bili-auth-dialog-sms .bili-auth-refresh-btn svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.35s ease;
+}
+
+.bili-auth-dialog-sms .bili-auth-refresh-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, #3b82f6 10%, var(--panel-surface));
+  border-color: color-mix(in srgb, #3b82f6 38%, var(--panel-border-soft));
+  color: #2563eb;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.12);
+}
+
+.bili-auth-dialog-sms .bili-auth-refresh-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.bili-auth-dialog-sms .bili-auth-refresh-btn.spinning svg {
+  animation: bili-sms-spin 0.55s ease;
+}
+
+@keyframes bili-sms-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.bili-auth-dialog-sms .bili-auth-geetest-block .bili-auth-inline-tip {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--muted-text);
+  font-size: 12px;
   font-weight: 500;
+  line-height: 1.4;
 }
 
 .bili-auth-dialog-sms .bili-auth-geetest-block .bili-auth-inline-tip.success {
@@ -166,132 +412,214 @@
   font-weight: 600;
 }
 
-.bili-auth-dialog-sms .bili-auth-geetest-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 42px;
-  gap: 10px;
-  align-items: center;
-}
-
-.bili-auth-dialog-sms .bili-auth-refresh-btn {
-  width: 42px;
-  height: 42px;
-  min-width: 42px;
-  min-height: 42px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 0;
-  border-radius: 12px;
-  background: var(--button-surface);
-  border: 1px solid var(--field-border);
-  color: var(--button-text);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.bili-auth-dialog-sms .bili-auth-refresh-btn svg {
-  display: block;
+.bili-auth-inline-tip-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   flex: none;
-  width: 17px;
-  height: 17px;
-  margin: 0;
-  transition: transform 0.35s ease;
 }
 
-.bili-auth-dialog-sms .bili-auth-refresh-btn:hover:not(:disabled) {
-  background: rgba(0, 161, 214, 0.1);
-  border-color: rgba(0, 161, 214, 0.42);
-  color: #0284c7;
-  box-shadow: 0 3px 10px rgba(0, 161, 214, 0.14);
+/* 验证码输入框 + 获取验证码按钮 */
+.bili-auth-dialog-sms .bili-auth-code-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.bili-auth-dialog-sms .bili-auth-refresh-btn:hover:not(:disabled) svg {
-  transform: rotate(-180deg);
+.bili-sms-code-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--parse-panel-bg);
+  border: 1px solid var(--panel-border-soft);
+  box-sizing: border-box;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
-.bili-auth-dialog-sms .bili-auth-code-row input {
-  flex: 1;
+.bili-sms-code-field:focus-within {
+  background: var(--field-bg);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.bili-sms-code-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--muted-text);
+  flex: none;
+}
+
+.bili-auth-dialog-sms .bili-sms-code-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--heading-text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  box-shadow: none;
+}
+
+.bili-auth-dialog-sms .bili-sms-code-input::placeholder {
+  color: var(--muted-text);
+  letter-spacing: 0;
+}
+
+.bili-auth-dialog-sms .bili-sms-code-input:focus {
+  outline: none;
+  border: none;
+  box-shadow: none;
+  background: transparent;
 }
 
 .bili-auth-dialog-sms .bili-auth-link-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 108px;
-  min-height: 44px;
-  padding: 0 16px;
+  min-width: 112px;
+  height: 44px;
+  padding: 0 14px;
   border-radius: 12px;
-  background: linear-gradient(135deg, rgba(0, 161, 214, 0.14), rgba(37, 99, 235, 0.09));
-  border: 1px solid rgba(0, 161, 214, 0.34);
-  color: #0284c7;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
   font-size: 13.5px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.16s ease;
+  cursor: pointer;
+  flex: none;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.15s ease;
 }
 
 .bili-auth-dialog-sms .bili-auth-link-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, rgba(0, 161, 214, 0.22), rgba(37, 99, 235, 0.15));
-  border-color: rgba(0, 161, 214, 0.52);
-  color: #0369a1;
-  transform: translateY(-1px);
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.bili-auth-dialog-sms .bili-auth-link-btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .bili-auth-dialog-sms .bili-auth-link-btn:disabled {
-  background: var(--button-surface);
-  border-color: var(--button-border);
+  background: color-mix(in srgb, var(--muted-text) 14%, var(--parse-panel-bg));
+  border-color: transparent;
   color: var(--muted-text);
-  opacity: 0.78;
+  cursor: not-allowed;
+  opacity: 0.85;
 }
 
+.bili-auth-dialog-sms .bili-auth-link-btn.is-cooldown:disabled {
+  background: color-mix(in srgb, #3b82f6 10%, var(--parse-panel-bg));
+  border-color: color-mix(in srgb, #3b82f6 20%, transparent);
+  color: var(--soft-text);
+}
+
+/* 主登录按钮 */
 .bili-auth-dialog-sms .bili-auth-submit {
   width: 100%;
-  min-height: 44px;
-  min-width: 0;
+  height: 46px;
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
   border-radius: 12px;
   font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 1px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
   color: #ffffff;
-  background: linear-gradient(135deg, #00a1d6 0%, #2563eb 100%);
-  box-shadow: 0 8px 20px rgba(0, 161, 214, 0.28);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease, opacity 0.18s ease;
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.22);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease, opacity 0.16s ease;
 }
 
 .bili-auth-dialog-sms .bili-auth-submit:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 12px 26px rgba(0, 161, 214, 0.36);
-  filter: brightness(1.04);
+  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.3);
+  filter: brightness(1.03);
 }
 
 .bili-auth-dialog-sms .bili-auth-submit:active:not(:disabled) {
-  transform: translateY(0);
-  filter: brightness(0.97);
+  transform: scale(0.985);
 }
 
 .bili-auth-dialog-sms .bili-auth-submit:disabled {
-  opacity: 0.55;
+  opacity: 0.52;
   box-shadow: none;
+  cursor: not-allowed;
 }
 
-.bili-auth-dialog-sms .bili-auth-panel-tip {
-  margin: 2px 0 0;
-  text-align: center;
-  color: var(--soft-text);
+.bili-auth-submit-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  animation: spin 0.75s linear infinite;
+}
+
+/* 底部圆角状态胶囊条 */
+.bili-auth-status-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
   font-size: 12.5px;
-  line-height: 1.55;
+  font-weight: 500;
+  line-height: 1.45;
+  box-sizing: border-box;
 }
 
-.bili-auth-dialog-sms .bili-auth-panel-tip.success {
-  color: #059669;
-  font-weight: 600;
+.bili-auth-status-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.bili-auth-dialog-sms .bili-auth-panel-tip.error {
-  color: #dc2626;
-  font-weight: 600;
+.bili-auth-status-banner.tone-info {
+  background: color-mix(in srgb, #3b82f6 10%, var(--panel-surface));
+  border: 1px solid color-mix(in srgb, #3b82f6 24%, var(--panel-border-soft));
+  color: color-mix(in srgb, #1d4ed8 80%, var(--heading-text));
+}
+
+.bili-auth-status-banner.tone-success {
+  background: color-mix(in srgb, #10b981 11%, var(--panel-surface));
+  border: 1px solid color-mix(in srgb, #10b981 26%, var(--panel-border-soft));
+  color: color-mix(in srgb, #047857 82%, var(--heading-text));
+}
+
+.bili-auth-status-banner.tone-error {
+  background: color-mix(in srgb, #ef4444 10%, var(--panel-surface));
+  border: 1px solid color-mix(in srgb, #ef4444 26%, var(--panel-border-soft));
+  color: color-mix(in srgb, #dc2626 84%, var(--heading-text));
 }
 
 .bili-auth-dialog-qr {

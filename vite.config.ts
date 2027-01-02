@@ -18,7 +18,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, "index.html"),
-        downloadDialog: resolve(__dirname, "download-dialog.html")
+        downloadDialog: resolve(__dirname, "download-dialog.html"),
+        completionToast: resolve(__dirname, "completion-toast.html")
       }
     }
   }

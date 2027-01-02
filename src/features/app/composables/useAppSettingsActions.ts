@@ -13,6 +13,7 @@ import type {
   BiliCollectionParseMode,
   BiliSubtitlePreset,
   CompletedPromptSoundMode,
+  CompletedPromptSoundPreset,
   CompletedPromptWindowMode,
   CustomThemePreset,
   ConcurrentFragmentsSettingOption,
@@ -99,6 +100,9 @@ interface SettingsState {
   completedPromptWindowMode: CompletedPromptWindowMode;
   completedPromptSoundEnabled: boolean;
   completedPromptSoundMode: CompletedPromptSoundMode;
+  completedPromptSoundPreset: CompletedPromptSoundPreset;
+  completedPromptSoundVolume: number;
+  completedPromptSoundCustomPath: string;
   completedAutoShutdownEnabled: boolean;
   youtubeNamingOuterFolder: boolean;
   youtubeNamingSubFolder: boolean;
@@ -491,6 +495,19 @@ export function useAppSettingsActions(options: UseAppSettingsActionsOptions) {
     settings.completedPromptSoundMode = value;
   }
 
+  function updateCompletedPromptSoundPreset(value: CompletedPromptSoundPreset) {
+    settings.completedPromptSoundPreset = value;
+  }
+
+  function updateCompletedPromptSoundVolume(value: number) {
+    if (!Number.isFinite(value)) return;
+    settings.completedPromptSoundVolume = Math.min(100, Math.max(0, Math.round(value)));
+  }
+
+  function updateCompletedPromptSoundCustomPath(value: string) {
+    settings.completedPromptSoundCustomPath = value;
+  }
+
   /**
    * 更新completedautoshutdown启用状态。
    */
@@ -733,6 +750,9 @@ export function useAppSettingsActions(options: UseAppSettingsActionsOptions) {
     updateCompletedPromptWindowMode,
     updateCompletedPromptSoundEnabled,
     updateCompletedPromptSoundMode,
+    updateCompletedPromptSoundPreset,
+    updateCompletedPromptSoundVolume,
+    updateCompletedPromptSoundCustomPath,
     updateCompletedAutoShutdownEnabled,
     updateYoutubeNamingOuterFolder,
     updateYoutubeNamingSubFolder,

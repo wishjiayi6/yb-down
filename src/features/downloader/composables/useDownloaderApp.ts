@@ -2,15 +2,21 @@ import { onBeforeUnmount, ref, watch } from "vue";
 import bilibiliNotificationLogo from "../../../assets/settings/name/bilibili.png";
 import youtubeNotificationLogo from "../../../assets/settings/name/youtube.png";
 import {
+  showCompletionToastWindow,
+  type CompletionToastKind
+} from "../../app/completionToastWindow";
+import {
   isPermissionGranted,
   requestPermission,
   sendNotification
 } from "@tauri-apps/plugin-notification";
 import {
-  playSystemNotificationSound,
   shutdownSystem
 } from "../../../shared/tauri/filesystem";
+import { playCompletionSound } from "../../../utils/soundPlayer";
 import type {
+  CompletedPromptSoundPreset,
+  DownloadTask,
   HardwareAccelMode,
   HardwareAccelOption
 } from "../types";
@@ -92,7 +98,6 @@ export function useDownloaderApp() {
   let lastAllCompletedWindowSignature = "";
   let lastAllCompletedSoundSignature = "";
   let lastAllCompletedShutdownSignature = "";
-  let lastCompletionBeepAt = 0;
   const AUTO_SHUTDOWN_COUNTDOWN_SECONDS = 60;
   const autoShutdownCountdownVisible = ref(false);
   const autoShutdownCountdownSeconds = ref(AUTO_SHUTDOWN_COUNTDOWN_SECONDS);
@@ -105,14 +110,24 @@ export function useDownloaderApp() {
     }
   }
 
-  async function playCompletionBeep(force = false) {
-    const now = Date.now();
-    if (!force && now - lastCompletionBeepAt < 800) {
-      return;
+  async function playCompletionBeep(
+    force = false,
+    override?: {
+      preset?: CompletedPromptSoundPreset;
+      volume?: number;
+      customPath?: string;
     }
-    lastCompletionBeepAt = now;
+  ) {
+    const preset = override?.preset ?? settings.completedPromptSoundPreset ?? "chime";
+    const volume = override?.volume ?? settings.completedPromptSoundVolume ?? 60;
+    const customPath = override?.customPath ?? settings.completedPromptSoundCustomPath ?? "";
     try {
-      await playSystemNotificationSound();
+      await playCompletionSound({
+        preset,
+        volume,
+        customPath,
+        force
+      });
     } catch (error) {
       appendLogImpl(`[提示音] 播放下载完成提示音失败: ${String(error)}`);
     }
@@ -155,6 +170,59 @@ export function useDownloaderApp() {
       }
       autoShutdownCountdownSeconds.value -= 1;
     }, 1000);
+  }
+
+  function resolveTaskToastFileName(task: DownloadTask) {
+    const rawTitle = (task.title || "").trim();
+    const container = (task.container || "").trim().replace(/^\./, "");
+    if (rawTitle) {
+      if (container && !rawTitle.toLowerCase().endsWith(`.${container.toLowerCase()}`)) {
+        return `${rawTitle}.${container}`;
+      }
+      return rawTitle;
+    }
+    return task.url || "任务已完成";
+  }
+
+  function resolveTaskToastDetailLine(task: DownloadTask) {
+    const sizeBytes = task.totalBytes || task.downloadedBytes || 0;
+    const sizeText = sizeBytes > 0 ? formatBytes(sizeBytes) : "";
+    const dir = (task.outputDir || searchForm.outputDir || "").trim();
+    if (sizeText && dir) {
+      return `大小 ${sizeText}，保存于 ${dir}`;
+    }
+    if (sizeText) {
+      return `大小 ${sizeText}`;
+    }
+    if (dir) {
+      return `保存于 ${dir}`;
+    }
+    return "";
+  }
+
+  async function showCompletionPopup(options: {
+    kind: CompletionToastKind;
+    heading: string;
+    fileName: string;
+    detailLine: string;
+    outputDir: string;
+    task?: DownloadTask;
+    fallbackIcon?: string;
+  }) {
+    try {
+      await showCompletionToastWindow({
+        kind: options.kind,
+        heading: options.heading,
+        fileName: options.fileName,
+        detailLine: options.detailLine,
+        outputDir: options.outputDir,
+        task: options.task
+      });
+      return;
+    } catch {
+      // 非 Tauri 环境或弹窗创建失败时回退到系统通知
+    }
+    await showTaskNotification(options.heading, options.fileName, options.fallbackIcon);
   }
 
   async function showTaskNotification(statusTitle: string, taskTitle: string, icon?: string) {
@@ -432,11 +500,15 @@ export function useDownloaderApp() {
 
       for (const item of newFinishedTasks) {
         if (settings.completedPromptWindowEnabled && settings.completedPromptWindowMode === "single") {
-          void showTaskNotification(
-            "✅ 下载成功",
-            item.title || item.url || "任务已完成",
-            platformNotificationIcon(item.url)
-          );
+          void showCompletionPopup({
+            kind: "single",
+            heading: "下载完成",
+            fileName: resolveTaskToastFileName(item),
+            detailLine: resolveTaskToastDetailLine(item),
+            outputDir: item.outputDir || searchForm.outputDir || "",
+            task: item,
+            fallbackIcon: platformNotificationIcon(item.url)
+          });
         }
         if (settings.completedPromptSoundEnabled && settings.completedPromptSoundMode === "single") {
           void playCompletionBeep();
@@ -449,7 +521,15 @@ export function useDownloaderApp() {
 
       if (settings.completedPromptWindowEnabled && settings.completedPromptWindowMode === "all" && newFinishedTasks.length > 0) {
         if (currentDownloadingCount === 0 && signature && signature !== lastAllCompletedWindowSignature) {
-          void showTaskNotification("✅ 全部下载完成", "所有下载任务已完成");
+          const latestTask = newFinishedTasks[0];
+          const targetDir = latestTask?.outputDir || searchForm.outputDir || "";
+          void showCompletionPopup({
+            kind: "all",
+            heading: "全部下载完成",
+            fileName: `共完成 ${tasks.length} 个下载任务`,
+            detailLine: targetDir ? `保存于 ${targetDir}` : "所有下载任务已完成",
+            outputDir: targetDir
+          });
           lastAllCompletedWindowSignature = signature;
           hasPendingAllCompletedBatch = false;
         }
@@ -497,7 +577,15 @@ export function useDownloaderApp() {
         && signature
         && signature !== lastAllCompletedWindowSignature
       ) {
-        void showTaskNotification("✅ 全部下载完成", "所有下载任务已完成");
+        const latestTask = completedTasks.value[0];
+        const targetDir = latestTask?.outputDir || searchForm.outputDir || "";
+        void showCompletionPopup({
+          kind: "all",
+          heading: "全部下载完成",
+          fileName: `共完成 ${completedTasks.value.length} 个下载任务`,
+          detailLine: targetDir ? `保存于 ${targetDir}` : "所有下载任务已完成",
+          outputDir: targetDir
+        });
         lastAllCompletedWindowSignature = signature;
       }
       if (
@@ -547,11 +635,15 @@ export function useDownloaderApp() {
       }
 
       for (const item of newFailedTasks) {
-        void showTaskNotification(
-          "❌ 下载失败",
-          item.title || item.url || item.lastErrorMessage || item.lastMessage || "下载失败",
-          platformNotificationIcon(item.url)
-        );
+        void showCompletionPopup({
+          kind: "failed",
+          heading: "下载失败",
+          fileName: item.title || item.url || "下载任务失败",
+          detailLine: item.lastErrorMessage || item.lastMessage || "下载过程中出现异常",
+          outputDir: item.outputDir || searchForm.outputDir || "",
+          task: item,
+          fallbackIcon: platformNotificationIcon(item.url)
+        });
       }
     },
     { immediate: true }

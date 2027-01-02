@@ -23,6 +23,7 @@ interface AppendLogOptions {
   rawLine?: string;
   iconSrc?: string;
   iconAlt?: string;
+  type?: LogType;
 }
 
 const operationLogKeywords = [
@@ -42,7 +43,20 @@ const operationLogKeywords = [
   "导出",
   "同步 youtube",
   "同步 cookie",
-  "验证"
+  "验证",
+  "已删除",
+  "已清空",
+  "清空记录",
+  "清空列表",
+  "删除本地文件",
+  "已取消",
+  "已暂停",
+  "已恢复",
+  "已切换",
+  "自动关机",
+  "系统通知",
+  "网络检测",
+  "提示音"
 ];
 
 const downloadLogKeywords = [
@@ -58,15 +72,31 @@ const downloadLogKeywords = [
   "pause",
   "speed",
   "eta",
-  "文件",
   "任务"
 ];
+
+const downloadPrefixPattern = /^(?:b站|bilibili|youtube)(?:音视频|视频|音频)\s+/i;
 
 /**
  * 推断logtype。
  */
-function inferLogType(message: string): LogType {
+function inferLogType(message: string, options?: AppendLogOptions): LogType {
+  if (options?.type) {
+    return options.type;
+  }
+
   const normalized = message.trim().toLowerCase();
+
+  // 带平台图标或以平台媒体前缀/下载结果结尾的日志一定是下载日志，避免视频标题含“浏览器/登录”等词误判为操作日志。
+  if (
+    options?.iconSrc
+    || downloadPrefixPattern.test(normalized)
+    || normalized.endsWith("下载成功")
+    || normalized.endsWith("下载失败")
+    || normalized.endsWith("下载完成")
+  ) {
+    return "download";
+  }
 
   if (operationLogKeywords.some((keyword) => normalized.includes(keyword))) {
     return "operation";
@@ -111,7 +141,7 @@ export function useDownloaderUiActions(options: UseDownloaderUiActionsOptions) {
         timestamp,
         iconSrc: options?.iconSrc,
         iconAlt: options?.iconAlt,
-        type: inferLogType(normalized)
+        type: inferLogType(normalized, options)
       },
       ...logs.value
     ].slice(0, MAX_LOG_LINES);

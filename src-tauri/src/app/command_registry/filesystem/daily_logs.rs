@@ -81,9 +81,89 @@ pub(in crate::app) async fn append_daily_log(line: String) -> Result<(), String>
     Ok(())
 }
 
+async fn clear_daily_log_files_in_dir(logs_dir: &Path, today_file_name: &str) -> Result<u32, String> {
+    let mut cleared_count: u32 = 0;
+    let Ok(mut entries) = tokio::fs::read_dir(logs_dir).await else {
+        return Ok(0);
+    };
+
+    while let Some(entry) = entries
+        .next_entry()
+        .await
+        .map_err(|err| format!("读取日志目录失败: {err}"))?
+    {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("log") {
+            continue;
+        }
+        let file_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if file_name == today_file_name {
+            tokio::fs::write(&path, b"")
+                .await
+                .map_err(|err| format!("清空当天日志文件失败: {err}"))?;
+            cleared_count += 1;
+        } else {
+            tokio::fs::remove_file(&path)
+                .await
+                .map_err(|err| format!("删除历史日志文件失败: {err}"))?;
+            cleared_count += 1;
+        }
+    }
+
+    Ok(cleared_count)
+}
+
+#[tauri::command]
+pub(in crate::app) async fn clear_daily_log_files() -> Result<u32, String> {
+    let _guard = daily_log_write_lock().lock().await;
+    let logs_dir = log_data_dir_async().await?;
+    let today_file_name = format!("{}.log", Local::now().format("%Y-%m-%d"));
+    clear_daily_log_files_in_dir(&logs_dir, &today_file_name).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clear_daily_log_files_truncates_today_and_removes_other_logs() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("rt");
+        rt.block_on(async {
+            let dir = std::env::temp_dir().join(format!(
+                "yb_clear_logs_test_{}_{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            let _ = tokio::fs::create_dir_all(&dir).await;
+            let today_log = dir.join("2027-01-01.log");
+            let old_log = dir.join("2026-12-31.log");
+            let other_file = dir.join("readme.txt");
+            tokio::fs::write(&today_log, b"today line\n").await.unwrap();
+            tokio::fs::write(&old_log, b"old line\n").await.unwrap();
+            tokio::fs::write(&other_file, b"keep me").await.unwrap();
+
+            let cleared = clear_daily_log_files_in_dir(&dir, "2027-01-01.log")
+                .await
+                .unwrap();
+
+            assert_eq!(cleared, 2);
+            assert!(today_log.exists());
+            assert_eq!(tokio::fs::read(&today_log).await.unwrap(), b"");
+            assert!(!old_log.exists());
+            assert!(other_file.exists());
+
+            let _ = tokio::fs::remove_dir_all(&dir).await;
+        });
+    }
 
     #[test]
     fn prune_expired_daily_logs_removes_old_log_files_and_keeps_recent_and_non_log() {

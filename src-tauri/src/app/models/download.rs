@@ -413,6 +413,12 @@ pub(in crate::app) struct DownloadTask {
     pub(in crate::app) collection_title: Option<String>,
     #[serde(default)]
     pub(in crate::app) collection_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(in crate::app) collection_group_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(in crate::app) collection_order: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(in crate::app) collection_total_count: Option<u32>,
     #[serde(default)]
     pub(in crate::app) entry_title: Option<String>,
     #[serde(default)]

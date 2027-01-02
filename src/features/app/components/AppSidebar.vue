@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
-import bilibiliLogo from "../../../assets/bilibili-logo.svg";
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import logNavLogo from "../../../assets/navigation/log.png";
 import projectLogo from "../../../assets/project-logo.png";
 import searchNavLogo from "../../../assets/navigation/search.png";
 import settingsNavLogo from "../../../assets/navigation/settings.png";
 import taskNavLogo from "../../../assets/navigation/task.png";
-import youtubeLogo from "../../../assets/youtube-logo.svg";
 import type { BiliAuthStatus, NavItem, ViewTab, YoutubeAuthStatus } from "../../downloader/types";
+import { getAppSettings, setAppSettings } from "../../../shared/tauri/settings";
+import BrandAccountSections from "./BrandAccountSections.vue";
 
 type AccountTab = "bilibili" | "youtube";
 const BRAND_HOVER_HIDE_DELAY_MS = 1000;
+const BRAND_HOVER_PREVIEW_STORAGE_KEY = "video_downloader.brand_hover_preview_enabled";
 
 const props = defineProps<{
   currentTab: ViewTab;
@@ -34,8 +35,14 @@ const props = defineProps<{
 
 const brandHoverHidden = ref(false);
 const brandHoverPanelVisible = ref(false);
+const brandAccountModalOpen = ref(false);
+const brandHoverPreviewEnabled = ref(true);
 const brandCardRef = ref<HTMLElement | null>(null);
+const brandModalRef = ref<HTMLElement | null>(null);
+const brandModalDragging = ref(false);
+const brandModalPosition = ref({ x: 0, y: 0 });
 let brandHoverHideTimer: number | null = null;
+let brandModalActiveDrag: { pointerId: number; offsetX: number; offsetY: number } | null = null;
 
 /**
  * 取消brandhoverhide。
@@ -50,12 +57,30 @@ function cancelBrandHoverHide() {
  * 判断侧边栏品牌悬浮面板是否应显示。
  */
 function showBrandHoverPanel() {
+  if (!brandHoverPreviewEnabled.value || brandAccountModalOpen.value) return;
   cancelBrandHoverHide();
   if (!brandHoverPanelVisible.value) {
     brandHoverPanelVisible.value = true;
     brandHoverHidden.value = false;
     void props.onRefreshAccountStatuses();
   }
+}
+
+function handleBrandHoverPreviewToggle(event: Event) {
+  const target = event.target as HTMLInputElement | null;
+  const enabled = Boolean(target?.checked);
+  brandHoverPreviewEnabled.value = enabled;
+  if (!enabled) {
+    hideBrandHoverPanelImmediately();
+  }
+  try {
+    window.localStorage.setItem(BRAND_HOVER_PREVIEW_STORAGE_KEY, enabled ? "1" : "0");
+  } catch {
+    // 忽略本地存储写入异常
+  }
+  void setAppSettings({ brandHoverPreviewEnabled: enabled }).catch(() => {
+    // 忽略非 Tauri 环境或写入失败
+  });
 }
 
 /**
@@ -80,6 +105,85 @@ function hideBrandHoverPanelImmediately() {
 }
 
 /**
+ * 点击应用 logo 时以居中弹窗形式展示登录信息。
+ */
+function clampBrandModalPos(nextX: number, nextY: number) {
+  const el = brandModalRef.value;
+  const w = el?.offsetWidth ?? 420;
+  const h = el?.offsetHeight ?? 420;
+  const pad = 16;
+  return {
+    x: Math.min(Math.max(pad, nextX), Math.max(pad, window.innerWidth - w - pad)),
+    y: Math.min(Math.max(pad, nextY), Math.max(pad, window.innerHeight - h - pad))
+  };
+}
+
+async function centerBrandModal() {
+  await nextTick();
+  const el = brandModalRef.value;
+  if (!el) return;
+  brandModalPosition.value = clampBrandModalPos(
+    Math.round((window.innerWidth - el.offsetWidth) / 2),
+    Math.round((window.innerHeight - el.offsetHeight) / 2)
+  );
+}
+
+function openBrandAccountModal() {
+  hideBrandHoverPanelImmediately();
+  brandAccountModalOpen.value = true;
+  void centerBrandModal();
+  void props.onRefreshAccountStatuses();
+}
+
+function stopBrandModalDrag() {
+  brandModalDragging.value = false;
+  brandModalActiveDrag = null;
+}
+
+function handleBrandModalDragMove(event: PointerEvent) {
+  if (!brandModalActiveDrag || event.pointerId !== brandModalActiveDrag.pointerId) return;
+  brandModalPosition.value = clampBrandModalPos(
+    event.clientX - brandModalActiveDrag.offsetX,
+    event.clientY - brandModalActiveDrag.offsetY
+  );
+}
+
+function handleBrandModalDragEnd(event: PointerEvent) {
+  if (!brandModalActiveDrag || event.pointerId !== brandModalActiveDrag.pointerId) return;
+  const el = brandModalRef.value;
+  if (el?.hasPointerCapture(event.pointerId)) {
+    el.releasePointerCapture(event.pointerId);
+  }
+  stopBrandModalDrag();
+}
+
+function handleBrandModalResize() {
+  if (!brandAccountModalOpen.value) return;
+  brandModalPosition.value = clampBrandModalPos(brandModalPosition.value.x, brandModalPosition.value.y);
+}
+
+function startBrandModalDrag(event: PointerEvent) {
+  const target = event.target as HTMLElement | null;
+  if (!target || target.closest("button, input, select, option, label, a, textarea")) return;
+  const el = brandModalRef.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  brandModalActiveDrag = {
+    pointerId: event.pointerId,
+    offsetX: event.clientX - rect.left,
+    offsetY: event.clientY - rect.top
+  };
+  el.setPointerCapture?.(event.pointerId);
+  brandModalDragging.value = true;
+  event.preventDefault();
+}
+
+function closeBrandAccountModal() {
+  stopBrandModalDrag();
+  brandAccountModalOpen.value = false;
+}
+
+/**
  * 处理窗口blur。
  */
 function handleWindowBlur() {
@@ -88,54 +192,19 @@ function handleWindowBlur() {
   }
 }
 
+function handleWindowKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape" && brandAccountModalOpen.value) {
+    closeBrandAccountModal();
+  }
+}
+
 /**
  * 打开账号tab。
  */
 function openAccountTab(tab: AccountTab, action?: "bili-cookie" | "youtube-cookie" | "youtube-account") {
   brandHoverHidden.value = true;
+  brandAccountModalOpen.value = false;
   props.onOpenAccountTab(tab, action);
-}
-
-/**
- * 返回侧边栏中 B 站登录状态的提示文案。
- */
-function biliStatusMessage() {
-  return props.biliAuthStatus.message?.trim() || "";
-}
-
-/**
- * 判断当前 B 站登录状态是否看起来无效。
- */
-function biliCookieLooksInvalid() {
-  const message = biliStatusMessage();
-  if (!message) return false;
-  return message.includes("已失效")
-    || message.includes("已过期")
-    || message.includes("重新登录")
-    || message.includes("未识别到有效登录态")
-    || message.includes("登录校验未通过");
-}
-
-/**
- * 返回侧边栏中 B 站状态标签文案。
- */
-function biliSidebarStatusLabel() {
-  if (props.biliAuthStatus.loggedIn) {
-    return "已登录";
-  }
-  if (biliCookieLooksInvalid()) {
-    return "已失效";
-  }
-  return "未登录";
-}
-
-/**
- * 判断是否继续展示 B 站账号卡片。
- * Cookie 已失效时仍保留账号卡，方便用户手动退出并清理旧 Cookie。
- */
-function showBiliAccountCard() {
-  return props.biliAuthStatus.loggedIn
-    || (biliCookieLooksInvalid() && props.biliAuthStatus.source !== "none");
 }
 
 /**
@@ -143,6 +212,7 @@ function showBiliAccountCard() {
  */
 function openBiliQrLogin() {
   brandHoverHidden.value = true;
+  brandAccountModalOpen.value = false;
   props.onOpenBiliQrLogin();
 }
 
@@ -151,161 +221,8 @@ function openBiliQrLogin() {
  */
 function openBiliSmsLogin() {
   brandHoverHidden.value = true;
+  brandAccountModalOpen.value = false;
   props.onOpenBiliSmsLogin();
-}
-
-/**
- * 判断是否存在YouTubeCookieconfig。
- */
-function hasYoutubeCookieConfig() {
-  if (youtubeStatusMessage().includes("文件不存在")) {
-    return false;
-  }
-  if (!props.youtubeAuthStatus.loggedIn
-    && props.youtubeAuthStatus.source === "none"
-    && !youtubeStatusMessage()) {
-    return false;
-  }
-  return props.youtubeAuthStatus.loggedIn
-    || (props.youtubeCookieSource !== "webview" && props.youtubeCookiesFile.trim().length > 0);
-}
-
-/**
- * 返回侧边栏中 YouTube 登录状态的提示文案。
- */
-function youtubeStatusMessage() {
-  return props.youtubeAuthStatus.message?.trim() || "";
-}
-
-/**
- * 判断当前 YouTube Cookie 状态是否看起来无效。
- */
-function youtubeCookieLooksInvalid() {
-  const message = youtubeStatusMessage();
-  if (!message) return false;
-  return message.includes("已失效")
-    || message.includes("重新登录")
-    || message.includes("未确认登录")
-    || message.includes("未登录状态");
-}
-
-/**
- * 返回侧边栏中 YouTube 状态标签文案。
- */
-function youtubeSidebarStatusLabel() {
-  if (props.youtubeAuthStatus.loggedIn) {
-    return "已登录";
-  }
-  if (youtubeCookieLooksInvalid()) {
-    return "已失效";
-  }
-  return hasYoutubeCookieConfig() ? "已配置" : "未登录";
-}
-
-/**
- * 判断是否继续展示 YouTube 账号卡片。
- * 失效时如果还能拿到账号信息，也继续展示账号卡和清理操作。
- */
-function showYoutubeAccountCard() {
-  return props.youtubeAuthStatus.loggedIn
-    || (youtubeCookieLooksInvalid()
-      && (Boolean(props.youtubeAuthStatus.username?.trim()) || Boolean(props.youtubeAuthStatus.avatar?.trim())));
-}
-
-/**
- * 返回侧边栏中 YouTube Cookie 状态说明文本。
- */
-function youtubeCookieStatusText() {
-  if (props.youtubeAuthStatus.loggedIn) {
-    return "Cookie 配置当前有效";
-  }
-
-  const message = youtubeStatusMessage();
-  if (message) {
-    return message;
-  }
-
-  return hasYoutubeCookieConfig()
-    ? "已获取 Cookie，但尚未完成登录校验"
-    : "当前未配置 YouTube Cookie";
-}
-
-/**
- * 返回侧边栏中 YouTube 操作按钮的文案。
- */
-function youtubeCookieActionLabel() {
-  return props.youtubeCookieSource === "webview" ? "退出账号" : "清除 Cookie";
-}
-
-/**
- * 将 Unix 秒级时间戳格式化为本地日期时间（YYYY-MM-DD HH:mm）。
- */
-function formatLastLoginTime(timestamp?: number): string {
-  if (!timestamp || !Number.isFinite(timestamp) || timestamp <= 0) {
-    return "";
-  }
-  const date = new Date(timestamp * 1000);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-/**
- * 返回 B 站上次登录时间展示文案。
- */
-function biliLastLoginTimeText(): string {
-  return formatLastLoginTime(props.biliAuthStatus.lastLoginAt);
-}
-
-/**
- * 返回 B 站登录方式展示文案。
- */
-function biliLoginMethodText(): string {
-  const source = (props.biliAuthStatus.source || "").trim().toLowerCase();
-  if (!source || source === "none") return "";
-  if (source === "qrcode") return "扫码登录";
-  if (source === "sms") return "账号登录";
-  if (source === "file") return "Cookie导入";
-  if (source.startsWith("browser")) return "浏览器导入";
-  return "账号登录";
-}
-
-/**
- * 返回 YouTube 上次登录时间展示文案。
- */
-function youtubeLastLoginTimeText(): string {
-  return formatLastLoginTime(props.youtubeAuthStatus.lastLoginAt);
-}
-
-/**
- * 返回 YouTube 登录方式展示文案。
- */
-function youtubeLoginMethodText(): string {
-  const source = (props.youtubeAuthStatus.source || "").trim().toLowerCase();
-  if (source === "webview" || props.youtubeCookieSource === "webview") return "账号登录";
-  if (source === "browser" || source.startsWith("browser:")) return "浏览器导入";
-  if (source === "file") return "Cookie导入";
-  return "";
-}
-
-/**
- * 返回当前 YouTube 账号的展示名称。
- */
-function youtubeDisplayName() {
-  return props.youtubeAuthStatus.username?.trim() || "已识别账号";
-}
-
-/**
- * 处理YouTubeCookie操作。
- */
-function handleYoutubeCookieAction() {
-  if (props.youtubeCookieSource === "webview") {
-    props.onLogoutYoutubeWebviewAuth();
-    return;
-  }
-  props.onClearYoutubeCookies();
 }
 
 /**
@@ -313,6 +230,7 @@ function handleYoutubeCookieAction() {
  */
 function openYoutubeLoginWindow() {
   brandHoverHidden.value = true;
+  brandAccountModalOpen.value = false;
   props.onOpenYoutubeLoginPage("google");
 }
 
@@ -344,12 +262,48 @@ function navBadgeCount(item: NavItem) {
 }
 
 onMounted(() => {
+  try {
+    const saved = window.localStorage.getItem(BRAND_HOVER_PREVIEW_STORAGE_KEY);
+    if (saved === "0" || saved === "1") {
+      brandHoverPreviewEnabled.value = saved === "1";
+    }
+  } catch {
+    // 忽略本地存储读取异常
+  }
+  void getAppSettings()
+    .then((persisted) => {
+      if (persisted && typeof persisted.brandHoverPreviewEnabled === "boolean") {
+        brandHoverPreviewEnabled.value = persisted.brandHoverPreviewEnabled;
+        try {
+          window.localStorage.setItem(
+            BRAND_HOVER_PREVIEW_STORAGE_KEY,
+            persisted.brandHoverPreviewEnabled ? "1" : "0"
+          );
+        } catch {
+          // 忽略本地存储写入异常
+        }
+      }
+    })
+    .catch(() => {
+      // 忽略非 Tauri 环境读取异常
+    });
   window.addEventListener("blur", handleWindowBlur);
+  window.addEventListener("keydown", handleWindowKeydown);
+  window.addEventListener("pointermove", handleBrandModalDragMove);
+  window.addEventListener("pointerup", handleBrandModalDragEnd);
+  window.addEventListener("pointercancel", handleBrandModalDragEnd);
+  window.addEventListener("resize", handleBrandModalResize);
 });
 
 onBeforeUnmount(() => {
   cancelBrandHoverHide();
+  stopBrandModalDrag();
   window.removeEventListener("blur", handleWindowBlur);
+  window.removeEventListener("keydown", handleWindowKeydown);
+  window.removeEventListener("pointermove", handleBrandModalDragMove);
+  window.removeEventListener("pointerup", handleBrandModalDragEnd);
+  window.removeEventListener("pointercancel", handleBrandModalDragEnd);
+  window.removeEventListener("resize", handleBrandModalResize);
 });
 </script>
 
@@ -357,166 +311,36 @@ onBeforeUnmount(() => {
   <aside class="nav-shell">
     <div
       ref="brandCardRef"
-      class="brand-card"
+      class="brand-card brand-card-clickable"
       aria-label="用户账号"
+      title="点击打开登录信息弹窗"
       @mouseenter="showBrandHoverPanel"
       @mouseleave="scheduleBrandHoverPanelHide"
+      @click="openBrandAccountModal"
     >
       <div class="brand-mark">
         <img :src="projectLogo" alt="项目 logo" class="brand-user-logo" />
       </div>
       <div
         class="brand-hover-panel"
-        :class="{ visible: brandHoverPanelVisible, hidden: brandHoverHidden }"
+        :class="{ visible: brandHoverPreviewEnabled && brandHoverPanelVisible && !brandAccountModalOpen, hidden: brandHoverHidden }"
         @mouseenter="showBrandHoverPanel"
         @mouseleave="scheduleBrandHoverPanelHide"
+        @click.stop
       >
-        <section class="brand-hover-section">
-          <div class="brand-hover-section-head">
-            <div class="brand-login-title">
-              <img :src="bilibiliLogo" alt="B站 logo" class="brand-login-logo" />
-              <strong>B站登录</strong>
-            </div>
-            <span class="brand-login-status">
-              状态 <span class="brand-login-status-separator">:</span><span
-                class="brand-login-status-value"
-                :class="biliSidebarStatusLabel() === '已登录'
-                  ? 'logged-in'
-                  : biliSidebarStatusLabel() === '已失效'
-                    ? 'invalid'
-                    : 'logged-out'"
-              >{{ biliSidebarStatusLabel() }}</span>
-            </span>
-          </div>
-          <template v-if="showBiliAccountCard()">
-            <div class="brand-account-row">
-              <img
-                v-if="props.biliAuthStatus.avatar"
-                :src="props.biliAuthStatus.avatar"
-                alt="B站头像"
-                class="brand-account-avatar"
-                referrerpolicy="no-referrer"
-              />
-              <span v-else class="brand-account-avatar brand-account-avatar-placeholder">B</span>
-              <span class="brand-account-name">{{ props.biliAuthStatus.username || "已登录账号" }}</span>
-              <button
-                type="button"
-                class="brand-login-btn brand-compact-login-btn"
-                @click.stop="props.onLogoutBiliAuth"
-              >
-                退出登录
-              </button>
-            </div>
-            <div v-if="biliLastLoginTimeText() || biliLoginMethodText()" class="brand-account-meta-row">
-              <span v-if="biliLastLoginTimeText()" class="brand-account-login-time">
-                上次登录：{{ biliLastLoginTimeText() }}
-              </span>
-              <span v-if="biliLoginMethodText()" class="brand-account-login-method">
-                登录方式：{{ biliLoginMethodText() }}
-              </span>
-            </div>
-          </template>
-          <div v-else class="brand-login-actions">
-            <button
-              type="button"
-              class="brand-login-btn brand-compact-login-btn"
-              @click.stop="openBiliQrLogin"
-            >
-              扫码登录
-            </button>
-            <button
-              type="button"
-              class="brand-login-btn brand-compact-login-btn"
-              @click.stop="openBiliSmsLogin"
-            >
-              账号登录
-            </button>
-            <button
-              type="button"
-              class="brand-login-btn brand-compact-login-btn"
-              @click.stop="openAccountTab('bilibili', 'bili-cookie')"
-            >
-              Cookie导入
-            </button>
-          </div>
-        </section>
-        <section class="brand-hover-section">
-          <div class="brand-hover-section-head">
-            <div class="brand-login-title">
-              <img :src="youtubeLogo" alt="YouTube logo" class="brand-login-logo" />
-              <strong>YouTube 登录</strong>
-            </div>
-            <span class="brand-login-status">
-              状态 <span class="brand-login-status-separator">:</span><span
-                class="brand-login-status-value"
-                :class="youtubeSidebarStatusLabel() === '已登录'
-                  ? 'logged-in'
-                  : youtubeSidebarStatusLabel() === '已失效'
-                    ? 'invalid'
-                    : hasYoutubeCookieConfig()
-                      ? 'configured'
-                      : 'logged-out'"
-              >{{ youtubeSidebarStatusLabel() }}</span>
-            </span>
-          </div>
-          <template v-if="showYoutubeAccountCard()">
-            <div class="brand-account-row">
-              <img
-                v-if="props.youtubeAuthStatus.avatar"
-                :src="props.youtubeAuthStatus.avatar"
-                alt="YouTube头像"
-                class="brand-account-avatar"
-                referrerpolicy="no-referrer"
-              />
-              <span v-else class="brand-account-avatar brand-account-avatar-placeholder">Y</span>
-              <span class="brand-account-name">{{ youtubeDisplayName() }}</span>
-              <button
-                type="button"
-                class="brand-login-btn brand-compact-login-btn"
-                @click.stop="handleYoutubeCookieAction"
-              >
-                {{ youtubeCookieActionLabel() }}
-              </button>
-            </div>
-            <div v-if="youtubeLastLoginTimeText() || youtubeLoginMethodText()" class="brand-account-meta-row">
-              <span v-if="youtubeLastLoginTimeText()" class="brand-account-login-time">
-                上次登录：{{ youtubeLastLoginTimeText() }}
-              </span>
-              <span v-if="youtubeLoginMethodText()" class="brand-account-login-method">
-                登录方式：{{ youtubeLoginMethodText() }}
-              </span>
-            </div>
-          </template>
-          <div v-else-if="hasYoutubeCookieConfig()" class="brand-account-row brand-youtube-cookie-row">
-            <span
-              class="brand-account-name"
-              :class="youtubeCookieLooksInvalid() ? 'brand-youtube-cookie-invalid' : 'brand-youtube-cookie-configured'"
-            >{{ youtubeCookieStatusText() }}</span>
-            <button
-              type="button"
-              class="brand-login-btn brand-compact-login-btn"
-              @click.stop="handleYoutubeCookieAction"
-            >
-              {{ youtubeCookieActionLabel() }}
-            </button>
-          </div>
-          <div v-else class="brand-login-actions">
-            <button
-              type="button"
-              class="brand-login-btn brand-compact-login-btn"
-              @click.stop="openAccountTab('youtube', 'youtube-cookie')"
-            >
-              Cookie导入
-            </button>
-            <button
-              type="button"
-              class="brand-login-btn brand-compact-login-btn"
-              @click.stop="openYoutubeLoginWindow"
-            >
-              账号登录
-            </button>
-          </div>
-        </section>
+        <BrandAccountSections
+          :bili-auth-status="props.biliAuthStatus"
+          :youtube-auth-status="props.youtubeAuthStatus"
+          :youtube-cookies-file="props.youtubeCookiesFile"
+          :youtube-cookie-source="props.youtubeCookieSource"
+          :on-open-account-tab="openAccountTab"
+          :on-open-bili-qr-login="openBiliQrLogin"
+          :on-open-bili-sms-login="openBiliSmsLogin"
+          :on-logout-bili-auth="props.onLogoutBiliAuth"
+          :on-clear-youtube-cookies="props.onClearYoutubeCookies"
+          :on-logout-youtube-webview-auth="props.onLogoutYoutubeWebviewAuth"
+          :on-open-youtube-login-window="openYoutubeLoginWindow"
+        />
       </div>
     </div>
 
@@ -551,5 +375,255 @@ onBeforeUnmount(() => {
         <span v-if="item.desc" class="nav-desc">{{ item.desc }}</span>
       </button>
     </nav>
+
+    <!-- 点击应用 Logo 弹出的登录信息弹窗 -->
+    <Teleport to="body">
+      <div
+        v-if="brandAccountModalOpen"
+        class="confirm-backdrop brand-account-modal-backdrop"
+        @click="closeBrandAccountModal"
+      >
+        <div
+          ref="brandModalRef"
+          class="brand-account-modal"
+          :class="{ dragging: brandModalDragging }"
+          :style="{ left: `${brandModalPosition.x}px`, top: `${brandModalPosition.y}px` }"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="brand-account-modal-title"
+          @click.stop
+        >
+          <header
+            class="brand-account-modal-header dialog-drag-handle"
+            title="按住拖动窗口"
+            @pointerdown="startBrandModalDrag"
+          >
+            <div class="brand-account-modal-brand">
+              <img :src="projectLogo" alt="项目 logo" class="brand-account-modal-logo" />
+              <strong id="brand-account-modal-title">账号登录信息</strong>
+            </div>
+            <button
+              type="button"
+              class="brand-account-modal-close"
+              title="关闭"
+              aria-label="关闭登录信息弹窗"
+              @pointerdown.stop
+              @click="closeBrandAccountModal"
+            >
+              ×
+            </button>
+          </header>
+
+          <div class="brand-account-modal-body">
+            <BrandAccountSections
+              :bili-auth-status="props.biliAuthStatus"
+              :youtube-auth-status="props.youtubeAuthStatus"
+              :youtube-cookies-file="props.youtubeCookiesFile"
+              :youtube-cookie-source="props.youtubeCookieSource"
+              :on-open-account-tab="openAccountTab"
+              :on-open-bili-qr-login="openBiliQrLogin"
+              :on-open-bili-sms-login="openBiliSmsLogin"
+              :on-logout-bili-auth="props.onLogoutBiliAuth"
+              :on-clear-youtube-cookies="props.onClearYoutubeCookies"
+              :on-logout-youtube-webview-auth="props.onLogoutYoutubeWebviewAuth"
+              :on-open-youtube-login-window="openYoutubeLoginWindow"
+            />
+          </div>
+
+          <footer class="brand-account-modal-settings">
+            <div class="brand-account-setting-copy">
+              <strong>鼠标悬浮展示</strong>
+              <span>鼠标滑过左上角应用 Logo 时自动悬浮显示登录信息</span>
+            </div>
+            <label class="brand-account-switch" aria-label="开启鼠标悬浮展示">
+              <input
+                class="brand-account-switch-input"
+                type="checkbox"
+                :checked="brandHoverPreviewEnabled"
+                @change="handleBrandHoverPreviewToggle"
+              />
+              <span class="brand-account-switch-track" aria-hidden="true">
+                <span class="brand-account-switch-thumb"></span>
+              </span>
+            </label>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
   </aside>
 </template>
+
+<style scoped>
+.brand-card-clickable {
+  cursor: pointer;
+}
+</style>
+
+<style>
+.brand-account-modal-backdrop {
+  z-index: 120;
+}
+
+.brand-account-modal {
+  position: fixed;
+  width: min(420px, calc(100vw - 32px));
+  border: 1px solid var(--panel-border);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 16% 18%, rgba(84, 142, 255, 0.14) 0%, rgba(84, 142, 255, 0) 32%),
+    radial-gradient(circle at 88% 86%, rgba(29, 196, 179, 0.1) 0%, rgba(29, 196, 179, 0) 38%),
+    var(--panel-bg);
+  color: var(--app-text);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.brand-account-modal.dragging {
+  user-select: none;
+}
+
+.brand-account-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 14px;
+  border-bottom: 1px solid var(--panel-border-soft);
+  cursor: grab;
+  user-select: none;
+}
+
+.brand-account-modal.dragging .brand-account-modal-header {
+  cursor: grabbing;
+}
+
+.brand-account-modal-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-account-modal-logo {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.brand-account-modal-brand strong {
+  color: var(--heading-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.brand-account-modal-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--panel-border-soft);
+  border-radius: 999px;
+  background: var(--ghost-btn-bg);
+  color: var(--soft-text);
+  font-size: 18px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.15s ease;
+}
+
+.brand-account-modal-close:hover {
+  border-color: var(--panel-border);
+  color: var(--heading-text);
+}
+
+.brand-account-modal-close:active {
+  transform: scale(0.94);
+}
+
+.brand-account-modal-body {
+  display: grid;
+}
+
+.brand-account-modal-body .brand-hover-section:first-child .brand-login-actions,
+.brand-account-modal-body .brand-hover-section:last-child .brand-login-actions {
+  margin-bottom: 0;
+}
+
+.brand-account-modal-settings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 22px 16px;
+  border-top: 1px solid var(--panel-border-soft);
+  background: color-mix(in srgb, var(--parse-panel-bg) 72%, transparent);
+}
+
+.brand-account-setting-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.brand-account-setting-copy strong {
+  color: var(--heading-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.brand-account-setting-copy span {
+  color: var(--muted-text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.brand-account-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.brand-account-switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.brand-account-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted-text) 36%, transparent);
+  transition: background 0.18s ease;
+}
+
+.brand-account-switch-input:checked + .brand-account-switch-track {
+  background: #3b82f6;
+}
+
+.brand-account-switch-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transform: translateX(3px);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.brand-account-switch-input:checked + .brand-account-switch-track .brand-account-switch-thumb {
+  transform: translateX(19px);
+}
+</style>

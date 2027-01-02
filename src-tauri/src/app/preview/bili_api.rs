@@ -188,6 +188,7 @@ pub(in crate::app) fn parse_bili_ugc_season_episode(value: &serde_json::Value) -
     }
 }
 
+
 /// 解析 B 站 UGC 合集条目中的补充视频字段。
 pub(in crate::app) fn parse_bili_ugc_season_episode_arc(value: &serde_json::Value) -> BiliUgcSeasonEpisodeArc {
     BiliUgcSeasonEpisodeArc {

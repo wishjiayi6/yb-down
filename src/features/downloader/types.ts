@@ -110,6 +110,7 @@ export type BiliCollectionParseMode = "fast" | "detailed";
 export type ToolUpdateTarget = "yt-dlp" | "ffmpeg" | "deno";
 export type PreviewWindowMode = "embedded" | "webview";
 export type CompletedPromptSoundMode = "single" | "all";
+export type CompletedPromptSoundPreset = "chime" | "marimba" | "bubble" | "crystal" | "custom" | "none";
 export type CompletedPromptWindowMode = "single" | "all";
 
 export interface YtDlpPluginRuntimeInfo {
@@ -328,6 +329,11 @@ export interface DownloadTask {
   clipMode?: ClipMode;
   clipSubtitleDanmakuMode?: ClipSubtitleDanmakuMode;
   title?: string;
+  collectionTitle?: string;
+  collectionId?: string;
+  collectionGroupId?: string;
+  collectionOrder?: number;
+  collectionTotalCount?: number;
   thumbnail?: string;
   resolution?: string;
   container?: string;
@@ -419,6 +425,11 @@ export interface ProgressPayload {
   url?: string;
   outputDir?: string;
   title?: string;
+  collectionTitle?: string;
+  collectionId?: string;
+  collectionGroupId?: string;
+  collectionOrder?: number;
+  collectionTotalCount?: number;
   thumbnail?: string;
   resolution?: string;
   container?: string;

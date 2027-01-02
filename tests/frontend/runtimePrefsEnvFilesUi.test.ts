@@ -311,13 +311,17 @@ test("useDownloaderUiActions: log filtering, dedup, cap, type inference, clear, 
     ui.appendLog("Cookie 导入成功");
     ui.appendLog("Cookie 导入成功"); // consecutive duplicate dropped
     ui.appendLog("开始下载任务 1");
-    assert.equal(logs.value.length, 2);
+    ui.appendLog("已删除 31 个本地文件并清空记录");
+    ui.appendLog("B站音视频 这款浏览器把工作区分明白了 ✅ 下载成功");
+    assert.equal(logs.value.length, 4);
     assert.equal(logs.value[0].type, "download");
     assert.equal(logs.value[1].type, "operation");
+    assert.equal(logs.value[2].type, "download");
+    assert.equal(logs.value[3].type, "operation");
 
     logPrintingEnabled.value = false;
     ui.appendLog("should be ignored");
-    assert.equal(logs.value.length, 2);
+    assert.equal(logs.value.length, 4);
 
     logPrintingEnabled.value = true;
     for (let i = 0; i < MAX_LOG_LINES + 5; i += 1) {

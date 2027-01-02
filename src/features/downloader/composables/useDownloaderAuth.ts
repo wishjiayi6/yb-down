@@ -423,7 +423,7 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
   }
 
   /** 获取 B 站短信登录所需的前置验证参数。 */
-  async function prepareBiliSmsLogin() {
+  async function prepareBiliSmsLogin(options?: { preserveCode?: boolean; silentMessage?: boolean }) {
     try {
       const payload = await prepareBiliSmsLoginCommand();
       biliSmsPrepare.value = payload;
@@ -431,9 +431,13 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
       biliSmsForm.challenge = payload.challenge;
       biliSmsForm.validate = "";
       biliSmsForm.seccode = "";
-      biliSmsForm.captchaKey = "";
-      biliSmsForm.code = "";
-      biliSmsForm.message = "已获取短信登录前置验证参数，请先完成人机验证。";
+      if (!options?.preserveCode) {
+        biliSmsForm.captchaKey = "";
+        biliSmsForm.code = "";
+      }
+      if (!options?.silentMessage) {
+        biliSmsForm.message = "已获取短信登录前置验证参数，请先完成人机验证。";
+      }
     } catch (error) {
       biliSmsForm.message = String(error);
     }
@@ -463,6 +467,8 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
       const next = (biliSmsForm.cooldownSeconds ?? 0) - 1;
       if (next <= 0) {
         stopBiliSmsCooldown();
+        // 倒计时结束后自动刷新一次性极验参数（保留已填验证码与 captchaKey），方便直接重发。
+        void prepareBiliSmsLogin({ preserveCode: true, silentMessage: true });
       } else {
         biliSmsForm.cooldownSeconds = next;
       }
@@ -480,7 +486,7 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
       return;
     }
     if (!biliSmsForm.validate.trim() || !biliSmsForm.seccode.trim()) {
-      biliSmsForm.message = "请先完成极验验证。";
+      biliSmsForm.message = "请先完成人机验证后再获取验证码。";
       return;
     }
 
@@ -507,15 +513,15 @@ export function useDownloaderAuth(options: UseDownloaderAuthOptions) {
       biliSmsForm.message = result.message;
       startBiliSmsCooldown(60);
     } catch (error) {
-      if (smsSendSeq !== biliAuthRefreshSeq) {
+      if (smsSendSeq !== biliSmsSendSeq) {
         return;
       }
       const errorMessage = String(error);
       // 极验凭证为一次性使用，失败后自动刷新极验参数，避免重复提交已失效凭证。
       biliSmsForm.validate = "";
       biliSmsForm.seccode = "";
-      await prepareBiliSmsLogin();
-      if (smsSendSeq !== biliAuthRefreshSeq) {
+      await prepareBiliSmsLogin({ preserveCode: true, silentMessage: true });
+      if (smsSendSeq !== biliSmsSendSeq) {
         return;
       }
       biliSmsForm.message = errorMessage;

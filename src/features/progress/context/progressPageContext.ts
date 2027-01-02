@@ -1,6 +1,7 @@
 import { computed, inject, provide, type ComputedRef, type InjectionKey } from "vue";
 import type {
   CompletedPromptSoundMode,
+  CompletedPromptSoundPreset,
   CompletedPromptWindowMode,
   ConcurrentFragmentsSettingOption,
   DownloadConcurrencyOption,
@@ -34,6 +35,9 @@ export interface ProgressPageContext {
   completedPromptWindowMode: CompletedPromptWindowMode;
   completedPromptSoundEnabled: boolean;
   completedPromptSoundMode: CompletedPromptSoundMode;
+  completedPromptSoundPreset: CompletedPromptSoundPreset;
+  completedPromptSoundVolume: number;
+  completedPromptSoundCustomPath: string;
   completedAutoShutdownEnabled: boolean;
   downloadSpeedLimit: DownloadSpeedLimitOption;
   downloadMaxConcurrency: DownloadConcurrencyOption;
@@ -70,8 +74,15 @@ export interface ProgressPageContext {
   onUpdateCompletedPromptWindowMode: (value: CompletedPromptWindowMode) => void;
   onUpdateCompletedPromptSoundEnabled: (value: boolean) => void;
   onUpdateCompletedPromptSoundMode: (value: CompletedPromptSoundMode) => void;
+  onUpdateCompletedPromptSoundPreset: (value: CompletedPromptSoundPreset) => void;
+  onUpdateCompletedPromptSoundVolume: (value: number) => void;
+  onUpdateCompletedPromptSoundCustomPath: (value: string) => void;
   onUpdateCompletedAutoShutdownEnabled: (value: boolean) => void;
-  onTestCompletedSound?: () => void;
+  onTestCompletedSound?: (override?: {
+    preset?: CompletedPromptSoundPreset;
+    volume?: number;
+    customPath?: string;
+  }) => void;
   onUpdateDownloadSpeedLimit: (value: DownloadSpeedLimitOption) => void;
   onUpdateDownloadMaxConcurrency: (value: DownloadConcurrencyOption) => void;
   onUpdateDisableDownloadRecordWrite: (value: boolean) => void;

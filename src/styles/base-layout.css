@@ -799,7 +799,7 @@ select {
   overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.32) transparent;
-  padding: 12px 6px 8px;
+  padding: 12px 6px 20px;
   border: 0;
   border-radius: 30px;
   background: transparent;
@@ -849,14 +849,14 @@ select {
 .nav-item:hover {
   transform: translateY(-1px);
   border-color: rgba(126, 165, 219, 0.28);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--shadow-soft);
 }
 
 .nav-item.active {
   background: var(--panel-surface);
   border-color: #3e7cff;
   color: var(--heading-text);
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 6px 18px rgba(62, 124, 255, 0.14);
 }
 
 :root[data-theme-background="light"] .nav-item.active {

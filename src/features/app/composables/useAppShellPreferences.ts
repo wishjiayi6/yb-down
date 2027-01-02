@@ -354,6 +354,22 @@ export function useAppShellPreferences(options: UseAppShellPreferencesOptions) {
     if (loadedSettings.completedPromptSoundMode === "single" || loadedSettings.completedPromptSoundMode === "all") {
       settings.completedPromptSoundMode = loadedSettings.completedPromptSoundMode;
     }
+    if (
+      loadedSettings.completedPromptSoundPreset === "chime"
+      || loadedSettings.completedPromptSoundPreset === "marimba"
+      || loadedSettings.completedPromptSoundPreset === "bubble"
+      || loadedSettings.completedPromptSoundPreset === "crystal"
+      || loadedSettings.completedPromptSoundPreset === "custom"
+      || loadedSettings.completedPromptSoundPreset === "none"
+    ) {
+      settings.completedPromptSoundPreset = loadedSettings.completedPromptSoundPreset;
+    }
+    if (typeof loadedSettings.completedPromptSoundVolume === "number" && Number.isFinite(loadedSettings.completedPromptSoundVolume)) {
+      settings.completedPromptSoundVolume = Math.min(100, Math.max(0, Math.round(loadedSettings.completedPromptSoundVolume)));
+    }
+    if (typeof loadedSettings.completedPromptSoundCustomPath === "string") {
+      settings.completedPromptSoundCustomPath = loadedSettings.completedPromptSoundCustomPath;
+    }
     // 自动关机为高风险一次性操作，每次启动软件强制重置为未开启。
     settings.completedAutoShutdownEnabled = false;
 

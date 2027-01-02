@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   pickSettingsContextBindings,
   useSettingsPageContext
@@ -39,6 +39,55 @@ const biliSmsDialogOpen = ref(false);
 const biliSmsDialogRef = ref<HTMLElement | null>(null);
 const biliSmsDialogPosition = ref({ x: 0, y: 0 });
 const biliSmsDialogDragging = ref(false);
+const geetestRefreshSpinning = ref(false);
+let geetestRefreshSpinTimer: number | null = null;
+
+function handleRefreshGeetest() {
+  geetestRefreshSpinning.value = true;
+  if (geetestRefreshSpinTimer !== null) {
+    window.clearTimeout(geetestRefreshSpinTimer);
+  }
+  geetestRefreshSpinTimer = window.setTimeout(() => {
+    geetestRefreshSpinning.value = false;
+    geetestRefreshSpinTimer = null;
+  }, 600);
+  settingsCtx.onPrepareBiliSmsLogin();
+}
+
+function handleCountryCodeInput(event: Event) {
+  const raw = (event.target as HTMLInputElement).value.trim().replace(/^\+/, "");
+  settingsCtx.onUpdateBiliSmsField("countryCode", raw);
+}
+
+const smsStatusBanner = computed<{ tone: "info" | "success" | "error"; text: string }>(() => {
+  const raw = (biliSmsForm.value.message || "").trim();
+  if (!raw) {
+    return {
+      tone: "info",
+      text: "验证环境准备中，完成人机验证后即可获取短信验证码"
+    };
+  }
+  if (
+    raw.includes("失败")
+    || raw.includes("错误")
+    || raw.includes("异常")
+    || raw.startsWith("Error:")
+    || raw.startsWith("请输入")
+    || raw.startsWith("请先")
+  ) {
+    return { tone: "error", text: raw };
+  }
+  if (raw.includes("已获取短信登录前置验证参数")) {
+    return {
+      tone: "info",
+      text: "验证环境已就绪，请先点击上方完成人机验证"
+    };
+  }
+  if (raw.includes("成功") || raw.includes("已通过") || raw.includes("已发送")) {
+    return { tone: "success", text: raw };
+  }
+  return { tone: "info", text: raw };
+});
 
 type LocalKey = "bili-qr" | "bili-sms";
 let activeDrag: { key: LocalKey; pointerId: number; offsetX: number; offsetY: number } | null = null;
@@ -132,6 +181,10 @@ onMounted(() => {
   window.addEventListener("resize", onResize);
 });
 onBeforeUnmount(() => {
+  if (geetestRefreshSpinTimer !== null) {
+    window.clearTimeout(geetestRefreshSpinTimer);
+    geetestRefreshSpinTimer = null;
+  }
   window.removeEventListener("pointermove", onPointerMove);
   window.removeEventListener("pointerup", onPointerUp);
   window.removeEventListener("pointercancel", onPointerUp);
@@ -159,9 +212,7 @@ async function openBiliSmsDialog() {
   biliQrDialogOpen.value = false;
   biliSmsDialogOpen.value = true;
   await centerDialog("bili-sms");
-  if (!settingsCtx.biliSmsPrepare) {
-    settingsCtx.onPrepareBiliSmsLogin();
-  }
+  settingsCtx.onPrepareBiliSmsLogin();
 }
 
 function closeBiliSmsDialog() {
@@ -267,39 +318,79 @@ defineExpose({
                   <path d="M11 18h2" />
                 </svg>
               </span>
-              <h3>手机验证码登录</h3>
+              <div class="bili-auth-dialog-sms-heading">
+                <h3>手机验证码登录</h3>
+                <p class="bili-auth-dialog-sms-subtitle">
+                  <span class="bili-auth-dialog-sms-dot" aria-hidden="true"></span>
+                  <span>哔哩哔哩账号安全登录</span>
+                </p>
+              </div>
             </div>
-            <button class="bili-auth-dialog-close" type="button" aria-label="关闭手机验证码登录弹窗" @click="closeBiliSmsDialog">
-              ×
+            <button class="bili-auth-dialog-close" type="button" aria-label="关闭手机验证码登录弹窗" @pointerdown.stop @click="closeBiliSmsDialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
             </button>
           </div>
 
           <section class="bili-auth-panel bili-auth-panel-sms bili-auth-panel-single">
             <div class="bili-auth-form-grid">
-              <div class="bili-auth-phone-row">
+              <!-- 一体式手机号组合输入框 -->
+              <div class="bili-sms-phone-combo">
+                <div class="bili-sms-country-wrap">
+                  <span class="bili-sms-country-plus" aria-hidden="true">+</span>
+                  <input
+                      class="bili-auth-country-code"
+                      :value="biliSmsForm.countryCode.replace(/^\+/, '')"
+                      placeholder="86"
+                      aria-label="国家或地区区号"
+                      @input="handleCountryCodeInput"
+                  />
+                </div>
+                <span class="bili-sms-combo-divider" aria-hidden="true"></span>
                 <input
-                    class="bili-auth-country-code"
-                    :value="biliSmsForm.countryCode"
-                    placeholder="+86"
-                    @input="onUpdateBiliSmsField('countryCode', ($event.target as HTMLInputElement).value.trim())"
-                />
-                <input
+                    class="bili-sms-phone-input"
                     :value="biliSmsForm.phone"
                     placeholder="请输入手机号"
+                    inputmode="tel"
                     @input="onUpdateBiliSmsField('phone', ($event.target as HTMLInputElement).value.trim())"
                 />
+                <button
+                    v-if="biliSmsForm.phone"
+                    type="button"
+                    class="bili-sms-clear-btn"
+                    title="清空手机号"
+                    aria-label="清空手机号"
+                    @click="onUpdateBiliSmsField('phone', '')"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </button>
               </div>
 
+              <!-- 极验（Geetest）人机验证微模块 -->
               <div v-if="biliSmsPrepare" class="bili-auth-geetest-block">
                 <div class="bili-auth-geetest-row">
-                  <BiliGeetestCaptcha
-                      :key="`${biliSmsDialogOpen}-${biliSmsPrepare.gt}-${biliSmsForm.challenge}`"
-                      :gt="biliSmsPrepare.gt"
-                      :challenge="biliSmsForm.challenge"
-                      :on-success="({ validate, seccode }) => { onUpdateBiliSmsField('validate', validate); onUpdateBiliSmsField('seccode', seccode); onUpdateBiliSmsField('message', '极验验证已通过，请点击获取短信验证码。'); }"
-                      :on-error="(message) => onUpdateBiliSmsField('message', message)"
-                  />
-                  <button class="ghost-btn bili-auth-refresh-btn" type="button" aria-label="刷新验证" @click="onPrepareBiliSmsLogin">
+                  <div class="bili-auth-geetest-slot">
+                    <BiliGeetestCaptcha
+                        :key="`${biliSmsDialogOpen}-${biliSmsPrepare.gt}-${biliSmsForm.challenge}`"
+                        :gt="biliSmsPrepare.gt"
+                        :challenge="biliSmsForm.challenge"
+                        :on-success="({ validate, seccode }) => { onUpdateBiliSmsField('validate', validate); onUpdateBiliSmsField('seccode', seccode); onUpdateBiliSmsField('message', '人机验证已通过，可以获取短信验证码'); }"
+                        :on-error="(message) => onUpdateBiliSmsField('message', message)"
+                    />
+                  </div>
+                  <button
+                      class="bili-auth-refresh-btn"
+                      :class="{ spinning: geetestRefreshSpinning }"
+                      type="button"
+                      title="刷新人机验证"
+                      aria-label="刷新人机验证"
+                      @click="handleRefreshGeetest"
+                  >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M20 6v5h-5" />
                       <path d="M4 18v-5h5" />
@@ -309,23 +400,36 @@ defineExpose({
                   </button>
                 </div>
                 <p class="bili-auth-inline-tip" :class="{ success: biliSmsForm.validate }">
-                  {{ biliSmsForm.validate ? "极验验证已完成，可以获取验证码。" : "请先完成极验验证，再获取验证码。" }}
+                  <svg v-if="biliSmsForm.validate" class="bili-auth-inline-tip-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                  <span>{{ biliSmsForm.validate ? "人机验证已通过" : "完成人机验证后即可获取短信验证码" }}</span>
                 </p>
               </div>
-              <div v-else class="inline-actions">
-                <button class="ghost-btn" type="button" @click="onPrepareBiliSmsLogin">准备极验验证</button>
+              <div v-else class="bili-auth-geetest-block bili-auth-geetest-empty">
+                <button class="ghost-btn bili-auth-prepare-btn" type="button" @click="handleRefreshGeetest">准备人机验证</button>
               </div>
 
+              <!-- 验证码输入 + 获取验证码 -->
               <div class="bili-auth-code-row">
-                <input
-                    :value="biliSmsForm.code"
-                    placeholder="请输入验证码"
-                    @input="onUpdateBiliSmsField('code', ($event.target as HTMLInputElement).value.trim())"
-                />
+                <div class="bili-sms-code-field">
+                  <svg class="bili-sms-code-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                  <input
+                      class="bili-sms-code-input"
+                      :value="biliSmsForm.code"
+                      placeholder="请输入短信验证码"
+                      inputmode="numeric"
+                      @input="onUpdateBiliSmsField('code', ($event.target as HTMLInputElement).value.trim())"
+                  />
+                </div>
                 <button
                     class="bili-auth-link-btn"
+                    :class="{ 'is-cooldown': (biliSmsForm.cooldownSeconds ?? 0) > 0 }"
                     type="button"
-                    :disabled="biliSmsForm.sending || (biliSmsForm.cooldownSeconds ?? 0) > 0 || !biliSmsForm.validate || !biliSmsForm.phone.trim()"
+                    :disabled="biliSmsForm.sending || (biliSmsForm.cooldownSeconds ?? 0) > 0 || !biliSmsForm.phone.trim()"
                     @click="onSendBiliSmsCode"
                 >
                   {{
@@ -338,24 +442,39 @@ defineExpose({
                 </button>
               </div>
 
+              <!-- 主登录按钮 -->
               <button
                   class="primary-btn bili-auth-submit"
                   type="button"
                   :disabled="biliSmsForm.submitting || !biliSmsForm.captchaKey || !biliSmsForm.code"
                   @click="onLoginBiliWithSms"
               >
-                {{ biliSmsForm.submitting ? "登录中..." : "登录" }}
+                <span v-if="biliSmsForm.submitting" class="bili-auth-submit-spinner" aria-hidden="true"></span>
+                <span>{{ biliSmsForm.submitting ? "登录中..." : "登录" }}</span>
               </button>
 
-              <p
-                class="bili-auth-panel-tip"
-                :class="{
-                  success: biliSmsForm.message.includes('成功') || biliSmsForm.message.includes('已获取') || biliSmsForm.message.includes('已发送'),
-                  error: biliSmsForm.message.includes('失败') || biliSmsForm.message.startsWith('Error:') || biliSmsForm.message.startsWith('请输入') || biliSmsForm.message.startsWith('请先')
-                }"
+              <!-- 底部状态胶囊条 -->
+              <div
+                class="bili-auth-status-banner"
+                :class="`tone-${smsStatusBanner.tone}`"
+                role="status"
               >
-                {{ biliSmsForm.message || "短信登录前必须先完成 B 站极验，验证码发送成功后再提交登录。" }}
-              </p>
+                <svg v-if="smsStatusBanner.tone === 'success'" class="bili-auth-status-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="m8.5 12.2 2.4 2.4 4.8-5.1" />
+                </svg>
+                <svg v-else-if="smsStatusBanner.tone === 'error'" class="bili-auth-status-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <line x1="12" y1="8" x2="12" y2="12.5" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <svg v-else class="bili-auth-status-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <line x1="12" y1="11" x2="12" y2="16" />
+                  <line x1="12" y1="8" x2="12.01" y2="8" />
+                </svg>
+                <span>{{ smsStatusBanner.text }}</span>
+              </div>
             </div>
           </section>
         </div>
