@@ -2,7 +2,7 @@ import type { CSSProperties } from "vue";
 import chromeBrowserLogo from "../../../assets/browser/chrome.ico";
 import edgeBrowserLogo from "../../../assets/browser/edge.ico";
 import firefoxBrowserLogo from "../../../assets/browser/Firefox.ico";
-import cloudflareRouteLogo from "../../../assets/route/Cloudflare .ico";
+import cloudflareRouteLogo from "../../../assets/route/cloudflare.ico";
 import githubRouteLogo from "../../../assets/route/github.ico";
 import type {
   BiliParseMode,

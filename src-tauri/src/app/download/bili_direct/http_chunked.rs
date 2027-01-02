@@ -245,3 +245,51 @@ pub(super) async fn download_bilibili_direct_stage_auto(
     )
     .await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::header::COOKIE;
+
+    #[test]
+    fn resolve_bili_chunk_referer_and_headers_omit_cookie() {
+        let mut task = DownloadTask::default();
+        task.url = "https://www.bilibili.com/video/BV1xx411c7mD".to_string();
+        assert_eq!(
+            resolve_bili_chunk_referer(&task),
+            "https://www.bilibili.com/video/BV1xx411c7mD"
+        );
+
+        task.url = "https://m.bilibili.com/video/BV1xx411c7mD".to_string();
+        assert_eq!(
+            resolve_bili_chunk_referer(&task),
+            "https://m.bilibili.com/video/BV1xx411c7mD"
+        );
+
+        task.url = "https://b23.tv/abc123".to_string();
+        assert_eq!(resolve_bili_chunk_referer(&task), "https://www.bilibili.com/");
+
+        let headers = build_bili_chunk_headers("https://www.bilibili.com/video/BV1xx411c7mD");
+        assert_eq!(
+            headers.get(REFERER).and_then(|v| v.to_str().ok()),
+            Some("https://www.bilibili.com/video/BV1xx411c7mD")
+        );
+        assert!(headers.get(USER_AGENT).is_some());
+        assert!(headers.get(COOKIE).is_none());
+    }
+
+    #[test]
+    fn build_initial_chunk_ranges_handles_zero_small_and_large_payloads() {
+        assert!(build_initial_chunk_ranges(0, 4).is_empty());
+
+        let small = build_initial_chunk_ranges(1000, 4);
+        assert_eq!(small.len(), 4);
+        assert_eq!(small.first().unwrap().start, 0);
+        assert_eq!(small.last().unwrap().end, 999);
+
+        let large_total = BILI_DIRECT_DYNAMIC_CHUNK_SIZE * 5 + 123;
+        let large = build_initial_chunk_ranges(large_total, 4);
+        assert_eq!(large.len(), 6);
+        assert_eq!(large.last().unwrap().end, large_total - 1);
+    }
+}

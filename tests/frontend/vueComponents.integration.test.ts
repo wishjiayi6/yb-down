@@ -302,3 +302,36 @@ test("Vue SFC integration: ProgressDeleteAndCleanupDialogs renders active dialog
   assert.ok(html.includes("已删 2 / 共 4 个视频"));
   assert.ok(html.includes("width:50%"));
 });
+
+test("Vue SFC integration: EmptyState renders 3-element minimal empty state", async () => {
+  const Comp = compileSfcComponent("src/shared/components/EmptyState.vue");
+
+  const dlHtml = await renderToString(
+    Vue.createSSRApp({
+      render: () => Vue.h(Comp, {
+        tone: "blue",
+        icon: "download",
+        title: "暂无下载任务",
+        description: "开始下载任务后，实时进度与网速将在此展示"
+      })
+    })
+  );
+  assert.ok(dlHtml.includes("minimal-empty-root"));
+  assert.ok(dlHtml.includes("tone-blue"));
+  assert.ok(dlHtml.includes("暂无下载任务"));
+  assert.ok(!dlHtml.includes("minimal-empty-inline-link"));
+
+  const filterHtml = await renderToString(
+    Vue.createSSRApp({
+      render: () => Vue.h(Comp, {
+        tone: "blue",
+        icon: "history",
+        title: "未找到匹配的历史记录",
+        description: "当前筛选条件下暂无记录，",
+        inlineActionLabel: "重置筛选"
+      })
+    })
+  );
+  assert.ok(filterHtml.includes("未找到匹配的历史记录"));
+  assert.ok(filterHtml.includes("重置筛选"));
+});

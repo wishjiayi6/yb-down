@@ -49,6 +49,15 @@ const TOAST_WIDTH = 412;
 const TOAST_HEIGHT = 204;
 const TOAST_MARGIN = 6;
 
+let lastToastPayloadId = 0;
+let creatingToastWindowPromise: Promise<WebviewWindow> | null = null;
+
+function nextToastPayloadId(): number {
+  const now = Date.now();
+  lastToastPayloadId = now > lastToastPayloadId ? now : lastToastPayloadId + 1;
+  return lastToastPayloadId;
+}
+
 function resolveCurrentThemeMode(): "light" | "dark" {
   try {
     const scheme = getComputedStyle(document.documentElement).colorScheme;
@@ -137,7 +146,7 @@ export async function showCompletionToastWindow(
 ) {
   const payload: CompletionToastPayload = {
     ...input,
-    id: Date.now(),
+    id: nextToastPayloadId(),
     themeMode: resolveCurrentThemeMode(),
     themeTokens: captureCurrentThemeTokens()
   };
@@ -148,28 +157,47 @@ export async function showCompletionToastWindow(
     // 忽略本地存储写入异常
   }
 
-  const existing = await WebviewWindow.getByLabel(COMPLETION_TOAST_WINDOW_LABEL);
-  if (existing) {
-    await emitTo(COMPLETION_TOAST_WINDOW_LABEL, COMPLETION_TOAST_UPDATE_EVENT, payload);
-    return existing;
+  if (creatingToastWindowPromise) {
+    try {
+      const created = await creatingToastWindowPromise;
+      await emitTo(COMPLETION_TOAST_WINDOW_LABEL, COMPLETION_TOAST_UPDATE_EVENT, payload);
+      return created;
+    } catch {
+      // 上一次创建失败时继续尝试新建
+    }
   }
 
-  const pos = await resolveToastPosition();
-  const webview = new WebviewWindow(COMPLETION_TOAST_WINDOW_LABEL, {
-    url: "/completion-toast.html",
-    title: payload.heading,
-    x: pos.x,
-    y: pos.y,
-    width: TOAST_WIDTH,
-    height: TOAST_HEIGHT,
-    resizable: false,
-    decorations: false,
-    transparent: true,
-    shadow: false,
-    focus: false,
-    skipTaskbar: true,
-    alwaysOnTop: true
-  });
+  const creation = (async () => {
+    const existing = await WebviewWindow.getByLabel(COMPLETION_TOAST_WINDOW_LABEL);
+    if (existing) {
+      await emitTo(COMPLETION_TOAST_WINDOW_LABEL, COMPLETION_TOAST_UPDATE_EVENT, payload);
+      return existing;
+    }
 
-  return webview;
+    const pos = await resolveToastPosition();
+    return new WebviewWindow(COMPLETION_TOAST_WINDOW_LABEL, {
+      url: "/completion-toast.html",
+      title: payload.heading,
+      x: pos.x,
+      y: pos.y,
+      width: TOAST_WIDTH,
+      height: TOAST_HEIGHT,
+      resizable: false,
+      decorations: false,
+      transparent: true,
+      shadow: false,
+      focus: false,
+      skipTaskbar: true,
+      alwaysOnTop: true
+    });
+  })();
+
+  creatingToastWindowPromise = creation;
+  try {
+    return await creation;
+  } finally {
+    if (creatingToastWindowPromise === creation) {
+      creatingToastWindowPromise = null;
+    }
+  }
 }

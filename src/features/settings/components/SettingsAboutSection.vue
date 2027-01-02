@@ -361,52 +361,66 @@ async function handleOpenExternalUpdateFallback() {
 </script>
 
 <template>
-  <p class="section-label settings-tool-subsection">关于软件</p>
+  <!-- 分组 5：关于软件 -->
+  <section id="settings-group-about" class="stg-group">
+    <h2 class="stg-group-title">
+      <span class="stg-group-bar" aria-hidden="true"></span>
+      <span>关于软件</span>
+    </h2>
 
-  <div class="settings-download-row settings-download-row-wide settings-naming-module-row">
-    <div class="settings-download-meta">
-      <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-        <img :src="projectLogo" alt="优哔Down logo" class="settings-download-icon-image" />
-      </span>
-      <div class="settings-download-copy">
-        <div class="settings-defaults-head">
-          <div class="settings-defaults-title">
-            <span class="settings-about-title-with-ver">
-              <span>优哔Down</span>
-              <span class="settings-tool-version">v{{ appVersion }}</span>
-            </span>
-            <span class="settings-inline-head-description">
-              免费高性能多线程B站和Youtube视频下载器
-            </span>
+    <div class="stg-card stg-about-card">
+      <div class="stg-row stg-about-row">
+        <div class="stg-row-left">
+          <span class="stg-about-logo-box" aria-hidden="true">
+            <img :src="projectLogo" alt="优哔Down logo" class="stg-about-logo-img" />
+          </span>
+          <div class="stg-row-copy">
+            <div class="stg-title-line">
+              <span class="stg-row-title is-brand">优哔Down</span>
+              <span class="stg-ver-pill is-brand">v{{ appVersion }}</span>
+            </div>
+            <span class="stg-row-desc">免费高性能多线程 B 站与 YouTube 视频下载器</span>
           </div>
+        </div>
+        <div class="stg-row-right">
+          <button
+            class="stg-btn-secondary"
+            type="button"
+            @click="disclaimerDialogOpen = true"
+          >
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 2.5 14.5 4.8v4.5c0 3.5-2.3 6.2-5.5 7.2-3.2-1-5.5-3.7-5.5-7.2V4.8L9 2.5Z" />
+              <path d="M9 6.6v3.2" />
+              <circle cx="9" cy="12" r="0.7" fill="currentColor" stroke="none" />
+            </svg>
+            <span>免责声明</span>
+          </button>
+          <button
+            :class="['stg-btn-secondary', { 'has-update': hasAppUpdate }]"
+            type="button"
+            :disabled="checkingUpdate || updatingApp"
+            @click="handleCheckAppUpdate"
+          >
+            <svg
+              :class="{ spinning: checkingUpdate }"
+              viewBox="0 0 18 18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M14.6 9a5.6 5.6 0 1 1-1.6-4" />
+              <path d="M14.6 3.5v3.2h-3.2" />
+            </svg>
+            <span>{{ checkingUpdate ? "检查中..." : "检查更新" }}</span>
+            <span v-if="hasAppUpdate" class="stg-update-dot-badge">NEW</span>
+          </button>
         </div>
       </div>
     </div>
-    <div class="settings-download-controls">
-      <div class="settings-defaults-card settings-naming-module-card">
-        <div class="dialog-group settings-tool-card settings-naming-module settings-about-actions-card">
-          <div class="inline-actions" style="justify-content: flex-end; flex-wrap: nowrap; width: 100%;">
-            <button
-              class="ghost-btn"
-              type="button"
-              @click="disclaimerDialogOpen = true"
-            >
-              免责声明
-            </button>
-            <button
-              class="ghost-btn tool-update-check-btn"
-              type="button"
-              :disabled="checkingUpdate || updatingApp"
-              @click="handleCheckAppUpdate"
-            >
-              {{ checkingUpdate ? "检查中..." : "检查更新" }}
-              <span v-if="hasAppUpdate" class="tool-update-new-badge">更新</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+  </section>
 
   <Teleport to="body">
     <div

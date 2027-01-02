@@ -80,6 +80,7 @@ const {
   onDeleteHistoryTaskRecord,
   onDeleteTaskFilesAndRecord,
   onDeleteTaskRecord,
+  onNavigateToSearch,
   onOpenCompletedVideo,
   onOpenOutputDir,
   onParseTaskContextMenu,
@@ -91,6 +92,7 @@ const {
   onUpdateDownloadMaxConcurrency,
   onUpdateDownloadSpeedLimit,
   onUpdatePreviewWindowMode,
+  outputDir,
   parseTasks,
   previewWindowMode,
   progressSection,
@@ -118,6 +120,7 @@ const {
   "onDeleteHistoryTaskRecord",
   "onDeleteTaskFilesAndRecord",
   "onDeleteTaskRecord",
+  "onNavigateToSearch",
   "onOpenCompletedVideo",
   "onOpenOutputDir",
   "onParseTaskContextMenu",
@@ -129,6 +132,7 @@ const {
   "onUpdateDownloadMaxConcurrency",
   "onUpdateDownloadSpeedLimit",
   "onUpdatePreviewWindowMode",
+  "outputDir",
   "parseTasks",
   "previewWindowMode",
   "progressSection",
@@ -1333,6 +1337,8 @@ watch(
           :on-trigger-history-redownload="triggerHistoryRedownload"
           :on-open-output-dir="onOpenOutputDir"
           :on-delete-history-page-record="deleteHistoryPageRecord"
+          :on-reset-history-filters="resetHistoryFilters"
+          :on-navigate-to-search="onNavigateToSearch"
       />
       <ProgressParseTaskList
           v-else-if="progressSection === 'parsing'"
@@ -1342,10 +1348,12 @@ watch(
           :parse-progress-percent="parseProgressPercent"
           :on-parse-task-context-menu="onParseTaskContextMenu"
           :on-request-cancel-task="requestCancelTask"
+          :on-navigate-to-search="onNavigateToSearch"
       />
       <ProgressTaskList
           v-else
           :progress-section="progressSection"
+          :output-dir="outputDir"
           :visible-tasks="visibleTasks"
           :all-tasks="allCollectionPeerTasks"
           :rendered-visible-tasks="renderedVisibleTasks"
@@ -1380,6 +1388,7 @@ watch(
           :on-delete-task-files-and-record="onDeleteTaskFilesAndRecord"
           :on-delete-history-task-files-and-record="onDeleteHistoryTaskFilesAndRecord"
           :on-load-more-visible-tasks="loadMoreVisibleTasks"
+          :on-navigate-to-search="onNavigateToSearch"
       />
     </div>
 
@@ -1425,7 +1434,7 @@ watch(
                 @update:model-value="historyCleanupStrategy = String($event)"
             />
           </label>
-          <button type="button" class="ghost-btn completed-delete-btn" @click="openHistoryCleanupDialog">执行清理</button>
+          <button type="button" class="ghost-btn completed-delete-btn" :disabled="historyPageTotal === 0" @click="openHistoryCleanupDialog">执行清理</button>
         </div>
       </template>
       <template v-else>

@@ -20,6 +20,25 @@ export default defineConfig({
         main: resolve(__dirname, "index.html"),
         downloadDialog: resolve(__dirname, "download-dialog.html"),
         completionToast: resolve(__dirname, "completion-toast.html")
+      },
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/zrender/")) {
+            return "vendor-zrender";
+          }
+          if (id.includes("node_modules/echarts/")) {
+            return "vendor-echarts";
+          }
+          if (id.includes("node_modules/vue/") || id.includes("node_modules/@vue/")) {
+            return "vendor-vue";
+          }
+          if (id.includes("node_modules/@tauri-apps/")) {
+            return "vendor-tauri";
+          }
+          if (id.includes("node_modules/qrcode/")) {
+            return "vendor-qrcode";
+          }
+        }
       }
     }
   }

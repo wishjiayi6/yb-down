@@ -49,7 +49,7 @@ import bilibiliLogo from "../../../assets/bilibili-logo.svg";
 import edgeBrowserLogo from "../../../assets/browser/edge.ico";
 import firefoxBrowserLogo from "../../../assets/browser/Firefox.ico";
 import bilibiliAnalysisLogo from "../../../assets/settings/general/bilibili_analysis.png";
-import cloudflareRouteLogo from "../../../assets/route/Cloudflare .ico";
+import cloudflareRouteLogo from "../../../assets/route/cloudflare.ico";
 import githubRouteLogo from "../../../assets/route/github.ico";
 import oneClickDownloadLogo from "../../../assets/settings/general/one_click_download.png";
 import outputDirectoryLogo from "../../../assets/settings/general/output directory.png";
@@ -626,320 +626,414 @@ function youtubeNamingSegmentSavedModeCount(key: typeof namingSegmentOptions[num
 async function openNamingDialog(platform: "B站" | "YouTube", key: typeof namingSegmentOptions[number]["key"]) {
   await namingDialogRef.value?.openNamingDialog(platform, key);
 }
+
+const settingsScrollRef = ref<HTMLElement | null>(null);
+const activeSettingsNav = ref<"general" | "network" | "tools" | "naming" | "about">("general");
+const settingsNavSections = [
+  { id: "general", label: "通用设置" },
+  { id: "network", label: "网络设置" },
+  { id: "tools", label: "工具设置" },
+  { id: "naming", label: "命名设置" },
+  { id: "about", label: "关于软件" }
+] as const;
+
+let scrollSpyLockUntil = 0;
+let attachedScrollContainer: HTMLElement | null = null;
+
+function getSettingsScrollContainer(): HTMLElement | null {
+  return (settingsScrollRef.value?.closest(".content-shell") as HTMLElement | null) ?? null;
+}
+
+function updateActiveSettingsNavOnScroll() {
+  if (Date.now() < scrollSpyLockUntil) return;
+  const container = attachedScrollContainer ?? getSettingsScrollContainer();
+  if (!container) return;
+  if (container.scrollTop < 24) {
+    activeSettingsNav.value = "general";
+    return;
+  }
+  const atBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 16;
+  if (atBottom) {
+    activeSettingsNav.value = "about";
+    return;
+  }
+  const containerTop = container.getBoundingClientRect().top;
+  const stickyNav = settingsScrollRef.value?.querySelector(".stg-sticky-nav-wrap") as HTMLElement | null;
+  const offsetLine = containerTop + (stickyNav ? stickyNav.getBoundingClientRect().height + 28 : 84);
+  let matched: (typeof settingsNavSections)[number]["id"] = "general";
+  for (const item of settingsNavSections) {
+    const el = document.getElementById(`settings-group-${item.id}`);
+    if (!el) continue;
+    if (el.getBoundingClientRect().top <= offsetLine) {
+      matched = item.id;
+    }
+  }
+  activeSettingsNav.value = matched;
+}
+
+function scrollToSettingsGroup(id: (typeof settingsNavSections)[number]["id"]) {
+  activeSettingsNav.value = id;
+  scrollSpyLockUntil = Date.now() + 560;
+  const target = document.getElementById(`settings-group-${id}`);
+  const container = getSettingsScrollContainer();
+  if (!target || !container) return;
+  const stickyNav = settingsScrollRef.value?.querySelector(".stg-sticky-nav-wrap") as HTMLElement | null;
+  const navHeight = stickyNav ? stickyNav.getBoundingClientRect().height + 10 : 60;
+  const containerTop = container.getBoundingClientRect().top;
+  const targetTop = target.getBoundingClientRect().top;
+  const nextScrollTop = Math.max(0, container.scrollTop + (targetTop - containerTop) - navHeight - 12);
+  container.scrollTo({ top: nextScrollTop, behavior: "smooth" });
+}
+
+onMounted(() => {
+  attachedScrollContainer = getSettingsScrollContainer();
+  attachedScrollContainer?.addEventListener("scroll", updateActiveSettingsNavOnScroll, { passive: true });
+  updateActiveSettingsNavOnScroll();
+});
+
+onBeforeUnmount(() => {
+  attachedScrollContainer?.removeEventListener("scroll", updateActiveSettingsNavOnScroll);
+  attachedScrollContainer = null;
+});
 </script>
 
 <template>
   <section class="page-grid settings-page">
-    <div class="settings-content">
+    <div ref="settingsScrollRef" class="settings-content stg-scroll-container">
       <template v-if="props.pageMode === 'settings'">
-        <div class="settings-download-list">
-          <p class="section-label">通用设置</p>
+        <!-- 吸顶悬浮磨砂胶囊导航岛 -->
+        <div class="stg-sticky-nav-wrap">
+          <nav class="stg-sticky-nav" aria-label="设置分组导航">
+            <button
+              v-for="item in settingsNavSections"
+              :key="item.id"
+              type="button"
+              :class="['stg-nav-pill', { active: activeSettingsNav === item.id }]"
+              @click="scrollToSettingsGroup(item.id)"
+            >
+              {{ item.label }}
+            </button>
+          </nav>
+        </div>
 
-          <div class="settings-download-row settings-theme-row">
-            <div class="settings-download-meta">
-              <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-                <img :src="themeSettingsLogo" alt="" class="settings-download-icon-image" />
-              </span>
-              <div class="settings-download-copy">
-                <div class="settings-theme-head">
-                  <span class="settings-path-label">主题设置</span>
-                  <span class="settings-theme-head-description">
-                    切换自己喜欢主题、总共40种主题、可以自定义背景图片
+        <div class="stg-groups-stack">
+          <!-- 分组 1：通用设置 -->
+          <section id="settings-group-general" class="stg-group">
+            <h2 class="stg-group-title">
+              <span class="stg-group-bar" aria-hidden="true"></span>
+              <span>通用设置</span>
+            </h2>
+
+            <div class="stg-card">
+              <!-- 主题设置 -->
+              <div class="stg-row">
+                <div class="stg-row-left">
+                  <span class="stg-icon-box tone-violet" aria-hidden="true">
+                    <img :src="themeSettingsLogo" alt="" class="stg-icon-img" />
                   </span>
-                </div>
-              </div>
-            </div>
-            <div class="settings-download-controls">
-              <div class="settings-defaults-card settings-theme-card">
-                <div class="settings-segment-list settings-theme-segment-list">
-                  <div class="settings-segment-row settings-theme-actions-row">
-                    <CenteredSelect
-                        class="settings-centered-select settings-defaults-select settings-theme-select"
-                        :model-value="themeBackground === 'current' ? 'system' : themeBackground"
-                        :options="themeBackgroundOptions"
-                        @update:model-value="handleThemeBackgroundChange($event as ThemeBackgroundMode)"
-                    />
-                    <button class="ghost-btn settings-theme-image-trigger" type="button" @click="openThemeImageDialog">
-                      自定义背景图片
-                    </button>
-                  </div>
-                  <div v-if="hasCustomThemeBackground()" class="settings-segment-row settings-theme-image-row">
-                    <span class="settings-theme-image-summary active">
-                      {{ currentThemeBackgroundImageSummary() }}
+                  <div class="stg-row-copy">
+                    <span class="stg-row-title">主题设置</span>
+                    <span class="stg-row-desc">
+                      切换喜爱的界面主题，内置 40 套配色并支持自定义背景图片
+                    </span>
+                    <span v-if="hasCustomThemeBackground()" class="stg-sub-badge">
+                      已选背景：{{ currentThemeBackgroundImageSummary() }}
                     </span>
                   </div>
                 </div>
+                <div class="stg-row-right">
+                  <CenteredSelect
+                    class="settings-centered-select settings-defaults-select stg-select"
+                    :model-value="themeBackground === 'current' ? 'system' : themeBackground"
+                    :options="themeBackgroundOptions"
+                    @update:model-value="handleThemeBackgroundChange($event as ThemeBackgroundMode)"
+                  />
+                  <button class="stg-btn-secondary" type="button" @click="openThemeImageDialog">
+                    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2.5" y="3.5" width="13" height="11" rx="2.2" />
+                      <circle cx="6.5" cy="7.2" r="1.2" />
+                      <path d="m15.5 11.8-3.4-3.3a1 1 0 0 0-1.4 0L5.5 14" />
+                    </svg>
+                    <span>自定义背景图片</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
 
-          <div class="settings-download-row">
-            <div class="settings-download-meta">
-              <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-                <img :src="oneClickDownloadLogo" alt="" class="settings-download-icon-image" />
-              </span>
-              <div class="settings-download-copy">
-                <div class="settings-defaults-head">
-                  <div class="settings-defaults-title">
-                    <span>一键下载</span>
-                    <span class="settings-inline-head-description">
-                      开启一键下载、下载视频无需每次选好下载选项才能下载
+              <!-- 一键下载 -->
+              <div class="stg-row">
+                <div class="stg-row-left">
+                  <span class="stg-icon-box tone-blue" aria-hidden="true">
+                    <img :src="oneClickDownloadLogo" alt="" class="stg-icon-img" />
+                  </span>
+                  <div class="stg-row-copy">
+                    <span class="stg-row-title">一键下载</span>
+                    <span class="stg-row-desc">
+                      开启后下载视频无需每次手动选择参数，点击名称可编辑预设
                     </span>
                   </div>
                 </div>
-              </div>
-            </div>
-            <div class="settings-download-controls">
-              <div class="settings-defaults-card">
-                <div class="settings-segment-list">
-                  <div class="settings-segment-row">
-                    <div class="settings-preset-picker" role="group" aria-label="一键下载">
-                      <label
-                          class="settings-preset-option"
-                          :class="{ active: props.defaultParameterPresetEnabled }"
-                      >
+                <div class="stg-row-right">
+                  <div class="stg-toggle-chips" role="group" aria-label="一键下载">
+                    <div :class="['stg-toggle-chip', { active: props.defaultParameterPresetEnabled }]">
+                      <label class="stg-chip-check-wrap" title="开关 B 站一键下载">
                         <input
-                            class="settings-preset-check"
-                            type="checkbox"
-                            :checked="props.defaultParameterPresetEnabled"
-                            @change="onDefaultParameterPresetChange"
+                          class="stg-sr-checkbox"
+                          type="checkbox"
+                          :checked="props.defaultParameterPresetEnabled"
+                          @change="onDefaultParameterPresetChange"
                         />
-                        <span
-                            class="settings-preset-copy"
-                            title="点击配置 B站一键下载 参数"
-                            @click.prevent="onDefaultParameterPresetLabelClick"
-                        >
-                          <strong>B站一键下载</strong>
+                        <span class="stg-chip-indicator" aria-hidden="true">
+                          <svg v-if="props.defaultParameterPresetEnabled" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m2.4 6.2 2.4 2.4 4.8-4.8" />
+                          </svg>
                         </span>
                       </label>
-                      <label
-                          class="settings-preset-option"
-                          :class="{ active: props.isolatedParameterPresetEnabled }"
-                      >
-                        <input
-                            class="settings-preset-check"
-                            type="checkbox"
-                            :checked="props.isolatedParameterPresetEnabled"
-                            @change="onIsolatedParameterPresetChange"
-                        />
-                        <span
-                            class="settings-preset-copy"
-                            title="点击配置 YouTube一键下载 参数"
-                            @click.prevent="onIsolatedParameterPresetLabelClick"
-                        >
-                          <strong>YouTube一键下载</strong>
-                        </span>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="settings-download-row">
-            <div class="settings-download-meta">
-              <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-                <img :src="bilibiliAnalysisLogo" alt="" class="settings-download-icon-image" />
-              </span>
-              <div class="settings-download-copy">
-                <div class="settings-defaults-head">
-                  <div class="settings-defaults-title">
-                    <span>B站解析</span>
-                    <span class="settings-inline-head-description">
-                      支持两种解析和下载方式、有双重保障、提高下载成功率
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="settings-download-controls">
-              <div class="settings-defaults-card">
-                <div class="settings-segment-list">
-                  <div class="settings-segment-row">
-                    <div class="settings-segmented" role="tablist" aria-label="B站解析">
                       <button
-                          v-for="option in biliParseModeOptions"
-                          :key="option.value"
-                          class="settings-segmented-option"
-                          :class="{ active: biliParseMode === option.value }"
-                          type="button"
-                          role="tab"
-                          :aria-selected="biliParseMode === option.value"
-                          @click="onUpdateBiliParseMode(option.value)"
+                        type="button"
+                        class="stg-chip-label-btn"
+                        title="点击配置 B 站一键下载参数"
+                        @click="onDefaultParameterPresetLabelClick"
                       >
-                        {{ option.label }}
+                        B 站一键下载
+                      </button>
+                      <button
+                        type="button"
+                        class="stg-chip-preset-btn"
+                        title="编辑 B 站一键下载预设"
+                        aria-label="编辑 B 站一键下载预设"
+                        @click="onDefaultParameterPresetLabelClick"
+                      >
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <circle cx="8" cy="8" r="2.2" />
+                          <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    <div :class="['stg-toggle-chip', { active: props.isolatedParameterPresetEnabled }]">
+                      <label class="stg-chip-check-wrap" title="开关 YouTube 一键下载">
+                        <input
+                          class="stg-sr-checkbox"
+                          type="checkbox"
+                          :checked="props.isolatedParameterPresetEnabled"
+                          @change="onIsolatedParameterPresetChange"
+                        />
+                        <span class="stg-chip-indicator" aria-hidden="true">
+                          <svg v-if="props.isolatedParameterPresetEnabled" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m2.4 6.2 2.4 2.4 4.8-4.8" />
+                          </svg>
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        class="stg-chip-label-btn"
+                        title="点击配置 YouTube 一键下载参数"
+                        @click="onIsolatedParameterPresetLabelClick"
+                      >
+                        YouTube 一键下载
+                      </button>
+                      <button
+                        type="button"
+                        class="stg-chip-preset-btn"
+                        title="编辑 YouTube 一键下载预设"
+                        aria-label="编辑 YouTube 一键下载预设"
+                        @click="onIsolatedParameterPresetLabelClick"
+                      >
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <circle cx="8" cy="8" r="2.2" />
+                          <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" />
+                        </svg>
                       </button>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
 
-          <div class="settings-download-row settings-download-row-wide">
-            <div class="settings-download-meta">
-              <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-                <img :src="outputDirectoryLogo" alt="" class="settings-download-icon-image" />
-              </span>
-              <div class="settings-download-copy">
-                <span class="settings-path-label">输出目录</span>
+              <!-- B 站解析 -->
+              <div class="stg-row">
+                <div class="stg-row-left">
+                  <span class="stg-icon-box tone-bili" aria-hidden="true">
+                    <img :src="bilibiliAnalysisLogo" alt="" class="stg-icon-img" />
+                  </span>
+                  <div class="stg-row-copy">
+                    <span class="stg-row-title">B 站解析</span>
+                    <span class="stg-row-desc">
+                      支持两种解析和下载方式，双重保障提升下载成功率
+                    </span>
+                  </div>
+                </div>
+                <div class="stg-row-right">
+                  <div class="stg-segmented" role="tablist" aria-label="B 站解析">
+                    <button
+                      v-for="option in biliParseModeOptions"
+                      :key="option.value"
+                      :class="['stg-seg-item', { active: biliParseMode === option.value }]"
+                      type="button"
+                      role="tab"
+                      :aria-selected="biliParseMode === option.value"
+                      @click="onUpdateBiliParseMode(option.value)"
+                    >
+                      {{ option.label }}
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="settings-download-controls">
-              <div class="settings-path-actions">
-                <div class="settings-path-control">
-                  <input
+
+              <!-- 输出目录 -->
+              <div class="stg-row">
+                <div class="stg-row-left">
+                  <span class="stg-icon-box tone-amber" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" class="stg-icon-svg" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3.5 6.8A2.2 2.2 0 0 1 5.7 4.6h4.1l1.9 2.2h6.6a2.2 2.2 0 0 1 2.2 2.2v8.2a2.2 2.2 0 0 1-2.2 2.2H5.7a2.2 2.2 0 0 1-2.2-2.2V6.8Z" />
+                    </svg>
+                  </span>
+                  <div class="stg-row-copy">
+                    <span class="stg-row-title">输出目录</span>
+                    <span class="stg-row-desc">下载完成的视频与音频默认保存位置</span>
+                  </div>
+                </div>
+                <div class="stg-row-right stg-path-right">
+                  <div class="stg-path-bar" :title="displayedOutputDir">
+                    <input
                       :value="displayedOutputDir"
-                      class="settings-path-input"
+                      class="stg-path-input"
                       readonly
                       spellcheck="false"
-                      title="输出目录仅支持通过“更改目录”按钮修改"
-                  />
-                  <button
-                      class="settings-path-button"
+                    />
+                    <button
+                      class="stg-path-pick-btn"
                       type="button"
-                      title="选择下载目录"
-                      aria-label="选择下载目录"
+                      title="选择输出目录"
+                      aria-label="选择输出目录"
                       @click="onPickOutputDir"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l1.7 2H18.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9z" />
-                      <path d="M8 13h8" />
-                    </svg>
+                    >
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2.8 5.5A1.7 1.7 0 0 1 4.5 3.8h3.4l1.5 1.8h6.1a1.7 1.7 0 0 1 1.7 1.7v7.2a1.7 1.7 0 0 1-1.7 1.7h-11a1.7 1.7 0 0 1-1.7-1.7v-9Z" />
+                      </svg>
+                    </button>
+                  </div>
+                  <button class="stg-btn-secondary" type="button" @click="onUseDefaultOutputDir">
+                    恢复默认目录
                   </button>
                 </div>
-                <button class="ghost-btn settings-default-dir-btn" type="button" @click="onUseDefaultOutputDir">
-                  使用系统默认目录
-                </button>
               </div>
             </div>
-          </div>
+          </section>
 
-          <p class="section-label">网络设置</p>
+          <!-- 分组 2：网络设置 -->
+          <section id="settings-group-network" class="stg-group">
+            <h2 class="stg-group-title">
+              <span class="stg-group-bar" aria-hidden="true"></span>
+              <span>网络设置</span>
+            </h2>
 
-          <div class="settings-download-row settings-download-row-wide">
-            <div class="settings-download-meta">
-              <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-                <img :src="proxySettingsLogo" alt="" class="settings-download-icon-image" />
-              </span>
-              <div class="settings-download-copy">
-                <div class="settings-theme-head">
-                  <span class="settings-path-label">代理设置</span>
-                  <span class="settings-theme-head-description">YouTube下载需要设置下代理</span>
+            <div class="stg-card">
+              <!-- 代理设置 -->
+              <div class="stg-row">
+                <div class="stg-row-left">
+                  <span class="stg-icon-box tone-cyan" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" class="stg-icon-svg" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="5.5" cy="12" r="2.3" />
+                      <circle cx="18.5" cy="7" r="2.3" />
+                      <circle cx="18.5" cy="17" r="2.3" />
+                      <path d="M7.8 11.2 16.2 7.8M7.8 12.8l8.4 3.4" />
+                    </svg>
+                  </span>
+                  <div class="stg-row-copy">
+                    <span class="stg-row-title">代理设置</span>
+                    <span class="stg-row-desc">访问或下载 YouTube 视频时建议配置网络代理</span>
+                  </div>
                 </div>
-              </div>
-            </div>
-            <div class="settings-download-controls">
-              <div class="settings-defaults-card">
-                <div class="settings-proxy-mode-group" role="radiogroup" aria-label="代理选项">
-                  <button
-                      class="settings-proxy-mode-option"
-                      :class="{ active: proxyMode === 'none' }"
+                <div class="stg-row-right">
+                  <div class="stg-segmented" role="radiogroup" aria-label="代理选项">
+                    <button
+                      :class="['stg-seg-item', { active: proxyMode === 'none' }]"
                       type="button"
                       role="radio"
                       :aria-checked="proxyMode === 'none'"
                       @click="handleProxyModeSelect('none')"
-                  >
-                    <span class="settings-proxy-mode-dot"></span>
-                    <span>不设置代理</span>
-                  </button>
-                  <button
-                      class="settings-proxy-mode-option"
-                      :class="{ active: proxyMode === 'system' }"
+                    >
+                      不设置代理
+                    </button>
+                    <button
+                      :class="['stg-seg-item', { active: proxyMode === 'system' }]"
                       type="button"
                       role="radio"
                       :aria-checked="proxyMode === 'system'"
                       @click="handleProxyModeSelect('system')"
-                  >
-                    <span class="settings-proxy-mode-dot"></span>
-                    <span>系统代理</span>
-                  </button>
-                  <button
-                      class="settings-proxy-mode-option"
-                      :class="{ active: proxyMode === 'https' }"
+                    >
+                      系统代理
+                    </button>
+                    <button
+                      :class="['stg-seg-item', { active: proxyMode === 'https' }]"
                       type="button"
                       role="radio"
                       :aria-checked="proxyMode === 'https'"
                       @click="handleProxyModeSelect('https')"
-                  >
-                    <span class="settings-proxy-mode-dot"></span>
-                    <span>Https代理</span>
-                  </button>
-                  <button
-                      class="settings-proxy-mode-option"
-                      :class="{ active: proxyMode === 'socket' }"
+                    >
+                      HTTPS 代理
+                    </button>
+                    <button
+                      :class="['stg-seg-item', { active: proxyMode === 'socket' }]"
                       type="button"
                       role="radio"
                       :aria-checked="proxyMode === 'socket'"
                       @click="handleProxyModeSelect('socket')"
-                  >
-                    <span class="settings-proxy-mode-dot"></span>
-                    <span>socket代理</span>
-                  </button>
+                    >
+                      SOCKS 代理
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
 
-          <div class="settings-download-row settings-download-row-wide">
-            <div class="settings-download-meta">
-              <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="settings-download-icon-svg" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9"></circle>
-                  <path d="M3.6 9h16.8"></path>
-                  <path d="M3.6 15h16.8"></path>
-                  <path d="M12 3a13.5 13.5 0 0 1 0 18"></path>
-                  <path d="M12 3a13.5 13.5 0 0 0 0 18"></path>
-                </svg>
-              </span>
-              <div class="settings-download-copy">
-                <div class="settings-theme-head">
-                  <span class="settings-path-label">CDN设置</span>
-                  <span class="settings-theme-head-description">设置B站CDN，提高下载速度</span>
+              <!-- CDN 设置 -->
+              <div class="stg-row">
+                <div class="stg-row-left">
+                  <span class="stg-icon-box tone-sky" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" class="stg-icon-svg" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M6.8 16.5H6a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 16.1 7.2a3.8 3.8 0 0 1 1.6 7.25" />
+                      <path d="M13 11.2 9.8 15.8h3.1l-.9 4.2 3.4-4.8h-3.1l.7-4Z" />
+                    </svg>
+                  </span>
+                  <div class="stg-row-copy">
+                    <span class="stg-row-title">CDN 设置</span>
+                    <span class="stg-row-desc">切换 B 站下载加速节点，提升拉流与直连速度</span>
+                  </div>
                 </div>
-              </div>
-            </div>
-            <div class="settings-download-controls">
-              <div class="settings-defaults-card">
-                <div class="settings-proxy-mode-group" role="radiogroup" aria-label="B站CDN选项">
-                  <button
-                      class="settings-proxy-mode-option"
-                      :class="{ active: biliCdnMode === 'default' }"
+                <div class="stg-row-right">
+                  <div class="stg-segmented" role="radiogroup" aria-label="B 站 CDN 选项">
+                    <button
+                      :class="['stg-seg-item', { active: biliCdnMode === 'default' }]"
                       type="button"
                       role="radio"
                       :aria-checked="biliCdnMode === 'default'"
                       @click="handleBiliCdnModeSelect('default')"
-                  >
-                    <span class="settings-proxy-mode-dot"></span>
-                    <span>官方默认CDN</span>
-                  </button>
-                  <button
-                      class="settings-proxy-mode-option"
-                      :class="{ active: biliCdnMode === 'commercial' }"
+                    >
+                      官方默认 CDN
+                    </button>
+                    <button
+                      :class="['stg-seg-item', { active: biliCdnMode === 'commercial' }]"
                       type="button"
                       role="radio"
                       :aria-checked="biliCdnMode === 'commercial'"
                       @click="handleBiliCdnModeSelect('commercial')"
-                  >
-                    <span class="settings-proxy-mode-dot"></span>
-                    <span>优质商业 CDN</span>
-                  </button>
-                  <button
-                      class="settings-proxy-mode-option"
-                      :class="{ active: biliCdnMode === 'custom' }"
+                    >
+                      优质商业 CDN
+                    </button>
+                    <button
+                      :class="['stg-seg-item', { active: biliCdnMode === 'custom' }]"
                       type="button"
                       role="radio"
                       :aria-checked="biliCdnMode === 'custom'"
                       @click="handleBiliCdnModeSelect('custom')"
-                  >
-                    <span class="settings-proxy-mode-dot"></span>
-                    <span>自定义 CDN</span>
-                  </button>
+                    >
+                      自定义 CDN
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
           <SettingsToolsAndNamingSection
               :yt-dlp-selected-channel="ytDlpSelectedChannel"

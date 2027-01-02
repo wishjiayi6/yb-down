@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from "../../../shared/components/EmptyState.vue";
 import type { ParseTaskItem } from "../../downloader/types";
 
 defineProps<{
@@ -8,6 +9,7 @@ defineProps<{
   parseProgressPercent: (task: ParseTaskItem) => number;
   onParseTaskContextMenu: (event: MouseEvent, sessionId: string) => void;
   onRequestCancelTask: (task: ParseTaskItem) => void;
+  onNavigateToSearch?: () => void;
 }>();
 </script>
 
@@ -54,14 +56,11 @@ defineProps<{
       </article>
     </div>
   </div>
-  <div v-else class="progress-empty-state progress-empty-card">
-    <div class="progress-empty-halo tone-info">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="11" cy="11" r="7.5" />
-        <path d="m20 20-3.8-3.8" />
-      </svg>
-    </div>
-    <p class="progress-empty-title">当前没有正在解析的任务</p>
-    <p class="progress-empty-desc">在解析页粘贴视频或合集链接后，解析进度将实时显示在这里</p>
-  </div>
+  <EmptyState
+    v-else
+    tone="blue"
+    icon="parse"
+    title="暂无解析任务"
+    description="在解析页粘贴链接后，将在此展示解析进度"
+  />
 </template>

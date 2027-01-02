@@ -383,3 +383,64 @@ pub(super) async fn detect_installed_tool_version(
 
     Ok((installed_version, message_override))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_deno_installed_version_parses_standard_and_rejects_invalid_lines() {
+        assert_eq!(
+            extract_deno_installed_version("deno 2.1.4 (stable, release, x86_64-unknown-linux-gnu)"),
+            Some("2.1.4".to_string())
+        );
+        assert_eq!(
+            extract_deno_installed_version("  deno 1.46.3  "),
+            Some("1.46.3".to_string())
+        );
+        assert_eq!(extract_deno_installed_version("v8 12.9.202"), None);
+        assert_eq!(extract_deno_installed_version("deno   "), None);
+    }
+
+    #[test]
+    fn binary_fingerprint_and_memory_version_cache_invalidate_on_change() {
+        let missing = std::env::temp_dir().join(format!(
+            "yb_down_missing_bin_{}",
+            uuid::Uuid::new_v4()
+        ));
+        assert!(compute_binary_fingerprint(&missing).is_none());
+
+        let tmp = std::env::temp_dir().join(format!(
+            "yb_down_probe_bin_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::write(&tmp, b"v1").expect("write v1");
+        let fp1 = compute_binary_fingerprint(&tmp).expect("fp1");
+        assert!(fp1.contains(":2:"));
+
+        let cache_key = format!("test-tool-{}", uuid::Uuid::new_v4());
+        let (fp_key, val_key) = tool_version_cache_keys(&cache_key);
+        assert!(fp_key.ends_with(&cache_key));
+        assert!(val_key.ends_with(&cache_key));
+
+        store_tool_version_in_memory_cache(&cache_key, &fp1, "2026.01.01");
+        assert_eq!(
+            load_tool_version_from_memory_cache(&cache_key, &fp1).as_deref(),
+            Some("2026.01.01")
+        );
+        assert_eq!(
+            load_tool_version_from_memory_cache(&cache_key, "stale-fp"),
+            None
+        );
+
+        std::fs::write(&tmp, b"v2-longer").expect("write v2");
+        let fp2 = compute_binary_fingerprint(&tmp).expect("fp2");
+        assert_ne!(fp1, fp2);
+        assert_eq!(load_tool_version_from_memory_cache(&cache_key, &fp2), None);
+
+        store_tool_version_in_memory_cache(&cache_key, &fp2, "   ");
+        assert_eq!(load_tool_version_from_memory_cache(&cache_key, &fp2), None);
+
+        let _ = std::fs::remove_file(&tmp);
+    }
+}

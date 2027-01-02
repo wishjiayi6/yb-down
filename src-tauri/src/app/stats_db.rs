@@ -116,7 +116,17 @@ pub(in crate::app) fn ensure_stats_schema(
     let already_initialized = initialized_set
         .lock()
         .map(|guard| guard.contains(&normalized_path))
-        .unwrap_or(false);
+        .unwrap_or(false)
+        && connection
+            .query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'download_stats_events'",
+                [],
+                |_| Ok(()),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .is_some();
     if already_initialized {
         return Ok(());
     }
@@ -1760,6 +1770,40 @@ mod tests {
         assert_eq!(deleted, 2);
         let stats4 = query_download_stats_sync(&tmp, Some("all"), None).expect("query stats4");
         assert_eq!(stats4.summary.finished_count, 0);
+
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn ensure_stats_schema_recreates_tables_after_db_file_deleted_at_same_path() {
+        let tmp = std::env::temp_dir().join(format!(
+            "yb_down_stats_recreate_{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        let t1 = sample_task(
+            "recreate-1",
+            "https://www.bilibili.com/video/BV1xx411c7mD",
+            "finished",
+            10_000,
+            "1080p",
+        );
+        record_download_stat_event_sync(&tmp, &t1).expect("first record");
+        assert_eq!(
+            query_download_stats_sync(&tmp, Some("all"), None)
+                .expect("query before delete")
+                .summary
+                .finished_count,
+            1
+        );
+
+        // Delete DB file and recreate at the exact same path
+        let _ = std::fs::remove_file(&tmp);
+        let _ = std::fs::remove_file(tmp.with_extension("db-wal"));
+        let _ = std::fs::remove_file(tmp.with_extension("db-shm"));
+
+        record_download_stat_event_sync(&tmp, &t1).expect("record after db recreate");
+        let after = query_download_stats_sync(&tmp, Some("all"), None).expect("query after recreate");
+        assert_eq!(after.summary.finished_count, 1);
 
         let _ = std::fs::remove_file(&tmp);
     }

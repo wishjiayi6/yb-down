@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import EmptyState, { type EmptyStateIcon, type EmptyStateTone } from "../../../shared/components/EmptyState.vue";
 import CenteredSelect from "../../download/components/CenteredSelect.vue";
 import {
   clearDailyLogFiles,
@@ -184,25 +185,40 @@ const capacityTone = computed(() => {
   return "normal";
 });
 
-const emptyStateContent = computed(() => {
+function resetLogFilters() {
+  selectedFilter.value = "all";
+  searchQuery.value = "";
+}
+
+const emptyStateContent = computed<{
+  tone: EmptyStateTone;
+  icon: EmptyStateIcon;
+  title: string;
+  desc: string;
+  inlineActionLabel?: string;
+}>(() => {
   if (props.logs.length === 0 && !props.logPrintingEnabled) {
     return {
-      title: "已暂停日志记录",
-      desc: "关闭上方「禁用日志」开关即可恢复实时记录",
-      kind: "paused" as const
+      tone: "amber",
+      icon: "paused",
+      title: "已暂停日志打印",
+      desc: "关闭右上角开关即可恢复记录"
     };
   }
   if (props.logs.length > 0 && filteredLogs.value.length === 0) {
     return {
+      tone: "blue",
+      icon: "logs",
       title: "未找到匹配的日志",
-      desc: "尝试切换日志类型或清空关键词搜索条件",
-      kind: "search" as const
+      desc: "当前筛选条件下暂无匹配日志，",
+      inlineActionLabel: "重置筛选"
     };
   }
   return {
+    tone: "blue",
+    icon: "logs",
     title: "暂无运行日志",
-    desc: "开始解析或下载任务后，系统运行记录将实时显示在这里",
-    kind: "idle" as const
+    desc: "软件执行操作时，运行记录将实时输出在这里"
   };
 });
 
@@ -565,29 +581,15 @@ watch(() => props.logPrintingEnabled, (enabled) => {
         </div>
 
         <div class="logs-viewer-scroll">
-          <!-- 精致空状态 -->
-          <div v-if="filteredLogs.length === 0" class="logs-empty-state">
-            <div :class="['logs-empty-halo', `kind-${emptyStateContent.kind}`]">
-              <svg v-if="emptyStateContent.kind === 'paused'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <line x1="10" y1="9" x2="10" y2="15" />
-                <line x1="14" y1="9" x2="14" y2="15" />
-              </svg>
-              <svg v-else-if="emptyStateContent.kind === 'search'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7.5" />
-                <path d="m20 20-3.8-3.8" />
-                <path d="M8.5 11h5" />
-              </svg>
-              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="8.5" y1="13" x2="15.5" y2="13" />
-                <line x1="8.5" y1="17" x2="13" y2="17" />
-              </svg>
-            </div>
-            <p class="logs-empty-title">{{ emptyStateContent.title }}</p>
-            <p class="logs-empty-desc">{{ emptyStateContent.desc }}</p>
-          </div>
+          <EmptyState
+            v-if="filteredLogs.length === 0"
+            :tone="emptyStateContent.tone"
+            :icon="emptyStateContent.icon"
+            :title="emptyStateContent.title"
+            :description="emptyStateContent.desc"
+            :inline-action-label="emptyStateContent.inlineActionLabel"
+            @inline-action="resetLogFilters"
+          />
 
           <!-- 结构化日志条目列表 -->
           <div v-else class="logs-list" role="log" aria-live="polite">

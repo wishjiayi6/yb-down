@@ -46,259 +46,304 @@ defineProps<{
   onBiliNamingSegmentClick: (key: NamingSegmentKey) => void;
   onYoutubeNamingSegmentClick: (key: NamingSegmentKey) => void;
 }>();
+
+function formatVersionPill(raw?: string | null): string {
+  const value = (raw || "").trim();
+  if (!value) return "未安装";
+  return /^v/i.test(value) ? value : `v${value}`;
+}
 </script>
 
 <template>
-  <p class="section-label">工具设置</p>
+  <!-- 分组 3：工具设置 -->
+  <section id="settings-group-tools" class="stg-group">
+    <h2 class="stg-group-title">
+      <span class="stg-group-bar" aria-hidden="true"></span>
+      <span>工具设置</span>
+    </h2>
 
-  <div class="settings-download-row settings-download-row-wide">
-    <div class="settings-download-meta">
-      <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-        <img :src="ytDlpToolLogo" alt="" class="settings-download-icon-image" />
-      </span>
-      <div class="settings-download-copy settings-download-copy-yt-dlp">
-        <span class="settings-path-label">yt-dlp设置</span>
-        <span class="settings-tool-version">{{ selectedYtDlpUpdateState().installedVersion || "未安装 / 未识别" }}</span>
-      </div>
-    </div>
-    <div class="settings-download-controls">
-      <div class="settings-defaults-card">
-        <div class="dialog-group settings-tool-card">
-          <div class="inline-actions settings-tool-actions" style="justify-content: space-between; align-items: center; flex-wrap: nowrap; width: 100%;">
-            <div class="inline-actions settings-tool-copy" style="gap: 1rem; flex-wrap: nowrap;">
-              <span class="settings-inline-head-description">负责解析和下载B站和Youtube视频</span>
+    <div class="stg-card">
+      <!-- yt-dlp -->
+      <div class="stg-row">
+        <div class="stg-row-left">
+          <span class="stg-icon-box tone-neutral" aria-hidden="true">
+            <img :src="ytDlpToolLogo" alt="" class="stg-icon-img" />
+          </span>
+          <div class="stg-row-copy">
+            <div class="stg-title-line">
+              <span class="stg-row-title">yt-dlp 设置</span>
+              <span class="stg-ver-pill">{{ formatVersionPill(selectedYtDlpUpdateState().installedVersion) }}</span>
             </div>
-            <div class="inline-actions" style="justify-content: flex-end; flex-wrap: nowrap;">
-              <CenteredSelect
-                class="settings-centered-select settings-defaults-select settings-tool-channel-select"
-                :model-value="ytDlpSelectedChannel"
-                :options="ytDlpChannelOptions"
-                @update:model-value="onYtDlpChannelChange($event as YtDlpUpdateChannel)"
-              />
-              <button
-                class="ghost-btn tool-update-check-btn"
-                type="button"
-                :disabled="ytDlpStableUpdate.checking || ytDlpStableUpdate.updating || ytDlpNightlyUpdate.checking || ytDlpNightlyUpdate.updating"
-                @click="onOpenYtDlpChannelDialog"
-              >
-                {{ selectedYtDlpUpdateState().checking ? "检查中..." : "检查更新" }}
-                <span
-                  v-if="ytDlpUpdateCount > 0"
-                  class="tool-update-new-badge"
-                >更新</span>
-              </button>
-            </div>
+            <span class="stg-row-desc">负责解析和下载 B 站与 YouTube 视频</span>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="settings-download-row settings-download-row-wide">
-    <div class="settings-download-meta">
-      <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-        <img :src="ffmpegToolLogo" alt="" class="settings-download-icon-image" />
-      </span>
-      <div class="settings-download-copy settings-download-copy-compact">
-        <span class="settings-path-label">ffmpeg 设置</span>
-        <span class="settings-tool-version">{{ formatCompactVersion(toolUpdates.ffmpeg.installedVersion) || "未安装 / 未识别" }}</span>
-      </div>
-    </div>
-    <div class="settings-download-controls">
-      <div class="settings-defaults-card">
-        <div class="dialog-group settings-tool-card">
-          <div class="inline-actions settings-tool-actions" style="justify-content: space-between; align-items: center; flex-wrap: nowrap; width: 100%;">
-            <div class="inline-actions settings-tool-copy" style="gap: 1rem; flex-wrap: nowrap;">
-              <span class="settings-inline-head-description">负责合成下载的视频文件和音频文件</span>
-            </div>
-            <div class="inline-actions" style="justify-content: flex-end; flex-wrap: nowrap;">
-              <button class="ghost-btn tool-update-check-btn" type="button" :disabled="toolUpdates.ffmpeg.checking || toolUpdates.ffmpeg.updating" @click="onOpenFfmpegDialog">
-                {{ toolUpdates.ffmpeg.checking ? "检查中..." : "检查更新" }}
-                <span v-if="hasToolUpdateBadge(toolUpdates.ffmpeg)" class="tool-update-new-badge">更新</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="settings-download-row settings-download-row-wide settings-po-token-row">
-    <div class="settings-download-meta">
-      <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-        <img :src="denoToolLogo" alt="" class="settings-download-icon-image" />
-      </span>
-      <div class="settings-download-copy settings-download-copy-compact">
-        <span class="settings-path-label">Deno 设置</span>
-        <span class="settings-tool-version">{{ denoToolUpdateState.installedVersion || "未安装 / 未识别" }}</span>
-      </div>
-    </div>
-    <div class="settings-download-controls">
-      <div class="settings-defaults-card">
-        <div class="dialog-group settings-tool-card">
-          <div class="inline-actions settings-tool-actions" style="justify-content: space-between; align-items: center; flex-wrap: nowrap; width: 100%;">
-            <div class="inline-actions settings-tool-copy" style="gap: 1rem; flex-wrap: nowrap;">
-              <span class="settings-inline-head-description">yt-dlp和PO Token provider运行环境</span>
-            </div>
-            <div class="inline-actions" style="justify-content: flex-end; flex-wrap: nowrap;">
-              <button class="ghost-btn tool-update-check-btn" type="button" :disabled="denoToolUpdateState.checking || denoToolUpdateState.updating" @click="onOpenDenoDialog">
-                {{ denoToolUpdateState.checking ? "检查中..." : "检查更新" }}
-                <span v-if="hasToolUpdateBadge(denoToolUpdateState)" class="tool-update-new-badge">更新</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="settings-download-row settings-download-row-wide">
-    <div class="settings-download-meta">
-      <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-        <img :src="poTokenProviderToolLogo" alt="" class="settings-download-icon-image" />
-      </span>
-      <div class="settings-download-copy settings-download-copy-compact">
-        <span class="settings-path-label">PO Token provider</span>
-        <span class="settings-tool-version">{{ youtubePoTokenProviderEnabled ? "已开启" : "已关闭" }}</span>
-      </div>
-    </div>
-    <div class="settings-download-controls">
-      <div class="settings-defaults-card">
-        <div class="dialog-group settings-tool-card">
-          <div class="settings-po-token-actions">
-            <span class="settings-inline-head-description settings-po-token-description">
-              一定程度上绕过403错误或机器人检查
-            </span>
-            <label class="settings-ios-switch">
-              <input
-                type="checkbox"
-                :checked="youtubePoTokenProviderEnabled"
-                :disabled="poTokenToggleLoading"
-                @change="onToggleYoutubePoTokenProvider"
-              />
-              <span class="settings-ios-switch-track" aria-hidden="true">
-                <span class="settings-ios-switch-thumb"></span>
-              </span>
-              <span class="settings-ios-switch-label">{{ poTokenToggleLoading ? "切换中..." : "启动 PO 的插件" }}</span>
-            </label>
-            <button
-              class="ghost-btn"
-              type="button"
-              :disabled="ytDlpPluginRuntimeLoading"
-              @click="onOpenPoTokenRuntimeDialog"
+        <div class="stg-row-right">
+          <CenteredSelect
+            class="settings-centered-select settings-defaults-select stg-select stg-select-channel"
+            :model-value="ytDlpSelectedChannel"
+            :options="ytDlpChannelOptions"
+            @update:model-value="onYtDlpChannelChange($event as YtDlpUpdateChannel)"
+          />
+          <button
+            :class="['stg-btn-secondary', { 'has-update': ytDlpUpdateCount > 0 }]"
+            type="button"
+            :disabled="ytDlpStableUpdate.checking || ytDlpStableUpdate.updating || ytDlpNightlyUpdate.checking || ytDlpNightlyUpdate.updating"
+            @click="onOpenYtDlpChannelDialog"
+          >
+            <svg
+              :class="{ spinning: selectedYtDlpUpdateState().checking }"
+              viewBox="0 0 18 18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-              {{ ytDlpPluginRuntimeLoading ? "检测中..." : "检测环境" }}
-            </button>
-          </div>
-          <p v-if="poTokenToggleError" class="settings-po-token-diagnostic-summary settings-po-token-diagnostic-error" style="margin-top: 8px;">
-            {{ poTokenToggleError }}
-          </p>
+              <path d="M14.6 9a5.6 5.6 0 1 1-1.6-4" />
+              <path d="M14.6 3.5v3.2h-3.2" />
+            </svg>
+            <span>{{ selectedYtDlpUpdateState().checking ? "检查中..." : "检查更新" }}</span>
+            <span v-if="ytDlpUpdateCount > 0" class="stg-update-dot-badge">NEW</span>
+          </button>
         </div>
       </div>
-    </div>
-  </div>
 
-  <p class="section-label settings-tool-subsection">命名设置</p>
+      <!-- FFmpeg -->
+      <div class="stg-row">
+        <div class="stg-row-left">
+          <span class="stg-icon-box tone-neutral" aria-hidden="true">
+            <img :src="ffmpegToolLogo" alt="" class="stg-icon-img" />
+          </span>
+          <div class="stg-row-copy">
+            <div class="stg-title-line">
+              <span class="stg-row-title">FFmpeg 设置</span>
+              <span class="stg-ver-pill">{{ formatVersionPill(formatCompactVersion(toolUpdates.ffmpeg.installedVersion)) }}</span>
+            </div>
+            <span class="stg-row-desc">负责合成下载的视频流与音频流，并支持剪辑转码</span>
+          </div>
+        </div>
+        <div class="stg-row-right">
+          <button
+            :class="['stg-btn-secondary', { 'has-update': hasToolUpdateBadge(toolUpdates.ffmpeg) }]"
+            type="button"
+            :disabled="toolUpdates.ffmpeg.checking || toolUpdates.ffmpeg.updating"
+            @click="onOpenFfmpegDialog"
+          >
+            <svg
+              :class="{ spinning: toolUpdates.ffmpeg.checking }"
+              viewBox="0 0 18 18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M14.6 9a5.6 5.6 0 1 1-1.6-4" />
+              <path d="M14.6 3.5v3.2h-3.2" />
+            </svg>
+            <span>{{ toolUpdates.ffmpeg.checking ? "检查中..." : "检查更新" }}</span>
+            <span v-if="hasToolUpdateBadge(toolUpdates.ffmpeg)" class="stg-update-dot-badge">NEW</span>
+          </button>
+        </div>
+      </div>
 
-  <div class="settings-download-row settings-download-row-wide settings-naming-module-row">
-    <div class="settings-download-meta">
-      <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-        <img :src="bilibiliNameLogo" alt="" class="settings-download-icon-image" />
-      </span>
-      <div class="settings-download-copy">
-        <div class="settings-defaults-head">
-          <div class="settings-defaults-title">
-            <span>B站命名</span>
-            <span class="settings-inline-head-description">
-              自定义文件夹及文件名的命名规则
+      <!-- Deno -->
+      <div class="stg-row">
+        <div class="stg-row-left">
+          <span class="stg-icon-box tone-neutral" aria-hidden="true">
+            <img :src="denoToolLogo" alt="" class="stg-icon-img" />
+          </span>
+          <div class="stg-row-copy">
+            <div class="stg-title-line">
+              <span class="stg-row-title">Deno 设置</span>
+              <span class="stg-ver-pill">{{ formatVersionPill(denoToolUpdateState.installedVersion) }}</span>
+            </div>
+            <span class="stg-row-desc">yt-dlp 与 PO Token provider 的 JavaScript 运行环境</span>
+          </div>
+        </div>
+        <div class="stg-row-right">
+          <button
+            :class="['stg-btn-secondary', { 'has-update': hasToolUpdateBadge(denoToolUpdateState) }]"
+            type="button"
+            :disabled="denoToolUpdateState.checking || denoToolUpdateState.updating"
+            @click="onOpenDenoDialog"
+          >
+            <svg
+              :class="{ spinning: denoToolUpdateState.checking }"
+              viewBox="0 0 18 18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M14.6 9a5.6 5.6 0 1 1-1.6-4" />
+              <path d="M14.6 3.5v3.2h-3.2" />
+            </svg>
+            <span>{{ denoToolUpdateState.checking ? "检查中..." : "检查更新" }}</span>
+            <span v-if="hasToolUpdateBadge(denoToolUpdateState)" class="stg-update-dot-badge">NEW</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PO Token provider -->
+      <div class="stg-row">
+        <div class="stg-row-left">
+          <span class="stg-icon-box tone-blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24" class="stg-icon-svg" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="8.5" cy="14.5" r="4.2" />
+              <path d="m11.6 11.4 7.2-7.2M16.2 6.8l2.2 2.2M13.8 9.2l2 2" />
+            </svg>
+          </span>
+          <div class="stg-row-copy">
+            <div class="stg-title-line">
+              <span class="stg-row-title">PO Token provider</span>
+              <span :class="['stg-status-pill', youtubePoTokenProviderEnabled ? 'is-on' : 'is-off']">
+                <span class="stg-status-dot" aria-hidden="true"></span>
+                <span>{{ youtubePoTokenProviderEnabled ? "已启用" : "已关闭" }}</span>
+              </span>
+            </div>
+            <span class="stg-row-desc">一定程度上绕过 YouTube 403 错误或人机检查</span>
+            <span v-if="poTokenToggleError" class="stg-inline-error">{{ poTokenToggleError }}</span>
+          </div>
+        </div>
+        <div class="stg-row-right">
+          <label class="stg-switch" :title="poTokenToggleLoading ? '切换中...' : '启动 PO Token 插件'">
+            <input
+              type="checkbox"
+              :checked="youtubePoTokenProviderEnabled"
+              :disabled="poTokenToggleLoading"
+              @change="onToggleYoutubePoTokenProvider"
+            />
+            <span class="stg-switch-track" aria-hidden="true">
+              <span class="stg-switch-thumb"></span>
             </span>
-          </div>
+          </label>
+          <button
+            class="stg-btn-secondary"
+            type="button"
+            :disabled="ytDlpPluginRuntimeLoading"
+            @click="onOpenPoTokenRuntimeDialog"
+          >
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="9" cy="9" r="6.2" />
+              <path d="M9 5.5v3.5l2.3 1.4" />
+            </svg>
+            <span>{{ ytDlpPluginRuntimeLoading ? "检测中..." : "检测环境" }}</span>
+          </button>
         </div>
       </div>
     </div>
-    <div class="settings-download-controls">
-      <div class="settings-defaults-card settings-naming-module-card">
-        <div class="dialog-group settings-tool-card settings-naming-module">
-          <div class="settings-preset-picker settings-naming-picker" role="group" aria-label="B站命名">
+  </section>
+
+  <!-- 分组 4：命名设置 -->
+  <section id="settings-group-naming" class="stg-group">
+    <h2 class="stg-group-title">
+      <span class="stg-group-bar" aria-hidden="true"></span>
+      <span>命名设置</span>
+    </h2>
+
+    <div class="stg-card">
+      <!-- B 站命名 -->
+      <div class="stg-row">
+        <div class="stg-row-left">
+          <span class="stg-icon-box tone-bili" aria-hidden="true">
+            <img :src="bilibiliNameLogo" alt="" class="stg-icon-img" />
+          </span>
+          <div class="stg-row-copy">
+            <span class="stg-row-title">B 站命名</span>
+            <span class="stg-row-desc">自定义文件夹及文件名的命名规则</span>
+          </div>
+        </div>
+        <div class="stg-row-right">
+          <div class="stg-naming-pills" role="group" aria-label="B 站命名">
             <button
               v-for="option in namingSegmentOptions"
               :key="option.key"
-              class="settings-preset-option"
-              :class="{ active: biliNamingSegmentChecked(option.key) }"
+              :class="['stg-naming-pill', { active: biliNamingSegmentChecked(option.key) }]"
               type="button"
               @click="onBiliNamingSegmentClick(option.key)"
             >
-              <span class="settings-preset-copy">
-                <strong>{{ option.label }}</strong>
+              <svg v-if="option.key === 'outerFolder'" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.2 4.5A1.4 1.4 0 0 1 3.6 3.1h2.8l1.2 1.4h4.8a1.4 1.4 0 0 1 1.4 1.4v5.7A1.4 1.4 0 0 1 12.4 13H3.6a1.4 1.4 0 0 1-1.4-1.4V4.5Z" />
+              </svg>
+              <svg v-else-if="option.key === 'subFolder'" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.5 3.5v7.5A1.5 1.5 0 0 0 4 12.5h9.5" />
+                <rect x="6" y="4.5" width="7.5" height="5.2" rx="1.2" />
+              </svg>
+              <svg v-else viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.5 2.2H4.6A1.4 1.4 0 0 0 3.2 3.6v8.8a1.4 1.4 0 0 0 1.4 1.4h6.8a1.4 1.4 0 0 0 1.4-1.4V5.5l-3.3-3.3Z" />
+                <path d="M9.5 2.2v3.3h3.3" />
+              </svg>
+              <span>{{ option.label }}</span>
+              <span
+                v-if="biliNamingSegmentSavedModeCount(option.key) > 0"
+                class="stg-naming-checks"
+                aria-label="已保存命名配置"
+              >
                 <span
-                  v-if="biliNamingSegmentSavedModeCount(option.key) > 0"
-                  class="settings-preset-saved-checks"
-                  aria-label="已保存命名配置"
-                >
-                  <span
-                    v-for="index in biliNamingSegmentSavedModeCount(option.key)"
-                    :key="`${option.key}-saved-${index}`"
-                    class="settings-preset-saved-check"
-                    aria-hidden="true"
-                  >✓</span>
-                </span>
+                  v-for="index in biliNamingSegmentSavedModeCount(option.key)"
+                  :key="`${option.key}-saved-${index}`"
+                  aria-hidden="true"
+                >✓</span>
               </span>
             </button>
           </div>
         </div>
       </div>
-    </div>
-  </div>
 
-  <div class="settings-download-row settings-download-row-wide settings-naming-module-row">
-    <div class="settings-download-meta">
-      <span class="settings-download-icon settings-download-icon-static" aria-hidden="true">
-        <img :src="youtubeNameLogo" alt="" class="settings-download-icon-image" />
-      </span>
-      <div class="settings-download-copy">
-        <div class="settings-defaults-head">
-          <div class="settings-defaults-title">
-            <span>YouTube命名</span>
-            <span class="settings-inline-head-description">
-              自定义文件夹及文件名的命名规则
-            </span>
+      <!-- YouTube 命名 -->
+      <div class="stg-row">
+        <div class="stg-row-left">
+          <span class="stg-icon-box tone-yt" aria-hidden="true">
+            <img :src="youtubeNameLogo" alt="" class="stg-icon-img" />
+          </span>
+          <div class="stg-row-copy">
+            <span class="stg-row-title">YouTube 命名</span>
+            <span class="stg-row-desc">自定义文件夹及文件名的命名规则</span>
           </div>
         </div>
-      </div>
-    </div>
-    <div class="settings-download-controls">
-      <div class="settings-defaults-card settings-naming-module-card">
-        <div class="dialog-group settings-tool-card settings-naming-module">
-          <div class="settings-preset-picker settings-naming-picker" role="group" aria-label="YouTube命名">
+        <div class="stg-row-right">
+          <div class="stg-naming-pills" role="group" aria-label="YouTube 命名">
             <button
               v-for="option in namingSegmentOptions"
               :key="option.key"
-              class="settings-preset-option"
-              :class="{ active: youtubeNamingSegmentChecked(option.key) }"
+              :class="['stg-naming-pill', { active: youtubeNamingSegmentChecked(option.key) }]"
               type="button"
               @click="onYoutubeNamingSegmentClick(option.key)"
             >
-              <span class="settings-preset-copy">
-                <strong>{{ option.label }}</strong>
+              <svg v-if="option.key === 'outerFolder'" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.2 4.5A1.4 1.4 0 0 1 3.6 3.1h2.8l1.2 1.4h4.8a1.4 1.4 0 0 1 1.4 1.4v5.7A1.4 1.4 0 0 1 12.4 13H3.6a1.4 1.4 0 0 1-1.4-1.4V4.5Z" />
+              </svg>
+              <svg v-else-if="option.key === 'subFolder'" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.5 3.5v7.5A1.5 1.5 0 0 0 4 12.5h9.5" />
+                <rect x="6" y="4.5" width="7.5" height="5.2" rx="1.2" />
+              </svg>
+              <svg v-else viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.5 2.2H4.6A1.4 1.4 0 0 0 3.2 3.6v8.8a1.4 1.4 0 0 0 1.4 1.4h6.8a1.4 1.4 0 0 0 1.4-1.4V5.5l-3.3-3.3Z" />
+                <path d="M9.5 2.2v3.3h3.3" />
+              </svg>
+              <span>{{ option.label }}</span>
+              <span
+                v-if="youtubeNamingSegmentSavedModeCount(option.key) > 0"
+                class="stg-naming-checks"
+                aria-label="已保存命名配置"
+              >
                 <span
-                  v-if="youtubeNamingSegmentSavedModeCount(option.key) > 0"
-                  class="settings-preset-saved-checks"
-                  aria-label="已保存命名配置"
-                >
-                  <span
-                    v-for="index in youtubeNamingSegmentSavedModeCount(option.key)"
-                    :key="`${option.key}-youtube-saved-${index}`"
-                    class="settings-preset-saved-check"
-                    aria-hidden="true"
-                  >✓</span>
-                </span>
+                  v-for="index in youtubeNamingSegmentSavedModeCount(option.key)"
+                  :key="`${option.key}-youtube-saved-${index}`"
+                  aria-hidden="true"
+                >✓</span>
               </span>
             </button>
           </div>
         </div>
       </div>
     </div>
-  </div>
+  </section>
 
   <SettingsAboutSection />
 </template>

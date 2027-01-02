@@ -17,7 +17,7 @@ use windows_sys::Win32::{
 use crate::app::models::DownloadRequest;
 use crate::app::runtime::now_seconds;
 use crate::app::toolchain_commands::{
-    try_capture_youtube_webview_account_hint_blocking, youtube_account_hint_score,
+    try_capture_youtube_webview_account_hint, youtube_account_hint_score,
 };
 use crate::app::{app_state_dir, is_youtube_url};
 use super::{
@@ -132,48 +132,30 @@ pub(in crate::app) async fn export_youtube_webview_cookies_from_data_dir() -> Re
 
 pub(in crate::app) async fn sync_youtube_webview_cookies_from_app(app: &AppHandle) -> Result<PathBuf, String> {
     eprintln!("[youtube-webview-cookie-refresh][backend-start]");
-    let app_handle = app.clone();
-    let window_cookie_result = tauri::async_runtime::spawn_blocking(move || {
-        let windows = app_handle
-            .webview_windows()
-            .into_iter()
-            .filter_map(|(label, window)| {
-                let matches_label = label.starts_with("youtube-login-");
-                let matches_url = window
-                    .url()
-                    .ok()
-                    .map(|url| is_youtube_login_related_url(url.as_str()))
-                    .unwrap_or(false);
-                if matches_label || matches_url {
-                    Some(window)
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
-        if windows.is_empty() {
-            return Err("请先打开 YouTube 登录窗口并完成登录".to_string());
-        }
-
-        let mut cookies = Vec::new();
-        let mut best_account_hint = None;
-        let mut push_cookies = |items: Vec<tauri::webview::Cookie<'static>>| {
-            for cookie in items {
-                let exists = cookies
-                    .iter()
-                    .any(|current: &tauri::webview::Cookie<'static>| {
-                        current.domain() == cookie.domain()
-                            && current.path() == cookie.path()
-                            && current.name() == cookie.name()
-                    });
-                if !exists {
-                    cookies.push(cookie);
-                }
+    let windows = app
+        .webview_windows()
+        .into_iter()
+        .filter_map(|(label, window)| {
+            let matches_label = label.starts_with("youtube-login-");
+            let matches_url = window
+                .url()
+                .ok()
+                .map(|url| is_youtube_login_related_url(url.as_str()))
+                .unwrap_or(false);
+            if matches_label || matches_url {
+                Some(window)
+            } else {
+                None
             }
-        };
+        })
+        .collect::<Vec<_>>();
 
-        for window in windows {
-            if let Some(hint) = try_capture_youtube_webview_account_hint_blocking(&window) {
+    let window_cookie_result = if windows.is_empty() {
+        Err("请先打开 YouTube 登录窗口并完成登录".to_string())
+    } else {
+        let mut best_account_hint = None;
+        for window in &windows {
+            if let Some(hint) = try_capture_youtube_webview_account_hint(window).await {
                 let should_replace = best_account_hint
                     .as_ref()
                     .map(|current| {
@@ -184,39 +166,59 @@ pub(in crate::app) async fn sync_youtube_webview_cookies_from_app(app: &AppHandl
                     best_account_hint = Some(hint);
                 }
             }
-
-            push_cookies(
-                window
-                    .cookies()
-                    .map_err(|err| format!("读取当前 YouTube 登录窗口 Cookie 失败: {err}"))?,
-            );
-
-            for url in [
-                "https://www.youtube.com",
-                "https://m.youtube.com",
-                "https://studio.youtube.com",
-                "https://accounts.google.com",
-                "https://www.google.com",
-            ] {
-                let scoped_url =
-                    Url::parse(url).map_err(|err| format!("解析 {url} 失败: {err}"))?;
-                let scoped = window
-                    .cookies_for_url(scoped_url)
-                    .map_err(|err| format!("读取 {url} Cookie 失败: {err}"))?;
-                push_cookies(scoped);
-            }
         }
 
-        Ok::<
-            (
-                Vec<tauri::webview::Cookie<'static>>,
-                Option<(Option<String>, Option<String>, Option<String>)>,
-            ),
-            String,
-        >((cookies, best_account_hint))
-    })
-    .await
-    .map_err(|err| format!("同步 YouTube 登录窗口 Cookie 失败: {err}"))?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut cookies = Vec::new();
+            let mut push_cookies = |items: Vec<tauri::webview::Cookie<'static>>| {
+                for cookie in items {
+                    let exists = cookies
+                        .iter()
+                        .any(|current: &tauri::webview::Cookie<'static>| {
+                            current.domain() == cookie.domain()
+                                && current.path() == cookie.path()
+                                && current.name() == cookie.name()
+                        });
+                    if !exists {
+                        cookies.push(cookie);
+                    }
+                }
+            };
+
+            for window in windows {
+                push_cookies(
+                    window
+                        .cookies()
+                        .map_err(|err| format!("读取当前 YouTube 登录窗口 Cookie 失败: {err}"))?,
+                );
+
+                for url in [
+                    "https://www.youtube.com",
+                    "https://m.youtube.com",
+                    "https://studio.youtube.com",
+                    "https://accounts.google.com",
+                    "https://www.google.com",
+                ] {
+                    let scoped_url =
+                        Url::parse(url).map_err(|err| format!("解析 {url} 失败: {err}"))?;
+                    let scoped = window
+                        .cookies_for_url(scoped_url)
+                        .map_err(|err| format!("读取 {url} Cookie 失败: {err}"))?;
+                    push_cookies(scoped);
+                }
+            }
+
+            Ok::<
+                (
+                    Vec<tauri::webview::Cookie<'static>>,
+                    Option<(Option<String>, Option<String>, Option<String>)>,
+                ),
+                String,
+            >((cookies, best_account_hint))
+        })
+        .await
+        .map_err(|err| format!("同步 YouTube 登录窗口 Cookie 失败: {err}"))?
+    };
 
     match window_cookie_result {
         Ok((cookies, account_hint)) => {

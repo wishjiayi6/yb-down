@@ -395,9 +395,13 @@ pub(super) fn extract_youtube_profile_from_account_menu_json(
 /// 提取对应内容中的关键字段。
 pub(super) fn extract_cookie_value_from_header(cookie_header: &str, name: &str) -> Option<String> {
     cookie_header
-        .split("; ")
+        .split(';')
+        .map(str::trim)
+        .filter(|pair| !pair.is_empty())
         .filter_map(|pair| pair.split_once('='))
-        .find_map(|(cookie_name, value)| (cookie_name == name).then(|| value.to_string()))
+        .find_map(|(cookie_name, value)| {
+            (cookie_name.trim() == name).then(|| value.trim().to_string())
+        })
 }
 
 /// 获取对应远端接口的响应数据。
@@ -489,5 +493,31 @@ pub(super) async fn fetch_youtube_account_menu_profile(
         None
     } else {
         Some((username, avatar))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_cookie_value_from_header_supports_compact_and_spaced_semicolons() {
+        assert_eq!(
+            extract_cookie_value_from_header("SAPISID=abc123; SID=xyz", "SID").as_deref(),
+            Some("xyz")
+        );
+        assert_eq!(
+            extract_cookie_value_from_header("SAPISID=abc123;SID=xyz;__Secure-3PAPISID=tok", "SID")
+                .as_deref(),
+            Some("xyz")
+        );
+        assert_eq!(
+            extract_cookie_value_from_header("  foo = bar ;  baz=qux ", "foo").as_deref(),
+            Some("bar")
+        );
+        assert_eq!(
+            extract_cookie_value_from_header("SAPISID=abc", "MISSING"),
+            None
+        );
     }
 }

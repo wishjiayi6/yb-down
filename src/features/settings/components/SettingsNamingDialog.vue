@@ -493,176 +493,294 @@ defineExpose({
 </script>
 
 <template>
+  <!-- 命名规则主弹窗 -->
   <div
       v-if="namingDialogOpen"
-      class="settings-subtitle-dialog-mask"
+      class="nmd-backdrop"
       @click="closeNamingDialog"
   >
     <div
         ref="namingDialogRef"
-        class="settings-subtitle-dialog settings-naming-dialog"
+        class="nmd-dialog"
         :class="{ dragging: namingDialogDragging }"
-        :style="{ left: `${namingDialogPosition.x}px`, top: `${namingDialogPosition.y}px`, position: 'fixed' }"
+        :style="{ left: `${namingDialogPosition.x}px`, top: `${namingDialogPosition.y}px` }"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="namingDialogTitle"
         @pointermove="handlePointerMove"
         @pointerup="handlePointerUp"
         @pointercancel="handlePointerUp"
         @click.stop
     >
-      <div
-          class="settings-subtitle-dialog-head dialog-drag-handle"
+      <!-- 顶部品牌标题栏 -->
+      <header
+          class="nmd-header dialog-drag-handle"
           @pointerdown="handleDragStart($event)"
       >
-        <div
-            v-if="namingDialogKey === 'outerFolder' || namingDialogKey === 'subFolder' || namingDialogKey === 'fileName'"
-            class="settings-naming-dialog-head-title"
-        >
-          <img :src="namingDialogPlatform === 'B站' ? bilibiliLogo : youtubeLogo" alt="" class="settings-naming-dialog-head-logo" />
-          <p class="settings-subtitle-dialog-title">
-            {{ namingDialogTitle }}
-            <span
-                v-if="currentNamingDialogSavedModeCount() > 0"
-                class="settings-preset-saved-checks"
-                aria-label="已保存命名配置"
-            >
+        <div class="nmd-header-left">
+          <span :class="['nmd-brand-icon', namingDialogPlatform === 'B站' ? 'is-bili' : 'is-yt']" aria-hidden="true">
+            <img :src="namingDialogPlatform === 'B站' ? bilibiliLogo : youtubeLogo" alt="" class="nmd-brand-img" />
+          </span>
+          <div class="nmd-header-copy">
+            <div class="nmd-title-row">
+              <h3 class="nmd-title">{{ namingDialogPlatform === "B站" ? "B 站命名规则" : "YouTube 命名规则" }}</h3>
+              <span class="nmd-scope-pill">{{ namingSegmentLabel(namingDialogKey) }}</span>
               <span
-                  v-for="index in currentNamingDialogSavedModeCount()"
-                  :key="`naming-dialog-saved-${namingDialogKey}-${index}`"
-                  class="settings-preset-saved-check"
-                  aria-hidden="true"
-              >✓</span>
-            </span>
-          </p>
+                  v-if="currentNamingDialogSavedModeCount() > 0"
+                  class="nmd-saved-checks"
+                  aria-label="已保存命名配置"
+              >
+                <span
+                    v-for="index in currentNamingDialogSavedModeCount()"
+                    :key="`naming-dialog-saved-${namingDialogKey}-${index}`"
+                    aria-hidden="true"
+                >✓</span>
+              </span>
+            </div>
+            <p class="nmd-subtitle">点击下方字段自由组合，按选择顺序拼接命名格式</p>
+          </div>
         </div>
+
+        <button
+            class="nmd-close-btn"
+            type="button"
+            title="关闭"
+            aria-label="关闭命名规则弹窗"
+            @click="closeNamingDialog"
+        >
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4.5 4.5 13.5 13.5M13.5 4.5l-9 9" />
+          </svg>
+        </button>
+      </header>
+
+      <!-- 主体区 -->
+      <div class="nmd-body">
+        <!-- 单条视频 / 集合视频 分段滑块 -->
         <div
             v-if="namingDialogKey === 'outerFolder' || namingDialogKey === 'subFolder' || namingDialogKey === 'fileName'"
-            class="settings-segmented settings-naming-dialog-segmented"
+            class="nmd-segmented"
             role="tablist"
             :aria-label="`${namingDialogPlatform}命名类型`"
         >
           <button
               v-for="option in biliNamingModeOptions"
               :key="option.value"
-              class="settings-segmented-option"
+              class="nmd-seg-btn"
               :class="{ active: biliNamingMode === option.value }"
               type="button"
               role="tab"
               :aria-selected="biliNamingMode === option.value"
               @click="biliNamingMode = option.value"
           >
-            {{ option.label }}
+            <svg v-if="option.value === 'single'" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.2" y="3.2" width="11.6" height="9.6" rx="2" />
+              <path d="m6.8 6.2 3.2 1.8-3.2 1.8V6.2Z" />
+            </svg>
+            <svg v-else viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.2" y="4.6" width="9.8" height="8" rx="1.8" />
+              <path d="M4.6 4.6V3.5A1.5 1.5 0 0 1 6.1 2h6.2a1.5 1.5 0 0 1 1.5 1.5v5.8a1.5 1.5 0 0 1-1.5 1.5H12" />
+            </svg>
+            <span>{{ option.label }}</span>
           </button>
         </div>
-        <p
-            v-else
-            class="settings-subtitle-dialog-title"
-        >
-          {{ namingDialogTitle }}
-        </p>
-        <button class="settings-subtitle-dialog-close" type="button" @click="closeNamingDialog">关闭</button>
-      </div>
-      <div class="settings-naming-dialog-body">
-        <section
-            v-for="section in namingDialogSections()"
-            :key="section.title"
-            class="settings-naming-dialog-section"
-        >
-          <div class="settings-naming-dialog-section-inner">
-            <p class="settings-naming-dialog-section-title">{{ section.title }}</p>
-            <div class="settings-naming-dialog-tag-list">
+
+        <!-- 字段矩阵卡片（严格左对齐 2 列网格） -->
+        <section class="nmd-matrix-card">
+          <div
+              v-for="section in namingDialogSections()"
+              :key="section.title"
+              class="nmd-matrix-row"
+          >
+            <span class="nmd-matrix-label">{{ section.title }}</span>
+            <div class="nmd-matrix-tags">
               <button
                   v-for="item in section.items"
                   :key="`${section.title}-${item}`"
-                  class="settings-segmented-option settings-naming-dialog-tag"
+                  class="nmd-tag-chip"
                   :class="{ active: namingTagSelected(item) }"
                   type="button"
                   @click="toggleNamingTag(item)"
               >
-                {{ item }}
+                <svg v-if="namingTagSelected(item)" class="nmd-tag-icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m2.8 7.2 2.8 2.8 5.6-5.6" />
+                </svg>
+                <svg v-else class="nmd-tag-icon is-plus" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                  <path d="M7 3.2v7.6M3.2 7h7.6" />
+                </svg>
+                <span>{{ item }}</span>
               </button>
             </div>
           </div>
         </section>
-        <div class="settings-naming-dialog-preview">
-          <template v-if="namingDialogSelectedItems().length > 0">
-            <template v-for="(item, index) in namingDialogSelectedItems()" :key="`${item}-${index}`">
-              <span class="settings-naming-dialog-preview-token">{{ item }}</span>
-              <span
-                  v-if="index < namingDialogSelectedItems().length - 1"
-                  class="settings-naming-dialog-preview-separator"
-              >+</span>
-            </template>
+
+        <!-- 当前命名组合预览区 -->
+        <section class="nmd-preview-section">
+          <div class="nmd-preview-head">
+            <span class="nmd-preview-label">当前命名组合</span>
             <button
-                class="settings-naming-dialog-preview-clear"
+                v-if="namingDialogSelectedItems().length > 0"
+                class="nmd-clear-btn"
                 type="button"
-                title="清除已选项"
-                aria-label="清除已选项"
+                title="清空当前命名组合"
                 @click="clearNamingDialogSelections"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M9.5 9.5l5 5" />
-                <path d="M14.5 9.5l-5 5" />
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 4.5h10M6.2 4.5V3.3a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1.2M4.5 4.5l.6 8.1a1.3 1.3 0 0 0 1.3 1.2h3.2a1.3 1.3 0 0 0 1.3-1.2l.6-8.1" />
               </svg>
+              <span>清空</span>
             </button>
-          </template>
-        </div>
-        <div class="settings-naming-dialog-actions">
-          <button class="primary-btn" type="button" @click="saveNamingDialogSelections">保存</button>
-          <button class="ghost-btn" type="button" @click="closeNamingDialog">取消</button>
-          <button class="ghost-btn" type="button" @click="openNamingTruncateDialog">设置</button>
-        </div>
+          </div>
+
+          <div class="nmd-preview-box">
+            <template v-if="namingDialogSelectedItems().length > 0">
+              <template v-for="(item, index) in namingDialogSelectedItems()" :key="`${item}-${index}`">
+                <button
+                    type="button"
+                    class="nmd-preview-token"
+                    :title="`点击移除「${item}」`"
+                    @click="toggleNamingTag(item)"
+                >
+                  <span>{{ item }}</span>
+                  <svg class="nmd-preview-token-x" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <path d="M3.5 3.5 8.5 8.5M8.5 3.5l-5 5" />
+                  </svg>
+                </button>
+                <span
+                    v-if="index < namingDialogSelectedItems().length - 1"
+                    class="nmd-preview-plus"
+                    aria-hidden="true"
+                >+</span>
+              </template>
+            </template>
+            <span v-else class="nmd-preview-empty">请点击上方字段组合命名格式</span>
+          </div>
+        </section>
       </div>
+
+      <!-- 底部操作栏：左「长度截断设置」，右「取消」+「保存」 -->
+      <footer class="nmd-footer">
+        <button class="nmd-length-btn" type="button" @click="openNamingTruncateDialog">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="4.5" cy="4.5" r="1.8" />
+            <circle cx="4.5" cy="11.5" r="1.8" />
+            <path d="M6 5.6 13.2 12M6 10.4 13.2 4" />
+          </svg>
+          <span>长度截断设置</span>
+        </button>
+
+        <div class="nmd-footer-actions">
+          <button class="nmd-cancel-btn" type="button" @click="closeNamingDialog">取消</button>
+          <button class="nmd-confirm-btn" type="button" @click="saveNamingDialogSelections">保存</button>
+        </div>
+      </footer>
     </div>
 
+    <!-- 子弹窗：命名长度设置 -->
     <div
         v-if="namingTruncateDialogOpen"
-        class="settings-subtitle-dialog-mask settings-naming-truncate-mask"
+        class="nmd-sub-backdrop"
         @click.stop="closeNamingTruncateDialog"
     >
       <div
-          class="settings-subtitle-dialog settings-naming-truncate-dialog"
+          class="nmd-sub-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label="命名长度设置"
           @click.stop
       >
-        <div class="settings-subtitle-dialog-head">
-          <p class="settings-subtitle-dialog-title">
-            命名长度设置 · {{ namingDialogPlatform }} · {{ namingSegmentLabel(namingDialogKey) }} · {{ namingModeLabel(biliNamingMode) }}
-          </p>
-          <button class="settings-subtitle-dialog-close" type="button" @click="closeNamingTruncateDialog">关闭</button>
-        </div>
-        <div class="settings-naming-truncate-body">
+        <header class="nmd-header is-static">
+          <div class="nmd-header-left">
+            <span class="nmd-sub-header-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="5.6" cy="5.6" r="2.2" />
+                <circle cx="5.6" cy="14.4" r="2.2" />
+                <path d="M7.5 7 16 15M7.5 13 16 5" />
+              </svg>
+            </span>
+            <div class="nmd-header-copy">
+              <h3 class="nmd-title">命名长度设置</h3>
+              <p class="nmd-subtitle">
+                {{ namingDialogPlatform === "B站" ? "B 站" : "YouTube" }} · {{ namingSegmentLabel(namingDialogKey) }} · {{ namingModeLabel(biliNamingMode) }}
+              </p>
+            </div>
+          </div>
           <button
-              class="settings-naming-truncate-option"
+              class="nmd-close-btn"
+              type="button"
+              title="关闭"
+              aria-label="关闭命名长度设置"
+              @click="closeNamingTruncateDialog"
+          >
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M4.5 4.5 13.5 13.5M13.5 4.5l-9 9" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="nmd-sub-body">
+          <button
+              class="nmd-strategy-card"
               :class="{ active: namingAutoTruncateDraft }"
               type="button"
               @click="namingAutoTruncateDraft = true"
           >
-            <span class="settings-naming-truncate-option-head">
-              <strong>✂️ 自动安全截断</strong>
-              <span v-if="namingAutoTruncateDraft" class="settings-naming-truncate-check" aria-hidden="true">✓</span>
+            <span class="nmd-strategy-icon is-accent" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="5.6" cy="5.6" r="2.2" />
+                <circle cx="5.6" cy="14.4" r="2.2" />
+                <path d="M7.5 7 16 15M7.5 13 16 5" />
+              </svg>
             </span>
-            <small>
-              {{ namingDialogKey === "fileName" ? "文件名最多保留 120 字符" : "文件夹最多保留 90 字符" }}，避免触发系统路径长度限制
-            </small>
+            <span class="nmd-strategy-copy">
+              <span class="nmd-strategy-title-row">
+                <strong class="nmd-strategy-title">自动安全截断</strong>
+                <span class="nmd-strategy-rec">推荐</span>
+              </span>
+              <span class="nmd-strategy-desc">
+                {{ namingDialogKey === "fileName" ? "文件名最多保留 120 字符" : "文件夹最多保留 90 字符" }}，避免触发系统路径长度限制
+              </span>
+            </span>
+            <span class="nmd-radio-check" aria-hidden="true">
+              <svg v-if="namingAutoTruncateDraft" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m2.4 6.2 2.4 2.4 4.8-4.8" />
+              </svg>
+            </span>
           </button>
+
           <button
-              class="settings-naming-truncate-option"
+              class="nmd-strategy-card"
               :class="{ active: !namingAutoTruncateDraft }"
               type="button"
               @click="namingAutoTruncateDraft = false"
           >
-            <span class="settings-naming-truncate-option-head">
-              <strong>♾️ 不自动截断</strong>
-              <span v-if="!namingAutoTruncateDraft" class="settings-naming-truncate-check" aria-hidden="true">✓</span>
+            <span class="nmd-strategy-icon is-neutral" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M13.6 7a3 3 0 1 1 0 6c-2.2 0-3.6-2-4.6-3s-2.4-3-4.6-3a3 3 0 1 0 0 6c2.2 0 3.6-2 4.6-3s2.4-3 4.6-3Z" />
+              </svg>
             </span>
-            <small>
-              完整保留拼接后的{{ namingDialogKey === "fileName" ? "文件名" : "文件夹名" }}（路径过长时可能受系统限制）
-            </small>
+            <span class="nmd-strategy-copy">
+              <span class="nmd-strategy-title-row">
+                <strong class="nmd-strategy-title">不自动截断</strong>
+              </span>
+              <span class="nmd-strategy-desc">
+                完整保留拼接后的{{ namingDialogKey === "fileName" ? "文件名" : "文件夹名" }}（路径过长时可能受系统限制）
+              </span>
+            </span>
+            <span class="nmd-radio-check" aria-hidden="true">
+              <svg v-if="!namingAutoTruncateDraft" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m2.4 6.2 2.4 2.4 4.8-4.8" />
+              </svg>
+            </span>
           </button>
         </div>
-        <div class="settings-naming-dialog-actions">
-          <button class="primary-btn" type="button" @click="saveNamingTruncateDialog">确定</button>
-          <button class="ghost-btn" type="button" @click="closeNamingTruncateDialog">取消</button>
-        </div>
+
+        <footer class="nmd-footer is-end">
+          <div class="nmd-footer-actions">
+            <button class="nmd-cancel-btn" type="button" @click="closeNamingTruncateDialog">取消</button>
+            <button class="nmd-confirm-btn" type="button" @click="saveNamingTruncateDialog">确定</button>
+          </div>
+        </footer>
       </div>
     </div>
   </div>

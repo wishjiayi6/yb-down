@@ -366,7 +366,15 @@ async function playCustomAudioFile(path: string, gainScale: number) {
     }
   }, CUSTOM_AUDIO_MAX_MS + 100);
 
-  await audio.play();
+  try {
+    await audio.play();
+  } catch (error) {
+    handle.stop();
+    if (activePlayback === handle) {
+      activePlayback = null;
+    }
+    throw error;
+  }
 }
 
 /**

@@ -2421,6 +2421,15 @@
   color: #fff5f5;
 }
 
+.progress-batch-actions button:disabled,
+.history-cleanup-bar .completed-delete-btn:disabled {
+  opacity: 0.42;
+  filter: saturate(0.45);
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
 .delete-feedback {
   color: #ffb7c2;
 }

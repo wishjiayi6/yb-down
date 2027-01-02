@@ -174,3 +174,37 @@ pub(super) struct DownloadStore {
     pub(super) proc_registry: ProcessRegistry,
     pub(super) runtime_config: RuntimeConfig,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn download_store_default_invariants_hold() {
+        let store = DownloadStore::default();
+        assert_eq!(
+            store.tasks.merge_semaphore.available_permits(),
+            MAX_CONCURRENT_MERGES
+        );
+
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        rt.block_on(async {
+            assert_eq!(
+                *store.runtime_config.runtime_max_concurrent_downloads.lock().await,
+                DEFAULT_MAX_CONCURRENT_DOWNLOADS
+            );
+            assert!(*store.runtime_config.runtime_write_history_enabled.lock().await);
+            assert!(store.runtime_config.runtime_speed_limit.lock().await.is_none());
+
+            let bili_retry = store.runtime_config.bili_failed_retry_config.lock().await;
+            assert!(!bili_retry.enabled);
+            assert_eq!(bili_retry.retry_count, 3);
+            assert!(bili_retry.error_types.contains(&"chunk-read-failed".to_string()));
+
+            let yt_retry = store.runtime_config.youtube_failed_retry_config.lock().await;
+            assert!(!yt_retry.enabled);
+            assert_eq!(yt_retry.retry_count, 3);
+            assert!(yt_retry.error_types.contains(&"http-429".to_string()));
+        });
+    }
+}

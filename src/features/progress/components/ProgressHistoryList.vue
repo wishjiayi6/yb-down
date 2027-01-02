@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import EmptyState from "../../../shared/components/EmptyState.vue";
 import type { DownloadStatus, DownloadTask } from "../../downloader/types";
 import { formatElapsedDuration } from "../../downloader/utils/formatters";
 import {
@@ -48,7 +49,13 @@ const props = defineProps<{
   onTriggerHistoryRedownload: (task: DownloadTask) => void;
   onOpenOutputDir: (dir: string) => void;
   onDeleteHistoryPageRecord: (id: string) => void;
+  onResetHistoryFilters?: () => void;
+  onNavigateToSearch?: () => void;
 }>();
+
+const hasActiveHistoryFilters = computed(() => (
+  Boolean(props.historySearch.trim()) || props.historyActiveFilterCount > 0
+));
 
 const activeHistoryCollectionKey = ref<string | null>(null);
 
@@ -276,13 +283,6 @@ function historyCollectionBadge(group: CollectionGroupDisplayRow): { status: Dow
         <span class="helper-text">正在加载历史...</span>
       </div>
       <div v-else-if="historyPageError" class="progress-empty-state progress-empty-card is-history-empty">
-        <div class="progress-empty-halo tone-failed">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <line x1="12" y1="8" x2="12" y2="12.5" />
-            <line x1="12" y1="16" x2="12.01" y2="16" />
-          </svg>
-        </div>
         <p class="progress-empty-title">历史记录加载失败</p>
         <p class="progress-empty-desc">{{ historyPageError }}</p>
       </div>
@@ -702,16 +702,22 @@ function historyCollectionBadge(group: CollectionGroupDisplayRow): { status: Dow
         </section>
       </div>
 
-      <div v-else class="progress-empty-state progress-empty-card is-history-empty">
-        <div class="progress-empty-halo tone-info">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <polyline points="12 7 12 12 15.5 14" />
-          </svg>
-        </div>
-        <p class="progress-empty-title">当前没有符合条件的历史记录</p>
-        <p class="progress-empty-desc">完成下载任务或调整上方筛选条件后，历史记录将显示在这里</p>
-      </div>
+      <EmptyState
+        v-else-if="hasActiveHistoryFilters"
+        tone="blue"
+        icon="history"
+        title="未找到匹配的历史记录"
+        description="当前筛选条件下暂无记录，"
+        :inline-action-label="onResetHistoryFilters ? '重置筛选' : undefined"
+        @inline-action="onResetHistoryFilters?.()"
+      />
+      <EmptyState
+        v-else
+        tone="blue"
+        icon="history"
+        title="暂无历史记录"
+        description="完成下载后，记录会自动保存在这里"
+      />
     </div>
   </div>
 

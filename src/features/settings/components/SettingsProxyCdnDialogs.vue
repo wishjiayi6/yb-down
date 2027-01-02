@@ -32,6 +32,9 @@ const proxyDialogDraft = ref({
 });
 const proxyDialogFeedback = ref("");
 const proxyDialogFeedbackTone = ref<"success" | "error">("error");
+const proxyPasswordVisible = ref(false);
+const proxyAuthEnabled = ref(false);
+const proxyFillingSystem = ref(false);
 const proxyDialogRef = ref<HTMLElement | null>(null);
 const proxyDialogPosition = ref({ x: 0, y: 0 });
 const proxyDialogDragging = ref(false);
@@ -144,6 +147,10 @@ function syncProxyDialogDraft() {
   };
   proxyDialogFeedback.value = "";
   proxyDialogFeedbackTone.value = "error";
+  proxyPasswordVisible.value = false;
+  proxyAuthEnabled.value = Boolean(
+    proxyDialogDraft.value.username.trim() || proxyDialogDraft.value.password
+  );
 }
 
 async function openProxyDialog(mode: ProxyMode = props.proxyMode) {
@@ -215,16 +222,21 @@ const sortedCommercialCdnOptions = computed(() => {
     .map((entry) => entry.option);
 });
 
+const selectedCommercialCdnLabel = computed(() => {
+  const matched = biliCommercialCdnOptions.find((item) => item.value === cdnDialogCommercialDraft.value);
+  return matched ? matched.label : cdnDialogCommercialDraft.value;
+});
+
 function cdnLatencyToneClass(result?: BiliCdnProbeResult) {
-  if (!result) return "";
+  if (!result) return "is-idle";
   if (!result.reachable || typeof result.latencyMs !== "number") return "is-slow";
-  if (result.latencyMs < 80) return "is-fast";
-  if (result.latencyMs <= 200) return "is-medium";
+  if (result.latencyMs < 60) return "is-fast";
+  if (result.latencyMs <= 150) return "is-medium";
   return "is-slow";
 }
 
 function cdnLatencyLabel(result?: BiliCdnProbeResult) {
-  if (!result) return "";
+  if (!result) return "未测速";
   if (!result.reachable || typeof result.latencyMs !== "number") {
     return result.error || "不可达";
   }
@@ -433,8 +445,16 @@ async function handleProxyDialogConfirm() {
 
   props.onUpdateProxyField(proxyDialogMode.value, "address", address);
   props.onUpdateProxyField(proxyDialogMode.value, "port", String(portNum));
-  props.onUpdateProxyField(proxyDialogMode.value, "username", proxyDialogDraft.value.username.trim());
-  props.onUpdateProxyField(proxyDialogMode.value, "password", proxyDialogDraft.value.password);
+  props.onUpdateProxyField(
+    proxyDialogMode.value,
+    "username",
+    proxyAuthEnabled.value ? proxyDialogDraft.value.username.trim() : ""
+  );
+  props.onUpdateProxyField(
+    proxyDialogMode.value,
+    "password",
+    proxyAuthEnabled.value ? proxyDialogDraft.value.password : ""
+  );
   props.onUpdateProxyMode(proxyDialogMode.value);
   proxyDialogFeedback.value = "";
   proxyDialogFeedbackTone.value = "error";
@@ -442,32 +462,38 @@ async function handleProxyDialogConfirm() {
 }
 
 async function handleFillProxyFromSystem() {
-  const endpoint = await props.onFillProxyFromSystem(proxyDialogMode.value);
-  if (!endpoint) {
-    proxyDialogFeedbackTone.value = "error";
-    proxyDialogFeedback.value = "未获取到系统代理地址和端口";
-    return;
-  }
+  if (proxyFillingSystem.value) return;
+  proxyFillingSystem.value = true;
+  try {
+    const endpoint = await props.onFillProxyFromSystem(proxyDialogMode.value);
+    if (!endpoint) {
+      proxyDialogFeedbackTone.value = "error";
+      proxyDialogFeedback.value = "未获取到系统代理地址和端口";
+      return;
+    }
 
-  const address = endpoint.address.trim();
-  const port = endpoint.port.trim();
-  if (!address || !port) {
-    proxyDialogFeedbackTone.value = "error";
-    proxyDialogFeedback.value = "未获取到系统代理地址和端口";
-    return;
-  }
+    const address = endpoint.address.trim();
+    const port = endpoint.port.trim();
+    if (!address || !port) {
+      proxyDialogFeedbackTone.value = "error";
+      proxyDialogFeedback.value = "未获取到系统代理地址和端口";
+      return;
+    }
 
-  proxyDialogDraft.value.address = address;
-  proxyDialogDraft.value.port = port;
-  proxyDialogFeedbackTone.value = "success";
-  proxyDialogFeedback.value = "已自动获取系统代理地址和端口";
+    proxyDialogDraft.value.address = address;
+    proxyDialogDraft.value.port = port;
+    proxyDialogFeedbackTone.value = "success";
+    proxyDialogFeedback.value = "已自动获取系统代理地址和端口";
+  } finally {
+    proxyFillingSystem.value = false;
+  }
 }
 
 /**
  * 返回代理设置弹窗当前应显示的标题。
  */
 function proxyDialogTitle() {
-  return proxyDialogMode.value === "https" ? "Https代理设置" : "socket代理设置";
+  return proxyDialogMode.value === "https" ? "HTTPS 代理设置" : "SOCKS 代理设置";
 }
 
 
@@ -480,187 +506,466 @@ defineExpose({
 </script>
 
 <template>
+    <!-- HTTPS / SOCKS 代理设置弹窗 -->
     <div
         v-if="proxyDialogOpen"
-        class="settings-subtitle-dialog-mask"
+        class="netd-backdrop"
         @click="closeProxyDialog"
     >
       <div
           ref="proxyDialogRef"
-          class="settings-proxy-dialog"
+          class="netd-dialog netd-dialog-proxy"
           :class="{ dragging: proxyDialogDragging }"
           :style="{ left: `${proxyDialogPosition.x}px`, top: `${proxyDialogPosition.y}px` }"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="proxyDialogTitle()"
           @click.stop
       >
-        <div
-            class="settings-subtitle-dialog-head settings-proxy-dialog-head dialog-drag-handle"
+        <header
+            class="netd-header dialog-drag-handle"
             @pointerdown="startDrag('proxy', $event)"
         >
-          <p class="settings-subtitle-dialog-title">🌐 {{ proxyDialogTitle() }}</p>
-          <p
-              v-if="proxyDialogFeedback"
-              class="settings-proxy-dialog-feedback"
-              :class="`is-${proxyDialogFeedbackTone}`"
-          >
-            {{ proxyDialogFeedback }}
-          </p>
-          <div class="inline-actions settings-proxy-dialog-actions" @pointerdown.stop>
-            <button class="ghost-btn" type="button" @click="handleFillProxyFromSystem">自动获取地址和端口</button>
+          <div class="netd-header-left">
+            <span class="netd-header-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 2.6 16 5.1v4.7c0 3.7-2.5 6.6-6 7.6-3.5-1-6-3.9-6-7.6V5.1l6-2.5Z" />
+                <path d="M7.5 10.1 9.2 11.8 12.8 8.2" />
+              </svg>
+            </span>
+            <div class="netd-header-copy">
+              <h3 class="netd-title">{{ proxyDialogTitle() }}</h3>
+              <p class="netd-subtitle">配置代理服务器地址与端口，提升海外视频解析稳定性</p>
+            </div>
           </div>
+          <button
+              class="netd-close-btn"
+              type="button"
+              title="关闭"
+              aria-label="关闭"
+              @click="closeProxyDialog"
+          >
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M4.5 4.5 13.5 13.5M13.5 4.5l-9 9" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="netd-body">
+          <!-- 状态反馈横幅 -->
+          <div
+              v-if="proxyDialogFeedback"
+              :class="['netd-status-banner', `is-${proxyDialogFeedbackTone}`]"
+          >
+            <svg v-if="proxyDialogFeedbackTone === 'success'" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" />
+              <path d="m5.5 8.2 1.8 1.8 3.4-3.6" />
+            </svg>
+            <svg v-else viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 5.2v3.3M8 10.9h.01" />
+            </svg>
+            <span>{{ proxyDialogFeedback }}</span>
+          </div>
+
+          <!-- 分区一：服务器配置主卡片（浅柔灰托起纯白实体输入框 + host : port） -->
+          <section class="netd-server-card">
+            <div class="netd-section-head">
+              <span class="netd-section-title">服务器信息</span>
+              <button
+                  class="netd-soft-action-btn"
+                  type="button"
+                  :disabled="proxyFillingSystem"
+                  @click="handleFillProxyFromSystem"
+              >
+                <svg
+                    :class="{ spinning: proxyFillingSystem }"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.65"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                  <path d="M8 2.2v2.1M8 11.7v2.1M2.2 8h2.1M11.7 8h2.1" />
+                  <circle cx="8" cy="8" r="2.6" />
+                </svg>
+                <span>{{ proxyFillingSystem ? "获取中..." : "自动获取地址和端口" }}</span>
+              </button>
+            </div>
+
+            <div class="netd-proxy-server-grid">
+              <div class="netd-field">
+                <span class="netd-field-label">地址</span>
+                <input
+                    class="netd-input is-mono"
+                    type="text"
+                    :value="proxyDialogDraft.address"
+                    placeholder="例如: 127.0.0.1 或 proxy.example.com"
+                    @input="handleProxyFieldUpdate('address', ($event.target as HTMLInputElement).value)"
+                />
+              </div>
+              <span class="netd-host-colon" aria-hidden="true">:</span>
+              <div class="netd-field">
+                <span class="netd-field-label">端口</span>
+                <input
+                    class="netd-input is-mono is-tabular"
+                    type="text"
+                    :value="proxyDialogDraft.port"
+                    placeholder="7890"
+                    @input="handleProxyFieldUpdate('port', ($event.target as HTMLInputElement).value)"
+                />
+              </div>
+            </div>
+          </section>
+
+          <!-- 分区二：身份验证（智能可折叠开关卡片） -->
+          <section class="netd-auth-card">
+            <div class="netd-auth-head-row">
+              <div class="netd-auth-head">
+                <svg class="netd-auth-lock-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3.2" y="7.2" width="9.6" height="6.4" rx="1.8" />
+                  <path d="M5.4 7.2V5.3a2.6 2.6 0 0 1 5.2 0v1.9" />
+                </svg>
+                <span class="netd-section-title">身份验证</span>
+                <span class="netd-optional-badge">可选</span>
+              </div>
+              <label class="netd-switch" :title="proxyAuthEnabled ? '关闭身份验证' : '开启身份验证'">
+                <input
+                    type="checkbox"
+                    :checked="proxyAuthEnabled"
+                    @change="proxyAuthEnabled = ($event.target as HTMLInputElement).checked"
+                />
+                <span class="netd-switch-track" aria-hidden="true">
+                  <span class="netd-switch-thumb"></span>
+                </span>
+              </label>
+            </div>
+
+            <p v-if="!proxyAuthEnabled" class="netd-auth-collapsed-hint">
+              如需代理鉴权可开启此项
+            </p>
+
+            <div v-else class="netd-auth-grid">
+              <div class="netd-field">
+                <span class="netd-field-label">用户名</span>
+                <input
+                    class="netd-input"
+                    type="text"
+                    :value="proxyDialogDraft.username"
+                    placeholder="没有可留空"
+                    @input="handleProxyFieldUpdate('username', ($event.target as HTMLInputElement).value)"
+                />
+              </div>
+              <div class="netd-field">
+                <span class="netd-field-label">密码</span>
+                <div class="netd-password-wrap">
+                  <input
+                      class="netd-input is-has-suffix"
+                      :type="proxyPasswordVisible ? 'text' : 'password'"
+                      :value="proxyDialogDraft.password"
+                      placeholder="没有可留空"
+                      @input="handleProxyFieldUpdate('password', ($event.target as HTMLInputElement).value)"
+                  />
+                  <button
+                      class="netd-eye-btn"
+                      type="button"
+                      :title="proxyPasswordVisible ? '隐藏密码' : '显示密码'"
+                      :aria-label="proxyPasswordVisible ? '隐藏密码' : '显示密码'"
+                      @click="proxyPasswordVisible = !proxyPasswordVisible"
+                  >
+                    <svg v-if="proxyPasswordVisible" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M2.2 9s2.6-4.4 6.8-4.4S15.8 9 15.8 9s-2.6 4.4-6.8 4.4S2.2 9 2.2 9Z" />
+                      <circle cx="9" cy="9" r="2.1" />
+                    </svg>
+                    <svg v-else viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M2.5 2.5 15.5 15.5" />
+                      <path d="M7.5 4.8A6.9 6.9 0 0 1 9 4.6c4.2 0 6.8 4.4 6.8 4.4a11.7 11.7 0 0 1-2.4 2.8" />
+                      <path d="M10.5 13.2A6.9 6.9 0 0 1 9 13.4c-4.2 0-6.8-4.4-6.8-4.4a11.7 11.7 0 0 1 2.8-3.1" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
-        <div class="settings-proxy-dialog-grid">
-          <label>
-            地址
-            <input
-                :value="proxyDialogDraft.address"
-                placeholder="例如: 127.0.0.1 或 proxy.example.com"
-                @input="handleProxyFieldUpdate('address', ($event.target as HTMLInputElement).value)"
-            />
-          </label>
-          <label>
-            端口
-            <input
-                :value="proxyDialogDraft.port"
-                placeholder="例如: 7890"
-                @input="handleProxyFieldUpdate('port', ($event.target as HTMLInputElement).value)"
-            />
-          </label>
-          <label>
-            用户名
-            <input
-                :value="proxyDialogDraft.username"
-                placeholder="没有可留空"
-                @input="handleProxyFieldUpdate('username', ($event.target as HTMLInputElement).value)"
-            />
-          </label>
-          <label>
-            密码
-            <input
-                :value="proxyDialogDraft.password"
-                type="password"
-                placeholder="没有可留空"
-                @input="handleProxyFieldUpdate('password', ($event.target as HTMLInputElement).value)"
-            />
-          </label>
-        </div>
-        <div class="settings-proxy-dialog-footer">
-          <button class="primary-btn settings-proxy-dialog-submit" type="button" @click="handleProxyDialogConfirm">确定</button>
-          <button class="ghost-btn settings-proxy-dialog-cancel" type="button" @click="closeProxyDialog">取消</button>
-        </div>
+
+        <footer class="netd-footer">
+          <span class="netd-footer-hint">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 7.2v3.6M8 5.2h.01" />
+            </svg>
+            <span>仅在保存后生效</span>
+          </span>
+          <div class="netd-footer-actions">
+            <button class="netd-cancel-btn" type="button" @click="closeProxyDialog">取消</button>
+            <button class="netd-confirm-btn" type="button" @click="handleProxyDialogConfirm">确定</button>
+          </div>
+        </footer>
       </div>
     </div>
 
+    <!-- 优质商业 CDN / 自定义 CDN 设置弹窗 -->
     <div
         v-if="cdnDialogOpen"
-        class="settings-subtitle-dialog-mask"
+        class="netd-backdrop"
         @click="closeCdnDialog"
     >
       <div
           ref="cdnDialogRef"
-          class="settings-cdn-dialog"
-          :class="{ dragging: cdnDialogDragging }"
+          :class="['netd-dialog', cdnDialogMode === 'commercial' ? 'netd-dialog-cdn-commercial' : 'netd-dialog-cdn-custom', { dragging: cdnDialogDragging }]"
           :style="{ left: `${cdnDialogPosition.x}px`, top: `${cdnDialogPosition.y}px` }"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="cdnDialogMode === 'commercial' ? '优质商业 CDN 设置' : '自定义 CDN 设置'"
           @click.stop
       >
-        <div
-            class="settings-subtitle-dialog-head settings-cdn-dialog-head dialog-drag-handle"
-            :class="{ 'is-commercial': cdnDialogMode === 'commercial' }"
+        <header
+            class="netd-header dialog-drag-handle"
             @pointerdown="startDrag('cdn', $event)"
         >
-          <p class="settings-subtitle-dialog-title">
-            🌐 {{ cdnDialogMode === "commercial" ? "优质商业 CDN 设置" : "自定义 CDN 设置" }}
-          </p>
-          <p
-              v-if="cdnDialogFeedback"
-              class="settings-proxy-dialog-feedback"
-              :class="`is-${cdnDialogFeedbackTone}`"
-          >
-            {{ cdnDialogFeedback }}
-          </p>
-          <div class="inline-actions settings-cdn-dialog-actions" @pointerdown.stop>
+          <div class="netd-header-left">
+            <span class="netd-header-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="10" cy="10" r="7.2" />
+                <path d="M3.2 7.6h13.6M3.2 12.4h13.6M10 2.8a10.5 10.5 0 0 1 0 14.4M10 2.8a10.5 10.5 0 0 0 0 14.4" />
+              </svg>
+            </span>
+            <div class="netd-header-copy">
+              <h3 class="netd-title">
+                {{ cdnDialogMode === "commercial" ? "优质商业 CDN 设置" : "自定义 CDN 设置" }}
+              </h3>
+              <p class="netd-subtitle">
+                {{
+                  cdnDialogMode === "commercial"
+                    ? "按测速延迟自动排序，选择更快的 B 站直连加速节点"
+                    : "填写自定义 B 站直连加速域名并测试连通性"
+                }}
+              </p>
+            </div>
+          </div>
+
+          <div class="netd-header-right" @pointerdown.stop>
             <button
                 v-if="cdnDialogMode === 'commercial'"
-                class="ghost-btn"
+                class="netd-probe-btn"
                 type="button"
                 :disabled="cdnProbingCommercial"
                 @click="handleProbeCommercialCdns"
             >
-              {{ cdnProbingCommercial ? "⚡ 测速中..." : "⚡ 一键测速" }}
+              <svg
+                  v-if="cdnProbingCommercial"
+                  class="spinning"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+              >
+                <path d="M13 8a5 5 0 1 1-1.5-3.6" />
+              </svg>
+              <svg
+                  v-else
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+              >
+                <path d="M8.8 2.2 4.2 8.8h3.6l-.6 5 4.6-6.6H8.2l.6-5Z" />
+              </svg>
+              <span>{{ cdnProbingCommercial ? "测速中..." : "一键测速" }}</span>
             </button>
+
             <button
-                v-else
-                class="ghost-btn"
+                class="netd-close-btn"
                 type="button"
-                :disabled="cdnProbingCustom"
-                @click="handleProbeCustomCdn"
+                title="关闭"
+                aria-label="关闭"
+                @click="closeCdnDialog"
             >
-              {{ cdnProbingCustom ? "测试中..." : "测试连通性" }}
+              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <path d="M4.5 4.5 13.5 13.5M13.5 4.5l-9 9" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- 商业 CDN 节点列表 -->
+        <div v-if="cdnDialogMode === 'commercial'" class="netd-body netd-cdn-body">
+          <div
+              v-if="cdnDialogFeedback"
+              :class="['netd-status-banner', `is-${cdnDialogFeedbackTone}`]"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 5.2v3.3M8 10.9h.01" />
+            </svg>
+            <span>{{ cdnDialogFeedback }}</span>
+          </div>
+
+          <div class="netd-cdn-list" role="radiogroup" aria-label="优质商业 CDN 节点列表">
+            <button
+                v-for="item in sortedCommercialCdnOptions"
+                :key="item.value"
+                type="button"
+                role="radio"
+                class="netd-cdn-card"
+                :class="{ active: cdnDialogCommercialDraft === item.value }"
+                :aria-checked="cdnDialogCommercialDraft === item.value"
+                @click="cdnDialogCommercialDraft = item.value; cdnDialogFeedback = ''"
+            >
+              <span class="netd-cdn-logo-box" aria-hidden="true">
+                <img
+                    class="netd-cdn-logo-img"
+                    :src="commercialCdnProviderLogos[item.provider].src"
+                    :alt="commercialCdnProviderLogos[item.provider].alt"
+                />
+              </span>
+
+              <span class="netd-cdn-card-mid">
+                <span class="netd-cdn-card-top">
+                  <span class="netd-cdn-card-name">{{ item.label }}</span>
+                  <code class="netd-cdn-host-pill">{{ item.value }}</code>
+                </span>
+                <span class="netd-cdn-card-desc">{{ item.description }}</span>
+              </span>
+
+              <span class="netd-cdn-card-right">
+                <span
+                    v-if="cdnProbingCommercial"
+                    class="netd-latency-pill is-probing"
+                >
+                  测速中...
+                </span>
+                <span
+                    v-else
+                    :class="['netd-latency-pill', cdnLatencyToneClass(cdnProbeResults[item.value])]"
+                >
+                  {{ cdnLatencyLabel(cdnProbeResults[item.value]) }}
+                </span>
+
+                <span class="netd-radio-check" aria-hidden="true">
+                  <svg v-if="cdnDialogCommercialDraft === item.value" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m2.4 6.2 2.4 2.4 4.8-4.8" />
+                  </svg>
+                </span>
+              </span>
             </button>
           </div>
         </div>
 
-        <div v-if="cdnDialogMode === 'commercial'" class="settings-cdn-node-list" role="radiogroup" aria-label="优质商业 CDN 节点列表">
-          <button
-              v-for="item in sortedCommercialCdnOptions"
-              :key="item.value"
-              type="button"
-              role="radio"
-              class="settings-cdn-node-card"
-              :class="{ active: cdnDialogCommercialDraft === item.value }"
-              :aria-checked="cdnDialogCommercialDraft === item.value"
-              @click="cdnDialogCommercialDraft = item.value; cdnDialogFeedback = ''"
+        <!-- 自定义 CDN 主体 -->
+        <div v-else class="netd-body">
+          <div class="netd-field">
+            <span class="netd-field-label">自定义 CDN 域名</span>
+            <div class="netd-custom-cdn-row">
+              <div class="netd-url-wrap">
+                <span class="netd-url-prefix-icon" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6.8 9.2a3 3 0 0 0 4.2 0l1.9-1.9a3 3 0 0 0-4.2-4.2l-1 1" />
+                    <path d="M9.2 6.8a3 3 0 0 0-4.2 0L3.1 8.7a3 3 0 0 0 4.2 4.2l1-1" />
+                  </svg>
+                </span>
+                <input
+                    class="netd-url-input"
+                    type="text"
+                    :value="cdnDialogCustomDraft"
+                    placeholder="例如：upos-sz-mirrorcos.bilivideo.com"
+                    @input="cdnDialogCustomDraft = ($event.target as HTMLInputElement).value; cdnDialogFeedback = ''"
+                />
+                <button
+                    v-if="cdnDialogCustomDraft"
+                    class="netd-url-clear"
+                    type="button"
+                    title="清空域名"
+                    aria-label="清空域名"
+                    @click="cdnDialogCustomDraft = ''; cdnDialogFeedback = ''"
+                >
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <path d="M4.5 4.5 11.5 11.5M11.5 4.5l-7 7" />
+                  </svg>
+                </button>
+              </div>
+
+              <button
+                  class="netd-test-btn"
+                  type="button"
+                  :disabled="cdnProbingCustom"
+                  @click="handleProbeCustomCdn"
+              >
+                <svg
+                    v-if="cdnProbingCustom"
+                    class="spinning"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                >
+                  <path d="M13 8a5 5 0 1 1-1.5-3.6" />
+                </svg>
+                <svg
+                    v-else
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.65"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                  <path d="M3.2 10.6a6.8 6.8 0 0 1 9.6 0M5.3 12.6a3.9 3.9 0 0 1 5.4 0M1.8 8.3a9.2 9.2 0 0 1 12.4 0" />
+                  <circle cx="8" cy="13.5" r="0.8" fill="currentColor" stroke="none" />
+                </svg>
+                <span>{{ cdnProbingCustom ? "测试中..." : "测试连通性" }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+              v-if="cdnDialogFeedback"
+              :class="['netd-status-banner', `is-${cdnDialogFeedbackTone}`]"
           >
-            <div class="settings-cdn-node-card-head">
-              <span class="settings-proxy-mode-dot"></span>
-              <span class="settings-cdn-node-title">{{ item.label }}</span>
-              <code class="settings-cdn-node-host">{{ item.value }}</code>
-            </div>
-            <div class="settings-cdn-node-card-foot">
-              <img
-                  class="settings-cdn-node-logo"
-                  :src="commercialCdnProviderLogos[item.provider].src"
-                  :alt="commercialCdnProviderLogos[item.provider].alt"
-              />
-              <p class="settings-cdn-node-desc">{{ item.description }}</p>
-              <span
-                  v-if="cdnProbingCommercial"
-                  class="settings-cdn-latency-badge is-probing"
-              >
-                测速中...
-              </span>
-              <span
-                  v-else-if="cdnProbeResults[item.value]"
-                  class="settings-cdn-latency-badge"
-                  :class="cdnLatencyToneClass(cdnProbeResults[item.value])"
-              >
-                {{ cdnLatencyLabel(cdnProbeResults[item.value]) }}
-              </span>
-            </div>
-          </button>
+            <svg v-if="cdnDialogFeedbackTone === 'success'" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" />
+              <path d="m5.5 8.2 1.8 1.8 3.4-3.6" />
+            </svg>
+            <svg v-else viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 5.2v3.3M8 10.9h.01" />
+            </svg>
+            <span>{{ cdnDialogFeedback }}</span>
+          </div>
+
+          <div class="netd-info-card">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" />
+              <path d="M8 7.2v3.6M8 5.2h.01" />
+            </svg>
+            <span>
+              支持填写纯域名或带 https:// 前缀；仅对 B 站官方直连生效，若该节点不可用会自动回退默认节点。
+            </span>
+          </div>
         </div>
 
-        <div v-else class="settings-cdn-custom-body">
-          <label class="settings-cdn-custom-field">
-            <span class="settings-cdn-custom-label">自定义 CDN 域名</span>
-            <input
-                class="settings-cdn-input"
-                type="text"
-                :value="cdnDialogCustomDraft"
-                placeholder="例如：upos-sz-mirrorcos.bilivideo.com"
-                @input="cdnDialogCustomDraft = ($event.target as HTMLInputElement).value; cdnDialogFeedback = ''"
-            />
-          </label>
-          <p class="settings-cdn-hint">
-            支持填写纯域名或带 https:// 前缀；仅对 B 站官方直连生效，若该节点不可用会自动回退默认节点。
-          </p>
-        </div>
-
-        <div class="settings-proxy-dialog-footer">
-          <button class="primary-btn settings-proxy-dialog-submit" type="button" @click="handleCdnDialogConfirm">确定</button>
-          <button class="ghost-btn settings-proxy-dialog-cancel" type="button" @click="closeCdnDialog">取消</button>
-        </div>
+        <footer class="netd-footer">
+          <span v-if="cdnDialogMode === 'commercial'" class="netd-footer-selection">
+            已选：<strong>{{ selectedCommercialCdnLabel }}</strong>
+          </span>
+          <span v-else class="netd-footer-hint">支持纯域名或 https:// 地址</span>
+          <div class="netd-footer-actions">
+            <button class="netd-cancel-btn" type="button" @click="closeCdnDialog">取消</button>
+            <button class="netd-confirm-btn" type="button" @click="handleCdnDialogConfirm">确定</button>
+          </div>
+        </footer>
       </div>
     </div>
-
 </template>
 

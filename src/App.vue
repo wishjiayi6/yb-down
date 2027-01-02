@@ -658,6 +658,7 @@ useAppPageContexts({
   startAllTasks,
   startBiliQrLogin,
   statusLabel,
+  switchTab,
   syncYoutubeWebviewCookies,
   togglePauseResume,
   toolUpdates,

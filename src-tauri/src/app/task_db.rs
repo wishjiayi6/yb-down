@@ -154,7 +154,6 @@ pub(super) fn upsert_task_records_to_db_sync(
             "INSERT INTO task_records (scope, id, sort_order, updated_at, task_json)
              VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT(scope, id) DO UPDATE SET
-               sort_order = excluded.sort_order,
                updated_at = excluded.updated_at,
                task_json = excluded.task_json",
         )
@@ -175,7 +174,7 @@ pub(super) fn upsert_task_records_to_db_sync(
     Ok(())
 }
 
-/// 在指定作用域最前面插入一条任务记录。
+/// 在指定作用域最前面插入一条任务记录（利用索引取 `MIN(sort_order) - 1`，避免 O(N) 全表更新）。
 pub(in crate::app) fn prepend_task_record_to_db_sync(
     path: &Path,
     scope: &str,
@@ -185,24 +184,25 @@ pub(in crate::app) fn prepend_task_record_to_db_sync(
     let transaction = connection
         .transaction()
         .map_err(|err| format!("创建任务数据库事务失败: {err}"))?;
-    transaction
-        .execute(
-            "UPDATE task_records SET sort_order = sort_order + 1 WHERE scope = ?1",
+    let next_sort_order: i64 = transaction
+        .query_row(
+            "SELECT COALESCE(MIN(sort_order), 0) - 1 FROM task_records WHERE scope = ?1",
             params![scope],
+            |row| row.get(0),
         )
-        .map_err(|err| format!("更新任务顺序失败: {err}"))?;
+        .map_err(|err| format!("查询任务最小顺序失败: {err}"))?;
 
     let task_json =
         serde_json::to_string(task).map_err(|err| format!("序列化任务记录失败: {err}"))?;
     transaction
         .execute(
             "INSERT INTO task_records (scope, id, sort_order, updated_at, task_json)
-             VALUES (?1, ?2, 0, ?3, ?4)
+             VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT(scope, id) DO UPDATE SET
                sort_order = excluded.sort_order,
                updated_at = excluded.updated_at,
                task_json = excluded.task_json",
-            params![scope, task.id, now_seconds() as i64, task_json],
+            params![scope, task.id, next_sort_order, now_seconds() as i64, task_json],
         )
         .map_err(|err| format!("写入任务记录失败: {err}"))?;
     transaction
@@ -517,14 +517,31 @@ mod tests {
             vec!["BV3", "BV1", "BV2"]
         );
 
-        // Upsert updates existing record without removing others
+        // Upsert updates existing record without removing others or breaking prepended order
         let mut t2_updated = t2.clone();
         t2_updated.status = "finished".to_string();
         upsert_task_records_to_db_sync(&db_path, TASK_SCOPE_HISTORY, &[(2, t2_updated)])
             .expect("upsert");
         let after_upsert =
             load_task_records_from_db_sync(&db_path, TASK_SCOPE_HISTORY).expect("load after upsert");
+        assert_eq!(
+            after_upsert.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            vec!["BV3", "BV1", "BV2"]
+        );
         assert_eq!(after_upsert[2].status, "finished");
+
+        // Updating prepended head item in-place keeps it at the front
+        let mut t3_updated = t3.clone();
+        t3_updated.status = "finished".to_string();
+        upsert_task_records_to_db_sync(&db_path, TASK_SCOPE_HISTORY, &[(0, t3_updated)])
+            .expect("upsert head");
+        let after_head_upsert = load_task_records_from_db_sync(&db_path, TASK_SCOPE_HISTORY)
+            .expect("load after head upsert");
+        assert_eq!(
+            after_head_upsert.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            vec!["BV3", "BV1", "BV2"]
+        );
+        assert_eq!(after_head_upsert[0].status, "finished");
 
         // Delete from history does not affect completed scope
         delete_task_record_from_db_sync(&db_path, TASK_SCOPE_HISTORY, "BV1").expect("delete");

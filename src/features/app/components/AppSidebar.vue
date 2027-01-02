@@ -410,7 +410,9 @@ onBeforeUnmount(() => {
               @pointerdown.stop
               @click="closeBrandAccountModal"
             >
-              ×
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
             </button>
           </header>
 
@@ -433,7 +435,7 @@ onBeforeUnmount(() => {
           <footer class="brand-account-modal-settings">
             <div class="brand-account-setting-copy">
               <strong>鼠标悬浮展示</strong>
-              <span>鼠标滑过左上角应用 Logo 时自动悬浮显示登录信息</span>
+              <span>滑过左上角应用 Logo 时自动悬浮显示登录信息</span>
             </div>
             <label class="brand-account-switch" aria-label="开启鼠标悬浮展示">
               <input
@@ -462,19 +464,20 @@ onBeforeUnmount(() => {
 <style>
 .brand-account-modal-backdrop {
   z-index: 120;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .brand-account-modal {
   position: fixed;
-  width: min(420px, calc(100vw - 32px));
-  border: 1px solid var(--panel-border);
-  border-radius: 24px;
-  background:
-    radial-gradient(circle at 16% 18%, rgba(84, 142, 255, 0.14) 0%, rgba(84, 142, 255, 0) 32%),
-    radial-gradient(circle at 88% 86%, rgba(29, 196, 179, 0.1) 0%, rgba(29, 196, 179, 0) 38%),
-    var(--panel-bg);
+  width: min(404px, calc(100vw - 32px));
+  border: 1px solid var(--panel-border, rgba(15, 23, 42, 0.08));
+  border-radius: 20px;
+  background: var(--panel-card-bg, #ffffff);
   color: var(--app-text);
-  box-shadow: var(--shadow-soft);
+  box-shadow:
+    0 18px 46px rgba(15, 23, 42, 0.16),
+    0 2px 8px rgba(15, 23, 42, 0.06);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -488,8 +491,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 20px 14px;
-  border-bottom: 1px solid var(--panel-border-soft);
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--panel-border-soft, #f1efea);
   cursor: grab;
   user-select: none;
 }
@@ -501,41 +504,46 @@ onBeforeUnmount(() => {
 .brand-account-modal-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 .brand-account-modal-logo {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
   object-fit: cover;
 }
 
 .brand-account-modal-brand strong {
   color: var(--heading-text);
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
 }
 
 .brand-account-modal-close {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 1px solid var(--panel-border-soft);
-  border-radius: 999px;
-  background: var(--ghost-btn-bg);
-  color: var(--soft-text);
-  font-size: 18px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted-text, #94a3b8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.15s ease;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.brand-account-modal-close svg {
+  width: 14px;
+  height: 14px;
 }
 
 .brand-account-modal-close:hover {
-  border-color: var(--panel-border);
-  color: var(--heading-text);
+  background: color-mix(in srgb, var(--heading-text, #1e293b) 8%, transparent);
+  color: var(--heading-text, #334155);
 }
 
 .brand-account-modal-close:active {
@@ -546,19 +554,14 @@ onBeforeUnmount(() => {
   display: grid;
 }
 
-.brand-account-modal-body .brand-hover-section:first-child .brand-login-actions,
-.brand-account-modal-body .brand-hover-section:last-child .brand-login-actions {
-  margin-bottom: 0;
-}
-
 .brand-account-modal-settings {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 14px 22px 16px;
-  border-top: 1px solid var(--panel-border-soft);
-  background: color-mix(in srgb, var(--parse-panel-bg) 72%, transparent);
+  padding: 12px 18px;
+  border-top: 1px solid var(--panel-border-soft, #f0ede7);
+  background: var(--parse-panel-bg, #f8f7f4);
 }
 
 .brand-account-setting-copy {
@@ -569,15 +572,15 @@ onBeforeUnmount(() => {
 }
 
 .brand-account-setting-copy strong {
-  color: var(--heading-text);
+  color: var(--heading-text, #334155);
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.3;
 }
 
 .brand-account-setting-copy span {
-  color: var(--muted-text);
-  font-size: 12px;
+  color: var(--muted-text, #8c867e);
+  font-size: 11.5px;
   line-height: 1.4;
 }
 
@@ -602,10 +605,10 @@ onBeforeUnmount(() => {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 38px;
+  width: 40px;
   height: 22px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--muted-text) 36%, transparent);
+  background: color-mix(in srgb, var(--muted-text, #a8a29e) 38%, transparent);
   transition: background 0.18s ease;
 }
 
@@ -624,6 +627,6 @@ onBeforeUnmount(() => {
 }
 
 .brand-account-switch-input:checked + .brand-account-switch-track .brand-account-switch-thumb {
-  transform: translateX(19px);
+  transform: translateX(21px);
 }
 </style>

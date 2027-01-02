@@ -84,6 +84,7 @@ export function useAppPageContexts(deps: Record<string, any>) {
     startAllTasks,
     startBiliQrLogin,
     statusLabel,
+    switchTab,
     syncYoutubeWebviewCookies,
     togglePauseResume,
     toolUpdates,
@@ -461,5 +462,6 @@ export function useAppPageContexts(deps: Record<string, any>) {
     onClearCompletedTasks: clearCompletedTasks,
     onOpenOutputDir: openOutputDir,
     onOpenCompletedVideo: openCompletedVideoFile,
+    onNavigateToSearch: typeof switchTab === "function" ? () => switchTab("search") : undefined,
   });
 }

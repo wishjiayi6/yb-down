@@ -26,7 +26,7 @@ interface UseDownloaderLifecycleOptions {
   stopClipboardMonitoring: () => void;
   stopTerminalStateRefresh?: () => void;
   cleanupAuth: () => void;
-  appendLog: (line: string) => void;
+  appendLog?: (line: string) => void;
   refreshEnvironment: () => Promise<void>;
   refreshYtDlpEnvironment: () => Promise<void>;
   syncRuntimeDownloadPreferences: () => Promise<void>;
@@ -55,7 +55,6 @@ export function useDownloaderLifecycle(options: UseDownloaderLifecycleOptions) {
     stopClipboardMonitoring,
     stopTerminalStateRefresh,
     cleanupAuth,
-    appendLog,
     refreshEnvironment,
     refreshYtDlpEnvironment,
     syncRuntimeDownloadPreferences,
@@ -96,59 +95,36 @@ export function useDownloaderLifecycle(options: UseDownloaderLifecycleOptions) {
     window.addEventListener("click", hideContextMenu);
     window.addEventListener("contextmenu", handleGlobalContextMenu);
 
-    registerUnlistener(
-      await listen(HISTORY_LOADED_EVENT, () => {
+    const registered = await Promise.all([
+      listen(HISTORY_LOADED_EVENT, () => {
         void refreshHistory();
-      })
-    );
-
-    registerUnlistener(
-      await listen<ProgressPayload>("download://progress", (event) => {
+      }),
+      listen<ProgressPayload>("download://progress", (event) => {
         onDownloadProgress(event.payload);
-      })
-    );
-
-    registerUnlistener(
-      await listen<CollectionEntryEvent>("collection://entry", (event) => {
+      }),
+      listen<CollectionEntryEvent>("collection://entry", (event) => {
         onCollectionEntry(event.payload);
-      })
-    );
-
-    registerUnlistener(
-      await listen<CollectionProgressEvent>("collection://progress", (event) => {
+      }),
+      listen<CollectionProgressEvent>("collection://progress", (event) => {
         onCollectionProgress(event.payload);
-      })
-    );
-
-    registerUnlistener(
-      await listen<CollectionDoneEvent>("collection://done", (event) => {
+      }),
+      listen<CollectionDoneEvent>("collection://done", (event) => {
         onCollectionDone(event.payload);
-      })
-    );
-
-    registerUnlistener(
-      await listen<CollectionErrorEvent>("collection://error", (event) => {
+      }),
+      listen<CollectionErrorEvent>("collection://error", (event) => {
         onCollectionError(event.payload);
-      })
-    );
-
-    registerUnlistener(
-      await listen<PreviewProgressEvent>("preview://progress", (event) => {
+      }),
+      listen<PreviewProgressEvent>("preview://progress", (event) => {
         onPreviewProgress(event.payload);
-      })
-    );
-
-    registerUnlistener(
-      await listen<PreviewDoneEvent>("preview://done", (event) => {
+      }),
+      listen<PreviewDoneEvent>("preview://done", (event) => {
         onPreviewDone(event.payload);
-      })
-    );
-
-    registerUnlistener(
-      await listen<PreviewErrorEvent>("preview://error", (event) => {
+      }),
+      listen<PreviewErrorEvent>("preview://error", (event) => {
         onPreviewError(event.payload);
       })
-    );
+    ]);
+    registered.forEach(registerUnlistener);
 
     if (unmounted) {
       return;

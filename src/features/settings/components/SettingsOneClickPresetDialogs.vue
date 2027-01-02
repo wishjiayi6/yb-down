@@ -233,27 +233,25 @@ function closeIsolatedSubtitleDialog() {
   isolatedSubtitleDialogOpen.value = false;
 }
 
-function handleDefaultSubtitleToggle(event: Event) {
-  const checked = (event.target as HTMLInputElement).checked;
-  props.onUpdateDefaultDownloadSubtitle(checked);
-  defaultSubtitleDialogOpen.value = checked;
+function handleDefaultSubtitleChipToggle() {
+  const nextChecked = !props.defaultDownloadSubtitle;
+  props.onUpdateDefaultDownloadSubtitle(nextChecked);
+  defaultSubtitleDialogOpen.value = nextChecked;
 }
 
-function handleIsolatedSubtitleToggle(event: Event) {
-  const checked = (event.target as HTMLInputElement).checked;
-  if (!checked) {
+function handleIsolatedSubtitleChipToggle() {
+  const isCurrentlyChecked = props.isolatedDefaultSubtitlePreset !== "none";
+  if (isCurrentlyChecked) {
     props.onUpdateIsolatedDefaultSubtitlePreset("none");
     isolatedSubtitleDialogOpen.value = false;
     return;
   }
 
-  if (props.isolatedDefaultSubtitlePreset === "none") {
-    props.onUpdateIsolatedDefaultSubtitlePreset(
-      props.isolatedLastEnabledSubtitlePreset === "none"
-        ? "zh-Han-json3"
-        : props.isolatedLastEnabledSubtitlePreset
-    );
-  }
+  props.onUpdateIsolatedDefaultSubtitlePreset(
+    props.isolatedLastEnabledSubtitlePreset === "none"
+      ? "zh-Han-json3"
+      : props.isolatedLastEnabledSubtitlePreset
+  );
   isolatedSubtitleDialogOpen.value = true;
 }
 
@@ -311,149 +309,230 @@ defineExpose({
 </script>
 
 <template>
+  <!-- B 站一键下载预设弹窗 -->
   <div
       v-if="defaultParameterPresetDialogOpen"
-      class="settings-preset-dialog-backdrop one-click-download-dialog-backdrop"
+      class="ocp-backdrop"
       @click="closeDefaultParameterPresetDialog"
   ></div>
   <div
       v-if="defaultParameterPresetDialogOpen"
-      class="settings-preset-dialog-layer is-default"
+      class="ocp-layer is-default"
       :class="{ 'is-split': isolatedParameterPresetDialogOpen }"
   >
     <div
         ref="defaultPresetDialogRef"
-        class="settings-preset-dialog"
+        class="ocp-dialog"
         :class="{ dragging: defaultPresetDialogDragging }"
         :style="{ left: `${defaultPresetDialogPosition.x}px`, top: `${defaultPresetDialogPosition.y}px` }"
         role="dialog"
         aria-modal="true"
-        aria-label="B站一键下载设置"
+        aria-label="B 站一键下载预设"
         @pointermove="handlePointerMove"
         @pointerup="handlePointerUp"
         @pointercancel="handlePointerUp"
         @click.stop
     >
-      <div
-          class="settings-preset-dialog-head dialog-drag-handle"
+      <header
+          class="ocp-header dialog-drag-handle"
           @pointerdown="handleDragStart('default', $event)"
       >
-        <div class="settings-defaults-head">
-          <div class="settings-defaults-title">
-            <img :src="bilibiliLogo" alt="" aria-hidden="true" class="settings-defaults-logo" />
-            <span>B站一键下载</span>
+        <div class="ocp-header-left">
+          <span class="ocp-brand-icon is-bili" aria-hidden="true">
+            <img :src="bilibiliLogo" alt="" class="ocp-brand-img" />
+          </span>
+          <div class="ocp-header-copy">
+            <h3 class="ocp-title">B 站一键下载预设</h3>
+            <p class="ocp-subtitle">开启一键下载后，解析完成将自动按以下参数下载</p>
           </div>
         </div>
-
-        <button class="settings-preset-dialog-close" type="button" aria-label="关闭B站一键下载弹窗" @click="closeDefaultParameterPresetDialog">
-          ×
-        </button>
-      </div>
-
-      <div class="settings-defaults-list">
-        <label class="settings-defaults-row">
-          <span class="settings-defaults-label">下载</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="defaultMediaMode"
-              :options="mediaModeOptions"
-              @update:model-value="onUpdateDefaultMediaMode($event as MediaMode)"
-          />
-        </label>
-
-        <label v-if="defaultMediaMode !== 'audio'" class="settings-defaults-row">
-          <span class="settings-defaults-label">质量</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="defaultResolutionPreset"
-              :options="resolutionPresetOptions"
-              @update:model-value="onUpdateDefaultResolutionPreset($event as DefaultResolutionPreset)"
-          />
-        </label>
-
-        <label v-if="defaultMediaMode !== 'video'" class="settings-defaults-row">
-          <span class="settings-defaults-label">音质</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="defaultAudioQualityPreset"
-              :options="audioQualityPresetOptions"
-              @update:model-value="onUpdateDefaultAudioQualityPreset($event as DefaultAudioQualityPreset)"
-          />
-        </label>
-
-        <label class="settings-defaults-row">
-          <span class="settings-defaults-label">格式</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="defaultContainerPreset"
-              :options="defaultMediaMode === 'audio' ? audioContainerPresetOptions : videoContainerPresetOptions"
-              @update:model-value="onUpdateDefaultContainerPreset($event as DefaultContainerPreset)"
-          />
-        </label>
-
-        <label v-if="defaultMediaMode !== 'audio'" class="settings-defaults-row">
-          <span class="settings-defaults-label">视频编码</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="defaultVideoCodecPreset"
-              :options="videoCodecPresetOptions"
-              @update:model-value="onUpdateDefaultVideoCodecPreset($event as DefaultVideoCodecPreset)"
-          />
-        </label>
-
-        <label v-if="defaultMediaMode !== 'video'" class="settings-defaults-row">
-          <span class="settings-defaults-label">音频编码</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="defaultAudioCodecPreset"
-              :options="audioCodecPresetOptions"
-              @update:model-value="onUpdateDefaultAudioCodecPreset($event as DefaultAudioCodecPreset)"
-          />
-        </label>
-
-        <p
-            v-if="defaultMediaMode !== 'audio' && defaultResolutionPreset === 'highest'"
-            class="settings-cdn-hint"
-            style="margin: 2px 0 4px;"
+        <button
+            class="ocp-close-btn"
+            type="button"
+            title="关闭"
+            aria-label="关闭 B 站一键下载预设"
+            @click="closeDefaultParameterPresetDialog"
         >
-          最高画质模式下将自动放开视频编码以优先保证最高清晰度。
-        </p>
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4.5 4.5 13.5 13.5M13.5 4.5l-9 9" />
+          </svg>
+        </button>
+      </header>
 
-        <div class="settings-defaults-toggles" role="group" aria-label="默认附加内容">
-          <label class="settings-defaults-toggle">
-            <input
-                type="checkbox"
-                :checked="defaultDownloadThumbnail"
-                @change="onUpdateDefaultDownloadThumbnail(($event.target as HTMLInputElement).checked)"
-            />
-            <span>封面</span>
-          </label>
+      <div class="ocp-body">
+        <!-- 区块一：基础配置 -->
+        <section class="ocp-section-card">
+          <h4 class="ocp-section-title">基础配置</h4>
 
-          <label class="settings-defaults-toggle">
-            <input
-                type="checkbox"
-                :checked="defaultDownloadSubtitle"
-                @change="handleDefaultSubtitleToggle"
-            />
-            <span @click.prevent="openDefaultSubtitleDialog">字幕</span>
-          </label>
+          <div class="ocp-field">
+            <span class="ocp-field-label">下载内容</span>
+            <div class="ocp-segmented" role="tablist" aria-label="下载内容">
+              <button
+                  v-for="option in mediaModeOptions"
+                  :key="`bili-mode-${option.value}`"
+                  type="button"
+                  role="tab"
+                  :aria-selected="defaultMediaMode === option.value"
+                  :class="['ocp-seg-btn', { active: defaultMediaMode === option.value }]"
+                  @click="onUpdateDefaultMediaMode(option.value)"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </div>
 
-          <label class="settings-defaults-toggle">
-            <input
-                type="checkbox"
-                :checked="defaultDownloadDanmaku"
-                @change="onUpdateDefaultDownloadDanmaku(($event.target as HTMLInputElement).checked)"
+          <div :class="['ocp-grid-2', { 'is-single': defaultMediaMode === 'audio' }]">
+            <div v-if="defaultMediaMode !== 'audio'" class="ocp-field">
+              <span class="ocp-field-label">质量</span>
+              <CenteredSelect
+                  class="ocp-select"
+                  :style="oneClickSelectStyle"
+                  :model-value="defaultResolutionPreset"
+                  :options="resolutionPresetOptions"
+                  @update:model-value="onUpdateDefaultResolutionPreset($event as DefaultResolutionPreset)"
+              />
+            </div>
+
+            <div class="ocp-field">
+              <span class="ocp-field-label">格式</span>
+              <CenteredSelect
+                  class="ocp-select"
+                  :style="oneClickSelectStyle"
+                  :model-value="defaultContainerPreset"
+                  :options="defaultMediaMode === 'audio' ? audioContainerPresetOptions : videoContainerPresetOptions"
+                  @update:model-value="onUpdateDefaultContainerPreset($event as DefaultContainerPreset)"
+              />
+            </div>
+          </div>
+
+          <div v-if="defaultMediaMode !== 'video'" class="ocp-field">
+            <span class="ocp-field-label">音质</span>
+            <CenteredSelect
+                class="ocp-select"
+                :style="oneClickSelectStyle"
+                :model-value="defaultAudioQualityPreset"
+                :options="audioQualityPresetOptions"
+                @update:model-value="onUpdateDefaultAudioQualityPreset($event as DefaultAudioQualityPreset)"
             />
-            <span>弹幕</span>
-          </label>
-        </div>
+          </div>
+        </section>
+
+        <!-- 区块二：编码偏好 -->
+        <section class="ocp-section-card">
+          <h4 class="ocp-section-title">编码偏好</h4>
+
+          <div :class="['ocp-grid-2', { 'is-single': defaultMediaMode !== 'av' }]">
+            <div v-if="defaultMediaMode !== 'audio'" class="ocp-field">
+              <span class="ocp-field-label">视频编码</span>
+              <CenteredSelect
+                  class="ocp-select"
+                  :style="oneClickSelectStyle"
+                  :model-value="defaultVideoCodecPreset"
+                  :options="videoCodecPresetOptions"
+                  @update:model-value="onUpdateDefaultVideoCodecPreset($event as DefaultVideoCodecPreset)"
+              />
+            </div>
+
+            <div v-if="defaultMediaMode !== 'video'" class="ocp-field">
+              <span class="ocp-field-label">音频编码</span>
+              <CenteredSelect
+                  class="ocp-select"
+                  :style="oneClickSelectStyle"
+                  :model-value="defaultAudioCodecPreset"
+                  :options="audioCodecPresetOptions"
+                  @update:model-value="onUpdateDefaultAudioCodecPreset($event as DefaultAudioCodecPreset)"
+              />
+            </div>
+          </div>
+
+          <p
+              v-if="defaultMediaMode !== 'audio' && defaultResolutionPreset === 'highest'"
+              class="ocp-hint-note"
+          >
+            最高画质模式下将自动放开视频编码以优先保证最高清晰度。
+          </p>
+        </section>
+
+        <!-- 区块三：附带下载 -->
+        <section class="ocp-extras-section">
+          <h4 class="ocp-section-title">附带下载</h4>
+          <div class="ocp-chips-grid is-cols-3" role="group" aria-label="B 站附带下载资源">
+            <button
+                type="button"
+                :class="['ocp-chip', { active: defaultDownloadThumbnail }]"
+                :aria-pressed="defaultDownloadThumbnail"
+                @click="onUpdateDefaultDownloadThumbnail(!defaultDownloadThumbnail)"
+            >
+              <svg class="ocp-chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.2" y="3" width="11.6" height="10" rx="2" />
+                <circle cx="5.8" cy="6.4" r="1.1" />
+                <path d="m13.5 10.6-3-2.9a.9.9 0 0 0-1.25 0L4.8 12.2" />
+              </svg>
+              <span class="ocp-chip-label">封面</span>
+              <svg v-if="defaultDownloadThumbnail" class="ocp-chip-check" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m2.8 7.2 2.8 2.8 5.6-5.6" />
+              </svg>
+            </button>
+
+            <div :class="['ocp-chip ocp-chip-split', { active: defaultDownloadSubtitle }]">
+              <button
+                  type="button"
+                  class="ocp-chip-main"
+                  :aria-pressed="defaultDownloadSubtitle"
+                  @click="handleDefaultSubtitleChipToggle"
+              >
+                <svg class="ocp-chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2.2" y="3.2" width="11.6" height="9.6" rx="2" />
+                  <path d="M5 8.8h2.5M9.5 8.8H11M5 10.8h6" />
+                </svg>
+                <span class="ocp-chip-label">字幕</span>
+                <svg v-if="defaultDownloadSubtitle" class="ocp-chip-check" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m2.8 7.2 2.8 2.8 5.6-5.6" />
+                </svg>
+              </button>
+              <button
+                  v-if="defaultDownloadSubtitle"
+                  type="button"
+                  class="ocp-chip-gear"
+                  title="配置字幕语言与格式"
+                  aria-label="配置字幕语言与格式"
+                  @click.stop="openDefaultSubtitleDialog"
+              >
+                <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="7" cy="7" r="2" />
+                  <path d="M7 1.8v1.3M7 10.9v1.3M1.8 7h1.3M10.9 7h1.3M3.3 3.3l.9.9M9.8 9.8l.9.9M10.7 3.3l-.9.9M4.2 9.8l-.9.9" />
+                </svg>
+              </button>
+            </div>
+
+            <button
+                type="button"
+                :class="['ocp-chip', { active: defaultDownloadDanmaku }]"
+                :aria-pressed="defaultDownloadDanmaku"
+                @click="onUpdateDefaultDownloadDanmaku(!defaultDownloadDanmaku)"
+            >
+              <svg class="ocp-chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 4.2A1.8 1.8 0 0 1 4.8 2.4h6.4A1.8 1.8 0 0 1 13 4.2v5.4a1.8 1.8 0 0 1-1.8 1.8H7.2L4.2 13.6v-2.2A1.8 1.8 0 0 1 3 9.6V4.2Z" />
+                <path d="M5.6 6h4.8M5.6 8.4h3.2" />
+              </svg>
+              <span class="ocp-chip-label">弹幕</span>
+              <svg v-if="defaultDownloadDanmaku" class="ocp-chip-check" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m2.8 7.2 2.8 2.8 5.6-5.6" />
+              </svg>
+            </button>
+          </div>
+        </section>
       </div>
+
+      <footer class="ocp-footer">
+        <span class="ocp-autosave-tip">
+          <span class="ocp-autosave-dot" aria-hidden="true"></span>
+          <span>修改实时自动保存</span>
+        </span>
+        <button class="ocp-done-btn" type="button" @click="closeDefaultParameterPresetDialog">
+          完成
+        </button>
+      </footer>
     </div>
 
     <div
@@ -500,149 +579,214 @@ defineExpose({
     </div>
   </div>
 
+  <!-- YouTube 一键下载预设弹窗（与 B 站 100% 镜像一致） -->
   <div
       v-if="isolatedParameterPresetDialogOpen"
-      class="settings-preset-dialog-backdrop one-click-download-dialog-backdrop"
+      class="ocp-backdrop"
       @click="closeIsolatedParameterPresetDialog"
   ></div>
   <div
       v-if="isolatedParameterPresetDialogOpen"
-      class="settings-preset-dialog-layer is-isolated"
+      class="ocp-layer is-isolated"
       :class="{ 'is-split': defaultParameterPresetDialogOpen }"
   >
     <div
         ref="isolatedPresetDialogRef"
-        class="settings-preset-dialog"
+        class="ocp-dialog"
         :class="{ dragging: isolatedPresetDialogDragging }"
         :style="{ left: `${isolatedPresetDialogPosition.x}px`, top: `${isolatedPresetDialogPosition.y}px` }"
         role="dialog"
         aria-modal="true"
-        aria-label="YouTube一键下载设置"
+        aria-label="YouTube 一键下载预设"
         @pointermove="handlePointerMove"
         @pointerup="handlePointerUp"
         @pointercancel="handlePointerUp"
         @click.stop
     >
-      <div
-          class="settings-preset-dialog-head dialog-drag-handle"
+      <header
+          class="ocp-header dialog-drag-handle"
           @pointerdown="handleDragStart('isolated', $event)"
       >
-        <div class="settings-defaults-head">
-          <div class="settings-defaults-title">
-            <img :src="youtubeLogo" alt="" aria-hidden="true" class="settings-defaults-logo" />
-            <span>YouTube一键下载</span>
+        <div class="ocp-header-left">
+          <span class="ocp-brand-icon is-yt" aria-hidden="true">
+            <img :src="youtubeLogo" alt="" class="ocp-brand-img" />
+          </span>
+          <div class="ocp-header-copy">
+            <h3 class="ocp-title">YouTube 一键下载预设</h3>
+            <p class="ocp-subtitle">开启一键下载后，解析完成将自动按以下参数下载</p>
           </div>
         </div>
-
-        <button class="settings-preset-dialog-close" type="button" aria-label="关闭YouTube一键下载弹窗" @click="closeIsolatedParameterPresetDialog">
-          ×
-        </button>
-      </div>
-
-      <div class="settings-defaults-list">
-        <label class="settings-defaults-row">
-          <span class="settings-defaults-label">下载</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="isolatedDefaultMediaMode"
-              :options="mediaModeOptions"
-              @update:model-value="onUpdateIsolatedDefaultMediaMode($event as MediaMode)"
-          />
-        </label>
-
-        <label v-if="isolatedDefaultMediaMode !== 'audio'" class="settings-defaults-row">
-          <span class="settings-defaults-label">质量</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="isolatedDefaultResolutionPreset"
-              :options="resolutionPresetOptions"
-              @update:model-value="onUpdateIsolatedDefaultResolutionPreset($event as DefaultResolutionPreset)"
-          />
-        </label>
-
-        <label class="settings-defaults-row">
-          <span class="settings-defaults-label">格式</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="isolatedDefaultContainerPreset"
-              :options="isolatedDefaultMediaMode === 'audio' ? audioContainerPresetOptions : videoContainerPresetOptions"
-              @update:model-value="onUpdateIsolatedDefaultContainerPreset($event as DefaultContainerPreset)"
-          />
-        </label>
-
-        <label v-if="isolatedDefaultMediaMode !== 'video'" class="settings-defaults-row">
-          <span class="settings-defaults-label">音质</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="isolatedDefaultAudioQualityPreset"
-              :options="audioQualityPresetOptions"
-              @update:model-value="onUpdateIsolatedDefaultAudioQualityPreset($event as DefaultAudioQualityPreset)"
-          />
-        </label>
-
-        <label v-if="isolatedDefaultMediaMode !== 'audio'" class="settings-defaults-row">
-          <span class="settings-defaults-label">视频编码</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="isolatedDefaultVideoCodecPreset"
-              :options="videoCodecPresetOptions"
-              @update:model-value="onUpdateIsolatedDefaultVideoCodecPreset($event as DefaultVideoCodecPreset)"
-          />
-        </label>
-
-        <label v-if="isolatedDefaultMediaMode !== 'video'" class="settings-defaults-row">
-          <span class="settings-defaults-label">音频编码</span>
-          <CenteredSelect
-              class="settings-centered-select settings-defaults-select settings-one-click-select"
-              :style="oneClickSelectStyle"
-              :model-value="isolatedDefaultAudioCodecPreset"
-              :options="audioCodecPresetOptions"
-              @update:model-value="onUpdateIsolatedDefaultAudioCodecPreset($event as DefaultAudioCodecPreset)"
-          />
-        </label>
-
-        <p
-            v-if="isolatedDefaultMediaMode !== 'audio' && isolatedDefaultResolutionPreset === 'highest'"
-            class="settings-cdn-hint"
-            style="margin: 2px 0 4px;"
+        <button
+            class="ocp-close-btn"
+            type="button"
+            title="关闭"
+            aria-label="关闭 YouTube 一键下载预设"
+            @click="closeIsolatedParameterPresetDialog"
         >
-          最高画质模式下将自动放开格式与视频编码以优先保证最高清晰度。
-        </p>
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4.5 4.5 13.5 13.5M13.5 4.5l-9 9" />
+          </svg>
+        </button>
+      </header>
 
-        <div class="settings-defaults-row settings-defaults-row-double">
-          <label class="settings-defaults-inline-field settings-defaults-inline-toggle">
-            <span class="settings-defaults-label">封面</span>
-            <span class="settings-defaults-toggle settings-defaults-toggle-compact">
-              <input
-                  type="checkbox"
-                  :checked="isolatedDefaultThumbnailPreset === 'jpg'"
-                  @change="onUpdateIsolatedDefaultThumbnailPreset(($event.target as HTMLInputElement).checked ? 'jpg' : 'none')"
-              />
-            </span>
-          </label>
+      <div class="ocp-body">
+        <!-- 区块一：基础配置 -->
+        <section class="ocp-section-card">
+          <h4 class="ocp-section-title">基础配置</h4>
 
-          <label class="settings-defaults-inline-field settings-defaults-inline-toggle settings-defaults-inline-toggle-subtitle">
-            <span
-                class="settings-defaults-label"
-                style="cursor: pointer"
-                title="点击配置字幕语言与格式"
-                @click.prevent="handleIsolatedSubtitleLabelClick"
-            >字幕</span>
-            <span class="settings-defaults-toggle settings-defaults-toggle-compact">
-              <input
-                  type="checkbox"
-                  :checked="isolatedDefaultSubtitlePreset !== 'none'"
-                  @change="handleIsolatedSubtitleToggle"
+          <div class="ocp-field">
+            <span class="ocp-field-label">下载内容</span>
+            <div class="ocp-segmented" role="tablist" aria-label="下载内容">
+              <button
+                  v-for="option in mediaModeOptions"
+                  :key="`yt-mode-${option.value}`"
+                  type="button"
+                  role="tab"
+                  :aria-selected="isolatedDefaultMediaMode === option.value"
+                  :class="['ocp-seg-btn', { active: isolatedDefaultMediaMode === option.value }]"
+                  @click="onUpdateIsolatedDefaultMediaMode(option.value)"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </div>
+
+          <div :class="['ocp-grid-2', { 'is-single': isolatedDefaultMediaMode === 'audio' }]">
+            <div v-if="isolatedDefaultMediaMode !== 'audio'" class="ocp-field">
+              <span class="ocp-field-label">质量</span>
+              <CenteredSelect
+                  class="ocp-select"
+                  :style="oneClickSelectStyle"
+                  :model-value="isolatedDefaultResolutionPreset"
+                  :options="resolutionPresetOptions"
+                  @update:model-value="onUpdateIsolatedDefaultResolutionPreset($event as DefaultResolutionPreset)"
               />
-            </span>
-          </label>
-        </div>
+            </div>
+
+            <div class="ocp-field">
+              <span class="ocp-field-label">格式</span>
+              <CenteredSelect
+                  class="ocp-select"
+                  :style="oneClickSelectStyle"
+                  :model-value="isolatedDefaultContainerPreset"
+                  :options="isolatedDefaultMediaMode === 'audio' ? audioContainerPresetOptions : videoContainerPresetOptions"
+                  @update:model-value="onUpdateIsolatedDefaultContainerPreset($event as DefaultContainerPreset)"
+              />
+            </div>
+          </div>
+
+          <div v-if="isolatedDefaultMediaMode !== 'video'" class="ocp-field">
+            <span class="ocp-field-label">音质</span>
+            <CenteredSelect
+                class="ocp-select"
+                :style="oneClickSelectStyle"
+                :model-value="isolatedDefaultAudioQualityPreset"
+                :options="audioQualityPresetOptions"
+                @update:model-value="onUpdateIsolatedDefaultAudioQualityPreset($event as DefaultAudioQualityPreset)"
+            />
+          </div>
+        </section>
+
+        <!-- 区块二：编码偏好 -->
+        <section class="ocp-section-card">
+          <h4 class="ocp-section-title">编码偏好</h4>
+
+          <div :class="['ocp-grid-2', { 'is-single': isolatedDefaultMediaMode !== 'av' }]">
+            <div v-if="isolatedDefaultMediaMode !== 'audio'" class="ocp-field">
+              <span class="ocp-field-label">视频编码</span>
+              <CenteredSelect
+                  class="ocp-select"
+                  :style="oneClickSelectStyle"
+                  :model-value="isolatedDefaultVideoCodecPreset"
+                  :options="videoCodecPresetOptions"
+                  @update:model-value="onUpdateIsolatedDefaultVideoCodecPreset($event as DefaultVideoCodecPreset)"
+              />
+            </div>
+
+            <div v-if="isolatedDefaultMediaMode !== 'video'" class="ocp-field">
+              <span class="ocp-field-label">音频编码</span>
+              <CenteredSelect
+                  class="ocp-select"
+                  :style="oneClickSelectStyle"
+                  :model-value="isolatedDefaultAudioCodecPreset"
+                  :options="audioCodecPresetOptions"
+                  @update:model-value="onUpdateIsolatedDefaultAudioCodecPreset($event as DefaultAudioCodecPreset)"
+              />
+            </div>
+          </div>
+
+          <p
+              v-if="isolatedDefaultMediaMode !== 'audio' && isolatedDefaultResolutionPreset === 'highest'"
+              class="ocp-hint-note"
+          >
+            最高画质模式下将自动放开格式与视频编码以优先保证最高清晰度。
+          </p>
+        </section>
+
+        <!-- 区块三：附带下载 -->
+        <section class="ocp-extras-section">
+          <h4 class="ocp-section-title">附带下载</h4>
+          <div class="ocp-chips-grid is-cols-2" role="group" aria-label="YouTube 附带下载资源">
+            <button
+                type="button"
+                :class="['ocp-chip', { active: isolatedDefaultThumbnailPreset === 'jpg' }]"
+                :aria-pressed="isolatedDefaultThumbnailPreset === 'jpg'"
+                @click="onUpdateIsolatedDefaultThumbnailPreset(isolatedDefaultThumbnailPreset === 'jpg' ? 'none' : 'jpg')"
+            >
+              <svg class="ocp-chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.2" y="3" width="11.6" height="10" rx="2" />
+                <circle cx="5.8" cy="6.4" r="1.1" />
+                <path d="m13.5 10.6-3-2.9a.9.9 0 0 0-1.25 0L4.8 12.2" />
+              </svg>
+              <span class="ocp-chip-label">封面</span>
+              <svg v-if="isolatedDefaultThumbnailPreset === 'jpg'" class="ocp-chip-check" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m2.8 7.2 2.8 2.8 5.6-5.6" />
+              </svg>
+            </button>
+
+            <div :class="['ocp-chip ocp-chip-split', { active: isolatedDefaultSubtitlePreset !== 'none' }]">
+              <button
+                  type="button"
+                  class="ocp-chip-main"
+                  :aria-pressed="isolatedDefaultSubtitlePreset !== 'none'"
+                  @click="handleIsolatedSubtitleChipToggle"
+              >
+                <svg class="ocp-chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2.2" y="3.2" width="11.6" height="9.6" rx="2" />
+                  <path d="M5 8.8h2.5M9.5 8.8H11M5 10.8h6" />
+                </svg>
+                <span class="ocp-chip-label">字幕</span>
+                <svg v-if="isolatedDefaultSubtitlePreset !== 'none'" class="ocp-chip-check" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m2.8 7.2 2.8 2.8 5.6-5.6" />
+                </svg>
+              </button>
+              <button
+                  v-if="isolatedDefaultSubtitlePreset !== 'none'"
+                  type="button"
+                  class="ocp-chip-gear"
+                  title="配置字幕语言与格式"
+                  aria-label="配置字幕语言与格式"
+                  @click.stop="handleIsolatedSubtitleLabelClick"
+              >
+                <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="7" cy="7" r="2" />
+                  <path d="M7 1.8v1.3M7 10.9v1.3M1.8 7h1.3M10.9 7h1.3M3.3 3.3l.9.9M9.8 9.8l.9.9M10.7 3.3l-.9.9M4.2 9.8l-.9.9" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </section>
       </div>
+
+      <footer class="ocp-footer">
+        <span class="ocp-autosave-tip">
+          <span class="ocp-autosave-dot" aria-hidden="true"></span>
+          <span>修改实时自动保存</span>
+        </span>
+        <button class="ocp-done-btn" type="button" @click="closeIsolatedParameterPresetDialog">
+          完成
+        </button>
+      </footer>
     </div>
 
     <div

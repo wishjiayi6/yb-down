@@ -212,7 +212,6 @@ pub(super) fn parse_youtube_webview_account_hint_from_window<R: tauri::Runtime>(
 }
 
 /// 尝试从 YouTube 登录 WebView 中提取账号名称、头像和来源地址提示。
-#[allow(dead_code)]
 /// 尝试从 YouTube 登录 WebView 中异步提取账号提示信息。
 pub(in crate::app) async fn try_capture_youtube_webview_account_hint<R: tauri::Runtime>(
     window: &tauri::WebviewWindow<R>,
@@ -294,86 +293,61 @@ pub(in crate::app) async fn try_capture_youtube_webview_account_hint<R: tauri::R
     tokio::time::sleep(Duration::from_millis(250)).await;
     parse_youtube_webview_account_hint_from_window(window)
 }
-
-/// 以阻塞方式从 YouTube 登录 WebView 中提取账号提示信息。
-pub(in crate::app) fn try_capture_youtube_webview_account_hint_blocking<R: tauri::Runtime>(
-    window: &tauri::WebviewWindow<R>,
-) -> Option<(Option<String>, Option<String>, Option<String>)> {
-    let script = format!(
-        r##"
-(() => {{
-  try {{
-    const normalizeName = (value) => {{
-      if (typeof value !== "string") return "";
-      const trimmed = value.trim();
-      if (!trimmed || trimmed === "YouTube") return "";
-      if (/^(Google|YouTube)( Account| 帐号| 账号)?$/i.test(trimmed)) return "";
-      return trimmed;
-    }};
-    const pick = (...values) => values.map(normalizeName).find(Boolean) || "";
-    const parseGoogleLabel = (value) => {{
-      if (typeof value !== "string") return "";
-      const trimmed = value.trim();
-      if (!trimmed) return "";
-      return trimmed
-        .replace(/^Google Account[:：]?\s*/i, "")
-        .replace(/^Google 帐号[:：]?\s*/i, "")
-        .replace(/^Google 账号[:：]?\s*/i, "")
-        .trim();
-    }};
-    const queryText = (selector) => document.querySelector(selector)?.textContent?.trim() || "";
-    const queryAttr = (selector, attr) => document.querySelector(selector)?.getAttribute(attr) || "";
-    const queryAllAttr = (selector, attr) => Array.from(document.querySelectorAll(selector)).map((node) => node.getAttribute(attr) || "");
-    const queryAllText = (selector) => Array.from(document.querySelectorAll(selector)).map((node) => node.textContent?.trim() || "");
-    const emailCandidate = pick(
-      queryAttr("[data-email]", "data-email"),
-      queryText("[data-email]"),
-      queryText("a[href^='mailto:']"),
-      ...queryAllText("[data-email], [email], [data-profile-email]")
-    );
-    const username = pick(
-      window.ytcfg?.data_?.LOGGED_IN_USER_DISPLAY_NAME,
-      typeof window.ytcfg?.get === "function" ? window.ytcfg.get("LOGGED_IN_USER_DISPLAY_NAME") : "",
-      queryAttr("button#avatar-btn img", "alt"),
-      queryAttr("img#img", "alt"),
-      queryAttr("img[alt][src*='googleusercontent']", "alt"),
-      queryText("yt-formatted-string#account-name"),
-      queryText("yt-formatted-string#channel-handle"),
-      queryText("#avatar-btn + *"),
-      queryText("[aria-label*='Account']"),
-      queryText("[aria-label*='账号']"),
-      parseGoogleLabel(queryAttr("[aria-label*='Google Account']", "aria-label")),
-      parseGoogleLabel(queryAttr("[aria-label*='Google 账号']", "aria-label")),
-      parseGoogleLabel(queryAttr("[aria-label*='Google 帐号']", "aria-label")),
-      queryAttr("meta[itemprop='name']", "content"),
-      queryAttr("meta[property='og:title']", "content"),
-      queryAttr("meta[name='title']", "content"),
-      ...queryAllText("[data-profile-name], [data-name], [data-gb-name], [data-account-name]"),
-      emailCandidate
-    );
-    const avatar = pick(
-      queryAttr("button#avatar-btn img", "src"),
-      queryAttr("img#img", "src"),
-      queryAttr("img[alt*='Account']", "src"),
-      queryAttr("img[alt*='账号']", "src"),
-      queryAttr("img[alt*='Google']", "src"),
-      queryAttr("img[src*='googleusercontent']", "src"),
-      queryAttr("img[src*='yt3.ggpht.com']", "src"),
-      ...queryAllAttr("img[src*='googleusercontent'], img[src*='yt3.ggpht.com']", "src")
-    );
-    const payload = encodeURIComponent(JSON.stringify({{
-      username: username || null,
-      avatar: avatar || null,
-      url: location.href || null,
-      title: document.title || null
-    }}));
-    history.replaceState(null, "", location.pathname + location.search + "#__YOUTUBE_ACCOUNT_HINT__" + payload);
-  }} catch (_) {{}}
-}})();
-"##
-    );
-    let _ = window.eval(script);
-    std::thread::sleep(Duration::from_millis(250));
-    parse_youtube_webview_account_hint_from_window(window)
-}
 pub(super) const DOWNLOAD_MAX_STALL_COUNT: u32 = 3;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn youtube_account_hint_score_weights_username_avatar_and_url() {
+        assert_eq!(youtube_account_hint_score(&(None, None, None)), 0);
+        assert_eq!(
+            youtube_account_hint_score(&(Some("  ".to_string()), Some("".to_string()), None)),
+            0
+        );
+        assert_eq!(
+            youtube_account_hint_score(&(Some("Alice".to_string()), None, None)),
+            2
+        );
+        assert_eq!(
+            youtube_account_hint_score(&(
+                Some("Alice".to_string()),
+                Some("https://example.com/a.jpg".to_string()),
+                Some("https://www.youtube.com/".to_string()),
+            )),
+            4
+        );
+    }
+
+    #[test]
+    fn youtube_window_icon_produces_expected_rgba_dimensions() {
+        let icon = youtube_window_icon();
+        assert_eq!(icon.width(), YOUTUBE_WINDOW_ICON_SIZE);
+        assert_eq!(icon.height(), YOUTUBE_WINDOW_ICON_SIZE);
+        assert_eq!(
+            icon.rgba().len(),
+            (YOUTUBE_WINDOW_ICON_SIZE * YOUTUBE_WINDOW_ICON_SIZE * 4) as usize
+        );
+    }
+
+    #[test]
+    fn request_payload_defaults_deserialize_cleanly() {
+        let prefs: RuntimeDownloadPreferencesRequest = serde_json::from_str(
+            r#"{"speedLimit":"unlimited","maxConcurrentDownloads":3}"#,
+        )
+        .expect("deserialize RuntimeDownloadPreferencesRequest");
+        assert!(prefs.write_history_enabled);
+
+        let bili_retry: BiliFailedRetryConfigRequest =
+            serde_json::from_str(r#"{}"#).expect("deserialize BiliFailedRetryConfigRequest");
+        assert!(!bili_retry.enabled);
+        assert!(bili_retry.error_types.is_empty());
+        assert_eq!(bili_retry.retry_count, 3);
+
+        let yt_retry: YoutubeFailedRetryConfigRequest =
+            serde_json::from_str(r#"{}"#).expect("deserialize YoutubeFailedRetryConfigRequest");
+        assert!(!yt_retry.enabled);
+        assert_eq!(yt_retry.retry_count, 3);
+    }
+}

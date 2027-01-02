@@ -916,3 +916,81 @@ pub(in crate::app) async fn hydrate_download_task(
     update_history_metadata_async(store, &next_task).await?;
     Ok(next_task)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_published_at_text_handles_yyyymmdd_joined_and_blank() {
+        assert_eq!(normalize_published_at_text(None), None);
+        assert_eq!(normalize_published_at_text(Some("   ")), None);
+        assert_eq!(
+            normalize_published_at_text(Some("20250418")),
+            Some("2025-04-18".to_string())
+        );
+        assert_eq!(
+            normalize_published_at_text(Some("Joined Jan 5, 2020")),
+            Some("2020年01月5日".to_string())
+        );
+        assert_eq!(
+            normalize_published_at_text(Some("2025-04-18")),
+            Some("2025-04-18".to_string())
+        );
+    }
+
+    #[test]
+    fn normalize_video_category_and_preferred_metadata_fallbacks() {
+        assert_eq!(
+            normalize_video_category(Some("  科技  "), Some(&["游戏".to_string()])),
+            Some("科技".to_string())
+        );
+        assert_eq!(
+            normalize_video_category(Some(" "), Some(&[" ".to_string(), "音乐".to_string()])),
+            Some("音乐".to_string())
+        );
+        assert_eq!(normalize_video_category(None, None), None);
+
+        let info: VideoInfo = serde_json::from_str(
+            r#"{
+                "title": "Demo Video",
+                "channel": "Fallback Channel",
+                "channel_id": "UC12345",
+                "release_date": "20241201",
+                "modified_date": "20210102",
+                "duration": 180,
+                "resolution": "1920x1080",
+                "ext": "mp4"
+            }"#,
+        )
+        .expect("deserialize VideoInfo");
+
+        assert_eq!(
+            preferred_video_uploader(&info).as_deref(),
+            Some("Fallback Channel")
+        );
+        assert_eq!(
+            preferred_video_uploader_uid(&info).as_deref(),
+            Some("UC12345")
+        );
+        assert_eq!(
+            preferred_video_published_at(&info).as_deref(),
+            Some("2024-12-01")
+        );
+        assert_eq!(
+            preferred_youtube_channel_created_at(&info).as_deref(),
+            Some("2021-01-02")
+        );
+
+        let task = build_task_from_video_info(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "/tmp/out",
+            &info,
+        );
+        assert_eq!(task.title.as_deref(), Some("Demo Video"));
+        assert_eq!(task.uploader.as_deref(), Some("Fallback Channel"));
+        assert_eq!(task.duration, Some(180));
+        assert_eq!(task.media_mode, "av");
+        assert_eq!(task.output_dir, "/tmp/out");
+    }
+}

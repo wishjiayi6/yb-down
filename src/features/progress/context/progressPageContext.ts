@@ -123,6 +123,7 @@ export interface ProgressPageContext {
   onClearCompletedTasks?: () => void;
   onOpenOutputDir: (path?: string) => void;
   onOpenCompletedVideo: (task: DownloadTask) => void;
+  onNavigateToSearch?: () => void;
 }
 
 export const PROGRESS_PAGE_CONTEXT_KEY: InjectionKey<ProgressPageContext> = Symbol("ProgressPageContext");

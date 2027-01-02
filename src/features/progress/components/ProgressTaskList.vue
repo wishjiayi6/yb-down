@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import EmptyState from "../../../shared/components/EmptyState.vue";
 import type { DownloadStatus, DownloadTask, ProgressSection } from "../../downloader/types";
 import { formatElapsedDuration, resolveFailedAccessBadge } from "../../downloader/utils/formatters";
 import {
@@ -10,6 +11,7 @@ import {
 
 const props = defineProps<{
   progressSection: ProgressSection;
+  outputDir?: string;
   visibleTasks: DownloadTask[];
   allTasks?: DownloadTask[];
   renderedVisibleTasks: DownloadTask[];
@@ -44,6 +46,7 @@ const props = defineProps<{
   onDeleteTaskFilesAndRecord: (id: string) => void;
   onDeleteHistoryTaskFilesAndRecord: (id: string) => void;
   onLoadMoreVisibleTasks: () => void;
+  onNavigateToSearch?: () => void;
 }>();
 
 const activeCollectionGroupId = ref<string | null>(null);
@@ -990,55 +993,27 @@ function handleDeleteAllCompletedRecords() {
     </template>
   </div>
 
-  <div
+  <EmptyState
+    v-else-if="progressSection === 'downloading'"
+    tone="blue"
+    icon="download"
+    title="暂无下载任务"
+    description="开始下载任务后，实时进度与网速将在此展示"
+  />
+  <EmptyState
+    v-else-if="progressSection === 'completed'"
+    tone="emerald"
+    icon="completed"
+    title="暂无已完成记录"
+    description="下载完成的音视频会自动归档在这里"
+  />
+  <EmptyState
     v-else
-    class="progress-empty-card"
-    :class="{ 'progress-empty-state': progressSection === 'downloading' || progressSection === 'completed' || progressSection === 'failed' }"
-  >
-    <div
-      :class="[
-        'progress-empty-halo',
-        progressSection === 'completed'
-          ? 'tone-success'
-          : progressSection === 'failed'
-            ? 'tone-failed'
-            : 'tone-info'
-      ]"
-    >
-      <svg v-if="progressSection === 'downloading'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-        <polyline points="7 10 12 15 17 10" />
-        <line x1="12" y1="15" x2="12" y2="3" />
-      </svg>
-      <svg v-else-if="progressSection === 'completed'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <path d="m8.5 12.2 2.4 2.4 4.8-5.1" />
-      </svg>
-      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <line x1="12" y1="8" x2="12" y2="12.5" />
-        <line x1="12" y1="16" x2="12.01" y2="16" />
-      </svg>
-    </div>
-    <p class="progress-empty-title">
-      {{
-        progressSection === "downloading"
-          ? "当前没有进行中的下载任务"
-          : progressSection === "completed"
-            ? "当前没有已完成的记录"
-            : "当前没有下载失败的记录"
-      }}
-    </p>
-    <p class="progress-empty-desc">
-      {{
-        progressSection === "downloading"
-          ? "选择画质并开始下载后，实时速度与下载进度将显示在这里"
-          : progressSection === "completed"
-            ? "下载完成的视频与音频任务会集中展示在这里，方便随时打开"
-            : "当前任务运行顺利，若出现下载异常可在这里一键重试或排查"
-      }}
-    </p>
-  </div>
+    tone="emerald"
+    icon="shield"
+    title="暂无失败任务"
+    description="当前运行顺畅，没有异常中断的任务"
+  />
 
   <!-- 合集目录右键菜单 -->
   <Teleport to="body">
